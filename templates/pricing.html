@@ -2,20 +2,23 @@
 {% block title %}Pricing: Free and Pro Plans | Omixa{% endblock %}
 {% block description %}Omixa is free for cleaning one CSV or Excel file at a time. Omixa Pro adds batch processing, Quality Profiles and PDF quality reports.{% endblock %}
 {% block content %}
-<div class="dash-header center">
-  <h1>Clean for free. <span class="grad-text">Prove it with Pro.</span></h1>
+<div class="dash-header center kz-page-head kz-page-head-center">
+  <p class="kz-eyebrow">Pricing</p>
+  <h1>Clean for free. Prove it with Pro.</h1>
   <p>Free cleans your file. Pro helps you set a data-quality standard, check every dataset against it, and prove the result.</p>
 </div>
 
-<div class="pricing-grid pricing-3" data-stagger>
+<div class="pricing-grid pricing-3 pricing-4" data-stagger>
   <article class="card price-card">
     <h2>Free</h2>
     <p class="price">$0</p>
     <p class="hint">Clean my file</p>
     <ul class="price-list">
+      <li><strong>{{ free_cleans }} cleans a day</strong>, no account needed</li>
       <li>CSV, XLSX and XLS upload, one file at a time (up to {{ free_mb }} MB)</li>
       <li>Full cleaning engine: duplicates, whitespace, formats, dates, emails, currencies</li>
-      <li>Data-quality score and issue detection</li>
+      <li>Data health score in plain English</li>
+      <li>Try every Pro feature on your own file (preview)</li>
       <li>Before / after preview</li>
       <li>Download the cleaned file</li>
       <li>No account needed for Free cleaning</li>
@@ -28,7 +31,14 @@
     <p class="price">${{ '%g' % usd_monthly }}<span>/month</span></p>
     {% if ngn_monthly %}<p class="hint">Billed in naira: ≈ ₦{{ '{:,}'.format(ngn_monthly) }}/month{% if ngn_is_live %} at today's exchange rate{% endif %}</p>{% endif %}
     <ul class="price-list">
-      <li><strong>Everything in Free</strong></li>
+      <li><strong>Unlimited cleaning</strong></li>
+      <li><strong>Google Forms &amp; KoboToolbox:</strong> new responses cleaned automatically, with email summaries</li>
+      <li><strong>Thesis pack:</strong> Chapter 4 tables, charts and notes in Word</li>
+      <li><strong>Ask your data</strong> in plain English, exact answers</li>
+      <li><strong>Cleaning certificate</strong> anyone can verify online</li>
+      <li><strong>SPSS, Stata and codebook</strong> export</li>
+      <li><strong>Nigeria-first cleaning</strong> and merging look-alike records</li>
+      <li>Recipes: clean it the same way again; undo any column</li>
       <li>Quality Profiles: set the standard once</li>
       <li>Check any dataset against a profile (PASS / WARNING / FAIL)</li>
       <li>Column-level quality scores and deeper analysis</li>
@@ -52,10 +62,25 @@
     </ul>
     <button class="btn btn-primary btn-block" data-plan="pro_annual" type="button">Get Pro Annual</button>
   </article>
+
+  <article class="card price-card" id="team">
+    <span class="badge badge-plan-pro">For NGOs &amp; research groups</span>
+    <h2>Team</h2>
+    <p class="price">${{ '%g' % usd_team }}<span>/month</span></p>
+    <p class="hint">For up to {{ team_seats }} people{% if ngn_team %} · ≈ ₦{{ '{:,}'.format(ngn_team) }}/month{% endif %}</p>
+    <ul class="price-list">
+      <li><strong>Everything in Pro, for everyone</strong></li>
+      <li>Invite people by email; they join when they sign in</li>
+      <li>Shared cleaning recipes, so the whole team cleans the same way</li>
+      <li>Field data from Google Forms and Kobo arrives clean for all</li>
+    </ul>
+    {% if team_available %}<button class="btn btn-primary btn-block" data-plan="pro_team" type="button">Start a Team plan</button>
+    {% else %}<a class="btn btn-secondary btn-block" href="/contact">Talk to us</a>{% endif %}
+  </article>
 </div>
 <section class="spotlight" data-reveal>
   <span class="badge badge-plan-pro">Pro</span>
-  <h2>Batch processing, <span class="grad-text">your way</span></h2>
+  <h2>Batch processing, your way</h2>
   <p>Drop up to {{ batch_files }} files. Omixa checks each one, shows what it found, and lets you decide what happens before anything is cleaned.</p>
   <ol class="flow4">
     <li><strong>Choose</strong><span>Drop your files</span></li>
@@ -70,6 +95,10 @@
   <div class="compare-scroll"><table>
     <thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead>
     <tbody>
+      <tr><th>Cleans per day</th><td>{{ free_cleans }}</td><td>Unlimited</td></tr>
+      <tr><th>Google Forms &amp; Kobo live cleaning</th><td>–</td><td>Yes</td></tr>
+      <tr><th>Thesis pack, ask your data, certificate</th><td>Preview</td><td>Yes</td></tr>
+      <tr><th>SPSS / Stata / codebook</th><td>–</td><td>Yes</td></tr>
       <tr><th>Files at a time</th><td>1</td><td>Up to {{ batch_files }}</td></tr>
       <tr><th>Largest file</th><td>{{ free_mb }} MB</td><td>{{ pro_mb }} MB</td></tr>
       <tr><th>Cleaning rules and options</th><td>Full engine</td><td>Full engine, per batch and per file</td></tr>

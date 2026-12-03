@@ -13,6 +13,16 @@ window.OmixaPro = (function () {
       (r.json.profiles || []).forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); });
       $('proPanel').classList.remove('hidden');
       $('proLocked').classList.add('hidden');
+      ['proRulesRow', 'proRecipeRow'].forEach(id => $(id) && $(id).classList.remove('hidden'));
+      const rr = await Omixa.api('/api/recipes/');
+      const rsel = $('recipeSelect');
+      const recipes = (rr.ok && rr.json.recipes) || [];
+      recipes.forEach(rc => { const o = document.createElement('option'); o.value = rc.id; o.textContent = rc.name + (rc.shared ? ' (team)' : ''); rsel.appendChild(o); });
+      rsel.addEventListener('change', () => {
+        const rc = recipes.find(x => x.id === rsel.value);
+        if (window.OmixaTool) OmixaTool.applyRecipe(rc ? rc.settings : null);
+        if (!rc) window.OMIXA_RECIPE = null;
+      });
     } catch (e) { /* the free tool never depends on accounts */ }
   })();
   // Free users: the Pro options are visible but locked. Tapping one explains it instead of doing nothing.

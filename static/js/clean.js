@@ -63,6 +63,11 @@ const stepEls = {
 let selectedFile = null;
 let lastJobId = null;
 let preCleanScore = null;
+let lastReport = null;
+let lastSummary = null;
+let lastRunBody = null;
+// lets the Pro preview re-run this file ("put a column back as uploaded") and apply a saved recipe
+window.OmixaTool = { rerun: (extra) => rerunWith(extra), applyRecipe: (settings) => applyRecipe(settings), jobId: () => lastJobId, report: () => lastReport, runBody: () => lastRunBody };
 
 function base(){
   const configured = (window.OMIXA_API_BASE || '').trim().replace(/\/$/, '');
@@ -203,18 +208,18 @@ function howScoredHtml(report){
   if(!m) return '';
   const cols = (m.columns || []).slice().sort((a,b) => a.score - b.score);
   const rows = cols.map(c => `<tr>
-      <td data-label="Column">${escHtml(c.column)}${c.key ? ' <span class="key-tag">key</span>' : ''}</td>
-      <td data-label="Valid">${escHtml(c.valid_pct)}%</td>
+      <td data-label="Column">${escHtml(c.column)}${c.key ? ' <span class="key-tag">important</span>' : ''}</td>
+      <td data-label="Correct">${escHtml(c.valid_pct)}%</td>
       <td data-label="Main problem">${escHtml(c.main_problem)}</td></tr>`).join('');
-  let math = `Average column score ${escHtml(Math.round(m.cell_score))}`;
-  if(m.key_column) math += `, reduced by ${escHtml(Math.round(m.key_column.penalty_pct))}% because ${escHtml(m.key_column.column)} is ${escHtml(m.key_column.bad_pct)}% missing or invalid`;
-  if(m.duplicates && m.duplicates.rows) math += `, then by ${escHtml(m.duplicates.share_pct)}% for ${escHtml(m.duplicates.rows)} duplicate row${m.duplicates.rows === 1 ? '' : 's'}`;
+  let math = `Your cells score ${escHtml(Math.round(m.cell_score))} on average`;
+  if(m.key_column) math += `, minus ${escHtml(Math.round(m.key_column.points))} because ${escHtml(m.key_column.bad_pct)}% of “${escHtml(m.key_column.column)}” (an important column) is empty or wrong`;
+  if(m.duplicates && m.duplicates.rows) math += `, minus ${escHtml(Math.round(m.duplicates.points))} for ${escHtml(m.duplicates.rows)} repeated row${m.duplicates.rows === 1 ? '' : 's'}`;
   math += ` = <strong>${escHtml(report.score)}</strong>.`;
   return `<details class="how-scored">
-    <summary>How is this scored?</summary>
+    <summary>How is the score worked out?</summary>
     <p>${escHtml(m.formula)}</p>
     <p class="hint">${math}</p>
-    ${rows ? `<table class="how-table"><thead><tr><th>Column</th><th>Valid</th><th>Main problem</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    ${rows ? `<table class="how-table"><thead><tr><th>Column</th><th>Correct</th><th>Main problem</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
   </details>`;
 }
 
@@ -238,34 +243,67 @@ function reasonsHtml(reasons, title){
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 
+function statusOf(n){
+  if(n == null) return { key: 'unknown', label: 'Checking…', text: '' };
+  if(n >= 85) return { key: 'good', label: 'Good to use', text: 'Your data is in good shape for analysis.' };
+  if(n >= 70) return { key: 'almost', label: 'Almost there', text: 'A few things to tidy before you rely on it.' };
+  if(n >= 50) return { key: 'work', label: 'Needs some work', text: 'Some problems will affect your results until they are fixed.' };
+  return { key: 'poor', label: 'Needs a lot of work', text: 'Many cells are empty or wrong, so results would not be reliable yet.' };
+}
+
+// One plain row per problem: icon by who fixes it, a short title, one sentence.
+function plainRow(f){
+  const who = f.who_fixes || 'you';
+  const icon = who === 'omixa' ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+    : who === 'source' ? '<svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>'
+    : '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>';
+  return `<li class="sx-row sx-${escHtml(who)}"><span class="sx-ico" aria-hidden="true">${icon}</span>
+    <div><strong>${escHtml(f.plain_title || f.title)}</strong><p>${escHtml(f.plain_text || f.detail || '')}</p></div></li>`;
+}
+
 function renderReport(report){
   preCleanScore = report.score;
+  lastReport = report;
   reportCard.classList.remove('hidden');
-  scoreNum.innerHTML = escHtml(report.score) + (report.grade ? '<small>' + escHtml(report.grade) + '</small>' : '');
+  const st = report.status || statusOf(report.score);
+  scoreNum.innerHTML = escHtml(report.score) + '<small>/100</small>';
   scoreBadge.className = 'score-badge ' + (report.score >= 85 ? 'good' : report.score >= 60 ? 'warn' : 'bad');
-  const c = report.counts || {};
-  const total = (c.critical || 0) + (c.warning || 0) + (c.info || 0);
-  reportTitle.textContent = total === 0
-    ? 'Looks clean already'
-    : total === 1 ? 'We found 1 thing to fix' : `We found ${total} things to fix`;
-  reportSub.textContent = `${Number(report.row_count).toLocaleString()} rows · ${report.column_count} columns`
-    + (c.critical ? ` · ${c.critical} critical` : '');
+  reportTitle.textContent = st.label;
+  reportSub.textContent = `Data health · ${Number(report.row_count).toLocaleString()} rows · ${report.column_count} columns`;
+
+  const findings = (report.findings || []).filter(f => !f.advisory)
+    .slice().sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  const byWho = { omixa: [], you: [], source: [] };
+  findings.forEach(f => (byWho[f.who_fixes] || byWho.you).push(f));
 
   const preWhy = $('preScoreWhy');
-  if(preWhy) preWhy.innerHTML = readinessHtml(report.readiness) + (report.grade_note ? `<p class="hint" role="note">${escHtml(report.grade_note)}</p>` : '')
-    + reasonsHtml(report.score_model && report.score_model.top_reasons, 'What is holding the score down') + howScoredHtml(report);
+  if(preWhy){
+    const tiles = `<div class="sx-tiles">
+        <div class="sx-tile sx-tile-omixa"><b>${byWho.omixa.length}</b><span>Omixa will fix</span></div>
+        <div class="sx-tile sx-tile-you"><b>${byWho.you.length}</b><span>Need your OK</span></div>
+        <div class="sx-tile sx-tile-source"><b>${byWho.source.length}</b><span>Fix at the source</span></div>
+      </div>`;
+    const top = findings.slice(0, 4).map(plainRow).join('');
+    const rest = findings.slice(4).map(plainRow).join('');
+    const rd = report.readiness;
+    const warn = rd && rd.verdict === 'not_ready' && rd.blockers && rd.blockers.length
+      ? `<div class="sx-warn"><strong>${escHtml(rd.title)}</strong><p>${escHtml(rd.blockers[0].label)}</p></div>` : '';
+    preWhy.innerHTML = `<p class="sx-lead">${escHtml(st.text)}</p>` + tiles + warn
+      + (findings.length ? `<h3 class="sx-h">What we found</h3><ul class="sx-list">${top}</ul>` : '')
+      + (rest ? `<details class="sx-more"><summary>See ${findings.length - 4} more</summary><ul class="sx-list">${rest}</ul></details>` : '')
+      + howScoredHtml(report);
+  }
 
-  const findings = (report.findings || []).filter(f => !f.advisory).slice().sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  // the old detailed list stays available under "What we found" for people who want every detail
   findingsEl.innerHTML = '';
   noFindings.style.display = findings.length ? 'none' : 'block';
-
   findings.forEach(f => {
     const row = document.createElement('div');
     row.className = 'finding finding-' + f.severity;
     row.innerHTML = `
-      <span class="badge ${escHtml(f.severity)}">${escHtml(f.severity)}</span>
+      <span class="badge ${escHtml(f.severity)}">${escHtml(f.who_fixes === 'omixa' ? 'auto-fix' : f.who_fixes === 'source' ? 'source' : 'your call')}</span>
       <div class="finding-body">
-        <strong>${f.column ? escHtml(f.column) : 'Whole file'}</strong>
+        <strong>${escHtml(f.plain_title || f.title)}${f.column ? ' · ' + escHtml(f.column) : ''}</strong>
         <p>${escHtml(f.detail)}</p>
         <p class="suggestion">${escHtml(f.suggestion)}</p>
       </div>`;
@@ -289,7 +327,7 @@ function renderRecommendations(recommendations){
   const safe = recommendations.safe || [];
   const ambiguous = recommendations.ambiguous || [];
   if(ambiguous.length){
-    reportSub.textContent += ` · ${ambiguous.length} need${ambiguous.length === 1 ? 's' : ''} your review (open Customize)`;
+    /* the "Need your OK" tile already says how many choices are waiting */
   }
 
   recSafeList.innerHTML = '';
@@ -407,7 +445,9 @@ function setStage(text, cls){
 
 function selectedRules(){
   // Only the rule checklist: the header toggle also lives in a .rule label.
-  return Array.from(document.querySelectorAll('fieldset.rules .rule input:checked')).map(c => c.value);
+  const base = Array.from(document.querySelectorAll('fieldset.rules .rule input:checked')).map(c => c.value);
+  const pro = (window.OmixaPro && OmixaPro.isPro()) ? Array.from(document.querySelectorAll('.pro-rule:checked')).map(c => c.value) : [];
+  return base.concat(pro);
 }
 
 runBtn.addEventListener('click', async () => {
@@ -420,15 +460,26 @@ runBtn.addEventListener('click', async () => {
     setStep('clean', 'active');
     setPhase('working');
     const rules = selectedRules();
+    const rcp = window.OMIXA_RECIPE || {};
+    const sendBody = { rules, resolutions: selectedResolutions(),
+      leave_as_is: (selectedLeaveAsIs() || []).concat(rcp.leave_as_is || []),
+      has_header: hasHeader(), options: Object.assign({}, rcp.options || {}, reviewOptions() || {}),
+      cleaning_profile: mappingProfile() || rcp.cleaning_profile || undefined,
+      profile_id: (window.OmixaPro && OmixaPro.profileId()) || undefined };
     setStage('Cleaning your data …', 'active');
     const procRes = await fetch(base() + '/api/process/' + lastJobId, {
       method:'POST',
       credentials:'include',
       headers: apiHeaders({'Content-Type':'application/json'}),
-      body: JSON.stringify({ rules, resolutions: selectedResolutions(), leave_as_is: selectedLeaveAsIs(), has_header: hasHeader(), options: reviewOptions(), cleaning_profile: mappingProfile(), profile_id: (window.OmixaPro && OmixaPro.profileId()) || undefined })
+      body: JSON.stringify(sendBody)
     });
     let procJson = await procRes.json();
+    if(procRes.status === 402 && procJson.out_of_credits){
+      if(window.OmixaCredits){ OmixaCredits.paint(procJson.credits); OmixaCredits.outOfCleans(procJson.credits); }
+      throw new Error(procJson.error);
+    }
     if(!procRes.ok) throw upgradeAwareError(procRes, procJson, 'processing failed');
+    if(procJson.credits && window.OmixaCredits) OmixaCredits.paint(procJson.credits);
     if(procRes.status === 202){
       if(procJson.message) setStage(procJson.message, 'active');
       const done = await pollJob(lastJobId, j => j.status === 'processed' && j.summary);
@@ -440,6 +491,8 @@ runBtn.addEventListener('click', async () => {
     setPhase('done');
     renderResults(procJson.summary);
     if(window.OmixaPro) OmixaPro.showResults(procJson.summary);
+    lastRunBody = sendBody;
+    if(window.OmixaPreview) OmixaPreview.show(lastJobId, procJson.summary, lastRunBody);
     downloadBtn.classList.remove('hidden');
     resetBtn.classList.remove('hidden');
     // the report card just collapsed: bring the result into view instead of leaving the reader mid-page
@@ -455,101 +508,41 @@ runBtn.addEventListener('click', async () => {
 });
 
 function renderResults(summary){
+  lastSummary = summary;
   results.classList.remove('hidden');
-  const c = summary.changes || {};
   const cmp = summary.quality_comparison || (summary.cleaning_summary && summary.cleaning_summary.quality_comparison) || null;
   const review = cmp && cmp.review;
-  // Honest heading: "Your data is clean" only when nothing is left to review.
-  const heading = $('resultsHeading'), sub = $('resultsSub');
-  if(heading){
-    heading.textContent = review ? review.headline : 'Cleaning finished';
-    results.classList.toggle('needs-review', !!(review && !review.clean));
-  }
-  if(sub) sub.textContent = !review ? "Here's what changed. Your file is ready."
-    : review.clean ? "Here's what changed. Your file is ready."
-    : "Your file is ready. Here's what changed, and what is left for you to check.";
-
+  const pl = (cmp && cmp.plain) || null;
   const post = summary.quality_report;
-  const beforeGrade = summary.quality_report_before ? summary.quality_report_before.grade : null;
-  let scoreHtml = '';
-  if(post){
-    const cls = post.score >= 85 ? 'good' : post.score >= 60 ? 'warn' : 'bad';
-    const before = preCleanScore != null ? preCleanScore : post.score;
-    const delta = post.score - before;
-    const deltaText = delta > 0 ? `+${delta}` : delta === 0 ? 'no change' : `${delta}`;
-    const badge = (score, grade) => escHtml(score) + (grade ? '<small>' + escHtml(grade) + '</small>' : '');
-    const why = cmp && cmp.overall ? cmp.overall.why_unchanged : null;
-    const beforeLabel = badge(before, beforeGrade);
-    const afterLabel = badge(post.score, post.grade);
-    scoreHtml = `
-      <div class="score-compare">
-        <div class="score-compare-item">
-          <div class="score-badge small ${before >= 85 ? 'good' : before >= 60 ? 'warn' : 'bad'}">${beforeLabel}</div>
-          <div class="l">before</div>
-        </div>
-        <span class="score-arrow">→</span>
-        <div class="score-compare-item">
-          <div class="score-badge small ${cls}">${afterLabel}</div>
-          <div class="l">after (${deltaText})</div>
-        </div>
+  const before = preCleanScore != null ? preCleanScore : (pl ? pl.before : post && post.score);
+  const after = post ? post.score : (pl ? pl.after : null);
+  const stA = (post && post.status) || statusOf(after), stB = statusOf(before);
+  const heading = $('resultsHeading'), sub = $('resultsSub');
+  if(heading) heading.textContent = review && !review.clean ? 'Cleaned. A few things need you.' : 'Cleaned! Your data is ready.';
+  results.classList.toggle('needs-review', !!(review && !review.clean));
+  if(sub) sub.textContent = pl ? pl.headline : "Here's what changed.";
+
+  const gain = (after != null && before != null) ? after - before : null;
+  const scoreHtml = after == null ? '' : `
+    <div class="sx-health">
+      <div class="sx-health-num">
+        <span class="sx-from">${escHtml(before)}</span><span class="sx-arrow" aria-hidden="true">→</span><b>${escHtml(after)}</b><small>/100</small>
       </div>
-      ${why ? `<p class="hint score-why" role="note">${escHtml(why)}</p>` : ''}`;
-  }
-
-  stats.innerHTML = scoreHtml + `
-    <div class="stat"><div class="n">${summary.rows_in}</div><div class="l">rows in</div></div>
-    <div class="stat"><div class="n">${summary.rows_out}</div><div class="l">rows out</div></div>
-  `;
-  // Only list the changes that actually happened, so the summary stays short.
-  [['formatting_changed','cells reformatted'],['missing_values_changed','values filled'],['duplicates_changed','duplicates removed']]
-    .forEach(([key, label]) => {
-      if(c[key]) stats.innerHTML += `<div class="stat"><div class="n">${c[key]}</div><div class="l">${label}</div></div>`;
-    });
-
-
-  // Any other "<rule>_changed" counters (the newer standardization
-  // rules) get their own small stat cards too, so nothing added to
-  // the pipeline later silently fails to show up here.
-  const KNOWN_STAT_KEYS = new Set(['formatting_changed','missing_values_changed','duplicates_changed']);
-  const STAT_LABELS = {
-    column_names_changed: 'headers cleaned',
-    missing_token_normalization_changed: 'blanks recognized',
-    numeric_text_cleaning_changed: 'numbers cleaned',
-    gender_standardization_changed: 'genders standardized',
-    country_standardization_changed: 'countries standardized',
-    boolean_standardization_changed: 'booleans standardized',
-    currency_label_standardization_changed: 'currency labels standardized',
-    case_standardization_changed: 'capitalisation fixed',
-    categorical_standardization_changed: 'categories merged',
-    email_cleaning_changed: 'emails normalized',
-    phone_cleaning_changed: 'phone values cleaned',
-    date_standardization_changed: 'dates standardized',
-  };
-  Object.entries(c).forEach(([key, val]) => {
-    if(KNOWN_STAT_KEYS.has(key) || !val) return;
-    const label = STAT_LABELS[key] || key.replace(/_changed$/, '').replace(/_/g, ' ');
-    stats.innerHTML += `<div class="stat"><div class="n">${val}</div><div class="l">${label}</div></div>`;
-  });
+      <div class="sx-health-meta">
+        <span class="sx-pill sx-pill-${escHtml(stA.key)}">${escHtml(stA.label)}</span>
+        ${gain ? `<span class="sx-gain">${gain > 0 ? '+' : ''}${escHtml(gain)} points</span>` : ''}
+      </div>
+      <p>${stB.key === stA.key ? (gain > 0 ? `Data health went up ${escHtml(gain)} points. ` : `Data health stayed the same. `) : `Data health went from <strong>${escHtml(stB.label.toLowerCase())}</strong> to <strong>${escHtml(stA.label.toLowerCase())}</strong>. `}${summary.rows_in === summary.rows_out ? `All ${escHtml(summary.rows_out)} rows kept.` : `${escHtml(summary.rows_in)} rows in, ${escHtml(summary.rows_out)} rows out.`}</p>
+    </div>`;
+  const fixed = pl && pl.fixed && pl.fixed.length ? `<section class="sx-block sx-fixed"><h3>What Omixa fixed <span>${escHtml(pl.fixed_total)}</span></h3>
+      <ul>${pl.fixed.map(x => `<li><span class="sx-tick" aria-hidden="true"></span>${escHtml(x.text)}</li>`).join('')}</ul></section>` : '';
+  const left = pl && pl.left && pl.left.length ? `<section class="sx-block sx-left"><h3>What's left for you <span>${escHtml(pl.left_total)}</span></h3>
+      <p class="sx-note">Omixa never guesses. These need a person who knows the data.</p>
+      <ul>${pl.left.map(x => `<li><div><strong>${escHtml(x.title)}</strong><p>${escHtml(x.text)}</p></div><em>${escHtml(x.how)}</em></li>`).join('')}</ul></section>` : '';
+  stats.innerHTML = scoreHtml + fixed + left;
 
   const whyEl = $('scoreWhy');
-  if(whyEl){
-    let html = readinessHtml(post && post.readiness);
-    if(review && !review.clean){
-      html += `<div class="review-list"><h3>${escHtml(review.headline)}</h3>` + review.items.map(it => `
-        <div class="finding finding-${escHtml(it.severity)}">
-          <span class="badge ${escHtml(it.severity)}">${it.optional ? 'optional' : escHtml(it.severity)}</span>
-          <div class="finding-body">
-            <strong>${it.column ? escHtml(it.column) : 'Whole file'} · ${escHtml(it.title)} (${escHtml(it.count)})</strong>
-            <p>${escHtml(it.detail)}</p>
-            ${it.suggestion ? `<p class="suggestion">${escHtml(it.suggestion)}</p>` : ''}
-          </div>
-        </div>`).join('') + '</div>';
-    }
-    if(post && post.grade_note) html += `<p class="hint" role="note">${escHtml(post.grade_note)}</p>`;
-    html += reasonsHtml(post && post.score_model && post.score_model.top_reasons, 'What is holding the score down');
-    html += howScoredHtml(post);
-    whyEl.innerHTML = html;
-  }
+  if(whyEl) whyEl.innerHTML = howScoredHtml(post);
 
   detailBlocks.innerHTML = '';
   const d = summary.details || {};
@@ -740,7 +733,7 @@ downloadBtn.addEventListener('click', async () => {
 async function doDownload(){
   let r;
   try{
-    r = await fetch(base() + '/api/download/' + lastJobId + '?format=url', { credentials:'include', headers: apiHeaders() });
+    r = await fetch(base() + '/api/download/' + lastJobId + '?format=url&keep=1', { credentials:'include', headers: apiHeaders() });
   }catch(e){
     setStage('download failed: could not reach the server', 'error');
     return;
@@ -755,7 +748,6 @@ async function doDownload(){
     a.href = j.url; a.download = j.filename || '';
     a.rel = 'noopener'; a.target = '_self';
     document.body.appendChild(a); a.click(); a.remove();
-    downloadBtn.classList.add('hidden'); // the original upload is discarded after download
     return;
   }
   if(!r.ok){
@@ -772,7 +764,6 @@ async function doDownload(){
   const match = cd.match(/filename="?([^"]+)"?/);
   const filename = match ? match[1] : 'cleaned_output';
   await saveDownloadedFile(blob, filename);
-  downloadBtn.classList.add('hidden'); // job is deleted server-side after download
 }
 
 function resetAll(){
@@ -833,8 +824,8 @@ function updateReviewButton(){
   const chosen = Object.values(reviewChoices).filter(c => c !== 'keep').length;
   reviewBtn.classList.toggle('hidden', !reviewItems.length);
   reviewBtn.textContent = chosen
-    ? `Review flagged values (${chosen} choice${chosen === 1 ? '' : 's'} saved)`
-    : `Review ${total} flagged value${total === 1 ? '' : 's'}`;
+    ? `Check values Omixa wasn’t sure about (${chosen} saved)`
+    : `Check ${total} value${total === 1 ? '' : 's'} Omixa wasn’t sure about`;
 }
 
 async function prepareReview(v){
@@ -1106,4 +1097,29 @@ function mappingResultRows(summary){
     rows.push([col, MAP_LABEL[(r.metrics || {}).category] || '', r.changed, info.review_items - info.review_pending, info.review_pending]);
   });
   return rows;
+}
+
+
+// ---- Pro: re-run the same file with changed choices (free: re-running a file costs no credit)
+async function rerunWith(extra){
+  if(!lastJobId || !lastRunBody) return;
+  const body = Object.assign({}, lastRunBody, extra || {});
+  const r = await fetch(base() + '/api/process/' + lastJobId, { method:'POST', credentials:'include',
+    headers: apiHeaders({'Content-Type':'application/json'}), body: JSON.stringify(body) });
+  const j = await r.json();
+  if(!r.ok) throw new Error(j.error || 'Could not re-run');
+  lastRunBody = body;
+  renderResults(j.summary);
+  if(window.OmixaPreview) OmixaPreview.show(lastJobId, j.summary, lastRunBody);
+  return j;
+}
+
+// ---- Pro: a saved recipe sets the rule checkboxes and the columns to leave as uploaded
+function applyRecipe(settings){
+  if(!settings) return;
+  if(Array.isArray(settings.rules)){
+    const want = new Set(settings.rules);
+    document.querySelectorAll('fieldset.rules .rule input, .pro-rule').forEach(c => { c.checked = want.has(c.value); });
+  }
+  window.OMIXA_RECIPE = settings;
 }

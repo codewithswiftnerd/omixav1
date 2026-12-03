@@ -281,7 +281,7 @@ def test_legacy_response_keys_are_kept_and_new_ones_added():
     assert r["score_capped_by"] is None and r["score_before_cap"] == r["score"]
     for key in ("score_model", "grade_by_score", "grade_limited_by", "grade_note"):
         assert key in r
-    assert r["quality_model_version"] == 3
+    assert r["quality_model_version"] == 4
 
 
 def test_empty_and_header_only_frames_do_not_break_the_score():

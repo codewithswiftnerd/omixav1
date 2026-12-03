@@ -327,4 +327,4 @@ def test_dimension_scores_are_persisted_per_job(client):
         row = cur.execute("SELECT dimension_scores_before, dimension_scores_after, quality_model_version "
                           "FROM jobs WHERE job_id=?", (job,)).fetchone()
     from cleaning.quality_report import QUALITY_MODEL_VERSION
-    assert json.loads(row[0])["completeness"] is not None and row[2] == QUALITY_MODEL_VERSION == 3
+    assert json.loads(row[0])["completeness"] is not None and row[2] == QUALITY_MODEL_VERSION == 4

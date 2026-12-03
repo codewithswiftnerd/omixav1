@@ -32,6 +32,8 @@ def plans():
         "pro_monthly": {"usd": Config.PRICE_USD_MONTHLY, "ngn": ngn["monthly"]},
         "pro_annual": {"usd": Config.PRICE_USD_ANNUAL, "ngn": ngn["annual"],
                        "saves_usd": round(Config.PRICE_USD_MONTHLY * 12 - Config.PRICE_USD_ANNUAL, 2)},
+        "pro_team": {"usd": Config.PRICE_USD_TEAM, "ngn": ngn.get("team"), "seats": Config.TEAM_SEATS,
+                     "available": bool(Config.PAYSTACK_PLAN_TEAM)},
         "ngn_rate": ngn["rate"],
         "payments_available": paystack.configured(),
     }), 200
@@ -45,8 +47,8 @@ def checkout():
     if not paystack.configured():
         return jsonify({"error": "Payments are not available yet."}), 503
     plan = (request.get_json(silent=True) or {}).get("plan")
-    if plan not in (PRO_MONTHLY, PRO_ANNUAL):
-        return jsonify({"error": "Choose monthly or annual."}), 400
+    if plan not in (PRO_MONTHLY, PRO_ANNUAL) and not (plan == "pro_team" and Config.PAYSTACK_PLAN_TEAM):
+        return jsonify({"error": "Choose monthly, annual or team."}), 400
     if not user.get("email"):
         return jsonify({"error": "Your account needs an email address to subscribe."}), 400
     reference = "omx_" + uuid.uuid4().hex

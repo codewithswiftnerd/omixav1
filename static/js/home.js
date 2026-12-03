@@ -97,4 +97,9 @@
       setTimeout(function () { input.click(); }, 350);
     });
   }
+  // "Upload a file" in the hero opens the picker straight away (the link still jumps to the upload card without JS).
+  var heroBtn = document.getElementById('heroUpload');
+  if (heroBtn && input) {
+    heroBtn.addEventListener('click', function (e) { e.preventDefault(); input.click(); });
+  }
 })();

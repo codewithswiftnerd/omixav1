@@ -84,9 +84,12 @@ def download_file(job_id):
         logging.exception("Could not read cleaned file for job %s", job_id)
         return jsonify({"error": "Could not read the cleaned file for this job"}), 500
 
-    # Discard temp data now that the file is safely in memory.
+    # Discard temp data now that the file is safely in memory. `?keep=1` (sent by the app) keeps the cleaned copy until
+    # the normal expiry (at most 30 minutes after upload) so the Pro tools (thesis pack, certificate, codebook, ask your
+    # data, exports) still work after the download. The periodic sweep removes it either way.
     metadata_db.record_downloaded(job_id)
-    delete_job(job_id)
+    if request.args.get("keep") != "1":
+        delete_job(job_id)
 
     return send_file(
         BytesIO(data),

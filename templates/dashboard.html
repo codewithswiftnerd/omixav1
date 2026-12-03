@@ -1,17 +1,44 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set pro_shell = true %}
 {% block title %}Dashboard – Omixa{% endblock %}
 {% block content %}
-<div class="dash-header dash-hero">
-  <div class="cta-row">
-    <div><h1><span class="w">Your</span> <span class="w grad-text">dashboard</span></h1><p id="who" class="hint"></p></div>
+<div class="dash-header dh">
+  <div class="dh-top">
+    <div><p class="dh-hello" id="dhHello">Hello</p><p id="who" class="hint"></p></div>
     <button class="btn btn-ghost btn-sm" id="signOutBtn" type="button">Sign out</button>
   </div>
-  <div class="quick-grid" data-stagger>
-    <a class="quick-tile" href="/clean"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><strong>Clean a file</strong><span>One file, your choices</span></a>
-    <a class="quick-tile" href="/batch"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 7h10v13H8z"/><path d="M5 4h10"/></svg></span><strong>Batch processing</strong><span>Up to {{ batch_files }} files at once</span></a>
-    <a class="quick-tile" href="/profiles/new" id="quickProfile"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.500-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><strong>New Quality Profile</strong><span>Set your standard once</span></a>
+  <div class="dh-balance">
+    <div>
+      <span class="dh-label">Your plan</span>
+      <b id="dhPlan">Free</b>
+      <span class="dh-sub" id="dhPlanSub"></span>
+    </div>
+    <div class="dh-right">
+      <span class="cr-pill" data-credits></span>
+      <a class="kz-btn kz-btn-light" href="/clean">Clean a file</a>
+    </div>
+  </div>
+  <div class="dh-grid" data-stagger>
+    <a class="dh-tile" href="/clean"><span class="dh-ico" aria-hidden="true">{{ icon("clean") }}</span><b>Clean a file</b></a>
+    <a class="dh-tile" href="/batch"><span class="dh-ico" aria-hidden="true">{{ icon("batch") }}</span><b>Batch</b></a>
+    <a class="dh-tile" href="/connect"><span class="dh-ico" aria-hidden="true">{{ icon("forms") }}</span><b>Google Forms</b></a>
+    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("book") }}</span><b>Thesis pack</b></a>
+    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("chat") }}</span><b>Ask your data</b></a>
+    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("badge") }}</span><b>Certificate</b></a>
+    <a class="dh-tile" href="/profiles/new" id="quickProfile"><span class="dh-ico" aria-hidden="true">{{ icon("shield") }}</span><b>Standards</b></a>
+    <a class="dh-tile" href="/team"><span class="dh-ico" aria-hidden="true">{{ icon("team") }}</span><b>Team</b></a>
   </div>
 </div>
+
+
+
+<section class="invite-card hidden" id="inviteCard">
+  <h2>Invite a friend, you both get <span data-invite-bonus>3</span> free cleans</h2>
+  <p>Share your link in your class or WhatsApp group. When they sign up, you both get extra cleans. <span data-invite-joined>0</span> joined so far.</p>
+  <div class="invite-row"><input data-invite-link readonly aria-label="Your invite link"><button type="button" class="kz-btn kz-btn-light" data-copy-invite>Copy link</button></div>
+</section>
+
 <div id="payBanner" class="alert hidden" role="status"></div>
 
 <section class="card" id="planCard" data-free-mb="{{ free_mb }}">

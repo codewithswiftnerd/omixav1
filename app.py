@@ -35,7 +35,6 @@ from routes.cleaning import cleaning_bp
 from routes.batches import batches_bp
 from routes.guides import guides_bp
 from routes.contact import contact_bp
-from routes.feedback import feedback_bp
 from routes.seo import seo_bp, seo_context, is_indexable_path
 from utils.security import check_rate_limit
 from utils import mailer, observability, redis_client
@@ -111,12 +110,24 @@ def create_app():
     app.register_blueprint(jobs_bp, url_prefix="/api/jobs")
     app.register_blueprint(cleaning_bp, url_prefix="/api/cleaning")
     app.register_blueprint(batches_bp, url_prefix="/api/batches")
+    from routes.credits import credits_bp
+    app.register_blueprint(credits_bp, url_prefix="/api/credits")
+    from routes.protools import protools_bp, verify_bp
+    app.register_blueprint(protools_bp, url_prefix="/api/pro")
+    app.register_blueprint(verify_bp)
+    from routes.recipes import recipes_bp
+    app.register_blueprint(recipes_bp, url_prefix="/api/recipes")
+    from routes.connect import connect_bp, pages_connect_bp
+    app.register_blueprint(connect_bp, url_prefix="/api/connect")
+    app.register_blueprint(pages_connect_bp)
+    from routes.team import team_bp, team_pages_bp
+    app.register_blueprint(team_bp, url_prefix="/api/team")
+    app.register_blueprint(team_pages_bp)
 
     # Page blueprints (server-rendered HTML)
     app.register_blueprint(pages_bp)
     app.register_blueprint(workspace_bp)
     app.register_blueprint(contact_bp)   # /contact page + POST /api/contact
-    app.register_blueprint(feedback_bp)  # /feedback page + POST /api/feedback
     app.register_blueprint(guides_bp)   # /<guide-slug>, /about
     app.register_blueprint(seo_bp)   # /robots.txt, /sitemap.xml
 
@@ -246,6 +257,12 @@ def create_app():
                       " https://*.googleapis.com https://*.firebaseapp.com") if on_login else ""
         fb_frame = "frame-src https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; " if on_login else ""
         fb_img = " https://*.googleusercontent.com" if on_login else ""
+        # Google's file picker (Connect Google Forms page only): its loader script, its iframe and its API calls.
+        if request.path == "/connect":
+            fb_script += " https://apis.google.com"
+            fb_connect += " https://*.googleapis.com"
+            fb_frame = "frame-src https://docs.google.com https://drive.google.com https://accounts.google.com; "
+            fb_img += " https://*.googleusercontent.com https://ssl.gstatic.com"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'{fb_script}; "

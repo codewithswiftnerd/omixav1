@@ -173,6 +173,29 @@ class Config:
     # Free users get the whole cleaning engine; the limits below are the only caps.
     FREE_MAX_UPLOAD_MB = int(os.environ.get("OMIXA_FREE_MAX_UPLOAD_MB", "2"))
     PRO_MAX_UPLOAD_MB = int(os.environ.get("OMIXA_PRO_MAX_UPLOAD_MB", "5"))
+    # Daily cleaning credits (reset at midnight in CREDITS_TIMEZONE). One "Clean my data" on a new file = 1 credit;
+    # re-running the same file with different choices is free. Pro has a generous fair-use ceiling, not a meter.
+    # One free tier for everyone (no account needed): FREE_PER_DAY cleans a day, then upgrade to Pro.
+    CREDITS_FREE_PER_DAY = _env_int("OMIXA_CREDITS_FREE_PER_DAY", 2)
+    CREDITS_ANON_PER_DAY = CREDITS_FREE_PER_DAY   # kept for older code paths: same as everyone
+    CREDITS_PRO_FAIR_USE_PER_DAY = _env_int("OMIXA_CREDITS_PRO_FAIR_USE_PER_DAY", 300)
+    CREDITS_ANON_PER_IP_PER_DAY = _env_int("OMIXA_CREDITS_ANON_PER_IP_PER_DAY", 20)   # shared campus Wi-Fi
+    CREDITS_REFERRAL_BONUS = _env_int("OMIXA_CREDITS_REFERRAL_BONUS", 3)
+    CREDITS_TIMEZONE = os.environ.get("OMIXA_CREDITS_TIMEZONE", "Africa/Lagos")
+    # Google Forms / Sheets live cleaning (Omixa Pro). Create an OAuth client (type: Web application) in Google Cloud,
+    # enable the Google Sheets API, Google Drive API and Google Picker API, add <base>/api/connect/google/callback as
+    # an authorised redirect URI. Scope used: drive.file (only the sheets the user picks), so no broad access.
+    GOOGLE_CLIENT_ID = os.environ.get("OMIXA_GOOGLE_CLIENT_ID", "").strip()
+    GOOGLE_CLIENT_SECRET = os.environ.get("OMIXA_GOOGLE_CLIENT_SECRET", "").strip()
+    GOOGLE_API_KEY = os.environ.get("OMIXA_GOOGLE_API_KEY", "").strip()          # browser key for the Picker
+    GOOGLE_APP_ID = os.environ.get("OMIXA_GOOGLE_APP_ID", "").strip()            # Cloud project NUMBER (Picker)
+    # Encrypts stored Google refresh tokens / Kobo API tokens. Defaults to a key derived from SECRET_KEY.
+    CONNECTOR_KEY = os.environ.get("OMIXA_CONNECTOR_KEY", "").strip()
+    # Demo connectors: a built-in practice Google account + Kobo server so the feature can be tried (and filmed)
+    # without credentials. Never enable in production.
+    DEMO_CONNECTORS = os.environ.get("OMIXA_DEMO_CONNECTORS", "").strip() == "1"
+    CONNECTOR_SYNC_MINUTES = _env_int("OMIXA_CONNECTOR_SYNC_MINUTES", 15)
+    CONNECTOR_MAX_ROWS = _env_int("OMIXA_CONNECTOR_MAX_ROWS", 50000)
 
     # --- Firebase (server side: Admin SDK; secrets never reach the browser) -------
     # Either FIREBASE_SERVICE_ACCOUNT_JSON (the JSON itself) or GOOGLE_APPLICATION_CREDENTIALS (a path).
@@ -187,11 +210,14 @@ class Config:
     PAYSTACK_SECRET_KEY = os.environ.get("PAYSTACK_SECRET_KEY", "").strip()
     PAYSTACK_PLAN_MONTHLY = os.environ.get("PAYSTACK_PLAN_MONTHLY", "").strip()  # PLN_xxx, created in the dashboard
     PAYSTACK_PLAN_ANNUAL = os.environ.get("PAYSTACK_PLAN_ANNUAL", "").strip()
+    PAYSTACK_PLAN_TEAM = os.environ.get("PAYSTACK_PLAN_TEAM", "").strip()        # Team plan (monthly, TEAM_SEATS seats)
     # Prices are set in USD. The naira amount is derived from the live USD->NGN rate (utils/fx.py), so it follows the
     # dollar without a code change. PRICE_NGN_* are now only a last-resort fallback for when no rate can be fetched
     # (and the whole source of truth when OMIXA_FX_MODE=fixed). Leave them empty to rely on the live rate.
     PRICE_USD_MONTHLY = float(os.environ.get("OMIXA_PRICE_USD_MONTHLY", "5"))
     PRICE_USD_ANNUAL = float(os.environ.get("OMIXA_PRICE_USD_ANNUAL", "50"))
+    PRICE_USD_TEAM = float(os.environ.get("OMIXA_PRICE_USD_TEAM", "45"))        # per month, for TEAM_SEATS people
+    TEAM_SEATS = _env_int("OMIXA_TEAM_SEATS", 5)
     PRICE_NGN_MONTHLY = _env_int("OMIXA_PRICE_NGN_MONTHLY", 0)
     PRICE_NGN_ANNUAL = _env_int("OMIXA_PRICE_NGN_ANNUAL", 0)
 
@@ -329,9 +355,5 @@ class Config:
     RATE_LIMIT_CONTACT_PER_MINUTE = _env_int("RATE_LIMIT_CONTACT_PER_MINUTE", 3)
     RATE_LIMIT_CONTACT_PER_HOUR = _env_int("RATE_LIMIT_CONTACT_PER_HOUR", 10)
     RATE_LIMIT_CONTACT_GLOBAL_PER_HOUR = _env_int("RATE_LIMIT_CONTACT_GLOBAL_PER_HOUR", 60)  # whole site, protects the inbox
-    # Feedback / reviews form (same idea as the contact limits; the global cap protects the database).
-    RATE_LIMIT_FEEDBACK_PER_MINUTE = _env_int("RATE_LIMIT_FEEDBACK_PER_MINUTE", 3)
-    RATE_LIMIT_FEEDBACK_PER_HOUR = _env_int("RATE_LIMIT_FEEDBACK_PER_HOUR", 10)
-    RATE_LIMIT_FEEDBACK_GLOBAL_PER_HOUR = _env_int("RATE_LIMIT_FEEDBACK_GLOBAL_PER_HOUR", 300)
     RATE_LIMIT_RESET_EMAIL_PER_MINUTE = _env_int("RATE_LIMIT_RESET_EMAIL_PER_MINUTE", 5)
     RATE_LIMIT_RESET_EMAIL_PER_ADDRESS_HOUR = _env_int("RATE_LIMIT_RESET_EMAIL_PER_ADDRESS_HOUR", 3)

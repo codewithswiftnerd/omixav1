@@ -36,6 +36,37 @@ class MemoryStore:
         self.sessions: dict[str, dict[str, dict]] = {}
         self.payments: dict[str, dict] = {}
 
+    # generic per-user documents (recipes, connections). kind -> uid -> id -> doc
+    def list_docs(self, kind, uid):
+        with self._lock:
+            docs = list(self.__dict__.setdefault("docs", {}).get(kind, {}).get(uid, {}).values())
+        return sorted((dict(d) for d in docs), key=lambda d: -d.get("updated_at", 0))
+
+    def get_doc(self, kind, uid, did):
+        with self._lock:
+            d = self.__dict__.setdefault("docs", {}).get(kind, {}).get(uid, {}).get(did)
+        return dict(d) if d else None
+
+    def save_doc(self, kind, uid, did, data):
+        now = time.time()
+        did = did or uuid.uuid4().hex[:16]
+        with self._lock:
+            bucket = self.__dict__.setdefault("docs", {}).setdefault(kind, {}).setdefault(uid, {})
+            created = (bucket.get(did) or {}).get("created_at", now)
+            doc = dict(data)
+            doc.update(id=did, created_at=created, updated_at=now)
+            bucket[did] = doc
+        return dict(doc)
+
+    def delete_doc(self, kind, uid, did):
+        with self._lock:
+            return self.__dict__.setdefault("docs", {}).get(kind, {}).get(uid, {}).pop(did, None) is not None
+
+    def all_docs(self, kind):
+        """Every document of a kind across users (background sync). [(uid, doc)]"""
+        with self._lock:
+            return [(u, dict(d)) for u, docs in self.__dict__.setdefault("docs", {}).get(kind, {}).items() for d in docs.values()]
+
     # users
     def get_user(self, uid):
         with self._lock:
@@ -259,6 +290,37 @@ class FirestoreStore:
             "new_last_30d": count(users.where("created_at", ">=", now - 30 * 86400)),
             "by_plan": {"pro_monthly": monthly, "pro_annual": annual},
         }
+
+    # generic per-user documents (recipes, connections)
+    def _docs(self, kind, uid):
+        return self._user(uid).collection(kind)
+
+    def list_docs(self, kind, uid):
+        return [d.to_dict() for d in self._docs(kind, uid).order_by("updated_at", direction="DESCENDING").limit(200).stream()]
+
+    def get_doc(self, kind, uid, did):
+        d = self._docs(kind, uid).document(did).get()
+        return d.to_dict() if d.exists else None
+
+    def save_doc(self, kind, uid, did, data):
+        now = time.time()
+        did = did or uuid.uuid4().hex[:16]
+        ref = self._docs(kind, uid).document(did)
+        existing = ref.get()
+        doc = dict(data)
+        doc.update(id=did, uid=uid, created_at=(existing.to_dict() or {}).get("created_at", now) if existing.exists else now, updated_at=now)
+        ref.set(doc)
+        return doc
+
+    def delete_doc(self, kind, uid, did):
+        ref = self._docs(kind, uid).document(did)
+        if not ref.get().exists:
+            return False
+        ref.delete()
+        return True
+
+    def all_docs(self, kind):
+        return [(d.to_dict().get("uid"), d.to_dict()) for d in self.db.collection_group(kind).limit(5000).stream()]
 
     def _profiles(self, uid):
         return self._user(uid).collection("qualityProfiles")

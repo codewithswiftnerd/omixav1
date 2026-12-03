@@ -52,7 +52,8 @@ class CheckContext:
         key = str(col)
         if key not in self._classified:
             from cleaning import validation
-            self._classified[key] = validation.classify_column(key, self.df[col], None)
+            res = validation.classify_column(key, self.df[col], None)
+            self._classified[key] = validation.apply_row_countries(self.df, col, res)
         return self._classified[key]
 
     def text_columns(self):
@@ -573,7 +574,10 @@ def check_suspicious_phone(ctx: CheckContext) -> list[dict]:
                               "are kept exactly as they are and listed for review.",
             }
             if placeholders:
-                raw["affected"] = max(raw["affected"], placeholders)
+                # Only the filler-looking numbers are the defect. Numbers that merely lack a +country code are fine
+                # (scoring v4: before, all of them were counted and a whole column read as "critical").
+                raw["affected"] = odd_length + placeholders if odd_length else placeholders
+                raw["level_cap"] = M.HIGH
                 raw["suggestion"] += " Placeholder-looking numbers are never altered or guessed; find the real numbers in your source."
             elif not odd_length:
                 raw["advisory"] = True

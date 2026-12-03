@@ -427,6 +427,15 @@ _fixer("key_duplicates", "OMX-FIX-019", M.DELETION, 0.8,
        "selected). The rows could differ in other columns, so this only runs when you ask for it.",
        remediation=M.REQUIRES_REVIEW)
 
+_fixer("nigeria_pack", "OMX-FIX-020", M.NORMALIZATION, 0.95,
+       "Nigeria-first (Pro): state names written one way (\"lagos state\" -> Lagos, Abuja -> FCT), university levels "
+       "(\"200L\" -> 200 Level) and naira amounts as plain numbers (\"N12k\" -> 12000). Only exact known spellings change.",
+       remediation=M.REQUIRES_REVIEW)
+_fixer("near_duplicate_merge", "OMX-FIX-021", M.DELETION, 0.85,
+       "Look-alike records (Pro): rows with the same e-mail or phone that agree everywhere else (or are blank) were "
+       "merged into one, filling blanks from the copies. Rows with any real conflict were left for review.",
+       remediation=M.REQUIRES_REVIEW)
+
 # user-chosen resolutions (cleaning/resolutions.py): documented so the audit has an id for them
 _RESOLUTION_OPS = {
     "ambiguous_date_format": (M.INFERENCE, "User chose the day/month convention; dates rewritten accordingly."),

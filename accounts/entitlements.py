@@ -12,8 +12,8 @@ from flask import jsonify
 
 from config import Config
 
-FREE, PRO_MONTHLY, PRO_ANNUAL = "free", "pro_monthly", "pro_annual"
-PLAN_DAYS = {PRO_MONTHLY: 31, PRO_ANNUAL: 366}
+FREE, PRO_MONTHLY, PRO_ANNUAL, PRO_TEAM = "free", "pro_monthly", "pro_annual", "pro_team"
+PLAN_DAYS = {PRO_MONTHLY: 31, PRO_ANNUAL: 366, PRO_TEAM: 31}
 
 
 def effective(user: dict | None, now: float | None = None) -> dict:
@@ -29,6 +29,12 @@ def effective(user: dict | None, now: float | None = None) -> dict:
         status = "expired"
     if not is_pro and status not in ("pending", "expired"):
         status = FREE if plan == FREE else status
+    # Team members: Pro while the team owner's Team plan is paid up (accounts/teams.py keeps team_until in step).
+    team_member = bool(not is_pro and user.get("team_owner") and (user.get("team_until") or 0) > now)
+    if team_member:
+        return {"plan": "pro_team_member", "billing_plan": plan, "status": "active", "is_pro": True,
+                "start": user.get("team_joined_at"), "expires": user.get("team_until"), "renews": False,
+                "payment_failed": False, "team_owner": user.get("team_owner")}
     return {
         "plan": plan if is_pro else FREE,
         "billing_plan": plan,

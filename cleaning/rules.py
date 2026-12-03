@@ -85,7 +85,10 @@ HIGH_MISSING_THRESHOLD = 70
 OPTION_RULES = ["approved_value_mappings", "missing_value_handling", "approved_value_actions", "key_duplicates"]
 # approved_value_actions runs right after column_names: the user's decisions about flagged values (clear / remove
 # rows) were made against the values AS UPLOADED, so they must apply before any rule rewrites those values.
-RULE_ORDER = ["column_names", "approved_value_actions"] + DEFAULT_RULES + ["key_duplicates", "missing_values", "approved_value_mappings", "missing_value_handling"]
+RULE_ORDER = ["column_names", "approved_value_actions", "nigeria_pack"] + DEFAULT_RULES + ["key_duplicates", "near_duplicate_merge", "missing_values", "approved_value_mappings", "missing_value_handling"]
+
+# Omixa Pro rules: only run for subscribers (checked in routes/process.py from the subscription record).
+PRO_RULES = {"nigeria_pack", "near_duplicate_merge"}
 
 
 def canonical_rule_order(rules) -> list:
@@ -1118,7 +1121,18 @@ RULE_DISPATCH = {
     "approved_value_mappings": review_options.handle_approved_value_mappings,
     "missing_value_handling": review_options.handle_missing_value_handling,
     "approved_value_actions": review_options.handle_approved_value_actions,
+    "nigeria_pack": None,            # set below (cleaning/nigeria.py)
+    "near_duplicate_merge": None,    # set below (cleaning/merge.py)
 }
+
+
+def _late_rules():
+    from cleaning import merge, nigeria
+    RULE_DISPATCH["nigeria_pack"] = nigeria.handle_nigeria_pack
+    RULE_DISPATCH["near_duplicate_merge"] = merge.handle_near_duplicate_merge
+
+
+_late_rules()
 
 
 # Rules a "Leave as is" lock does not park a column from (see apply_rules).

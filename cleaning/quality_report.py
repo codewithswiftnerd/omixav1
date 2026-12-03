@@ -30,7 +30,7 @@ from cleaning.audit import changed_cells_mask
 from cleaning.checks import CheckContext, HIGH_MISSING_THRESHOLD  # noqa: F401  (re-exported)
 from cleaning.rule_registry import detector_specs, get_spec
 
-QUALITY_MODEL_VERSION = 3
+QUALITY_MODEL_VERSION = 4
 DRY_RUN_MAX_CELLS = 3_000_000  # skip the "would a fixer change this?" probes on very large frames
 
 # Issues whose detection depends on a semantic guess about the column, so the finding's
@@ -159,6 +159,8 @@ def enrich_finding(raw: dict, ctx: CheckContext) -> dict:
         impact, population=ctx.total_rows if unit != "column" else 99, min_level=spec.min_level,
         max_level=spec.max_level, floor=raw.get("severity_floor"),
     )
+    if raw.get("level_cap"):
+        level = M.min_severity(level, raw["level_cap"])
     confidence = _confidence(spec, raw, ctx)
 
     remediation = raw.get("remediation_override") or spec.remediation
@@ -382,6 +384,8 @@ def generate_report(
         # What was inferred about related columns, including relationships that hold on every row (good news).
         from cleaning import consistency
         report["relationships"] = consistency.summarize(ctx._relations)
+    from cleaning import plain
+    plain.add_plain(report)
     if project:
         report["expected_after_safe_fixes"] = _project_after_safe_fixes(df, findings, field_importance)
         if report["expected_after_safe_fixes"]:

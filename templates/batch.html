@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set pro_shell = state != "signed_out" %}
 {% block title %}Batch processing – Omixa{% endblock %}
 {% block content %}
 {% if state != 'pro' %}<div class="dash-header"><h1>Batch processing</h1>
@@ -9,7 +10,7 @@
   <section class="hero-wrap batch-hero">
     <div class="hero-copy" data-stagger>
       <span class="badge badge-plan-pro">Pro</span>
-      <h1><span class="w">Clean</span> <span class="w">many</span> <span class="w">files,</span> <span class="w grad-text">your way</span></h1>
+      <h1><span class="w">Clean</span> <span class="w">many</span> <span class="w">files,</span> <span class="w">your way</span></h1>
       <p class="lead">Check every file first, choose exactly what happens to it, then clean the lot in one go.</p>
     </div>
 

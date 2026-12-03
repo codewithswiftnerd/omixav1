@@ -88,7 +88,7 @@ CAUSES = {
     "unresolved":     (1.0, M.VALIDITY, "values that cannot be interpreted"),
     "needs_decision": (M.HALF_CREDIT, M.VALIDITY, "values that need your decision (day/month order, phone country)"),
     "odd_label":      (M.HALF_CREDIT, M.CONSISTENCY, "labels written inconsistently"),
-    "untidy":         (M.HALF_CREDIT, M.CONSISTENCY, "cells with untidy formatting"),
+    "untidy":         (M.STYLE_CREDIT, M.CONSISTENCY, "cells with untidy formatting"),
     "mixed_currency": (1.0, M.CONSISTENCY, "amounts in a different currency from the rest"),
     "odd_value":      (M.HALF_CREDIT, M.ACCURACY, "unusual values to check"),
     "estimated":      (M.HALF_CREDIT, M.ACCURACY, "values filled in by estimate"),
@@ -257,7 +257,7 @@ def _label(cause: str, col: Optional[str], count: int) -> str:
 
 # --------------------------------------------------------------------------- readiness for analysis
 READY, CAUTION, NOT_READY = "ready", "caution", "not_ready"
-READINESS_TITLES = {READY: "Ready for analysis", CAUTION: "Usable with caution", NOT_READY: "Not ready for analysis"}
+READINESS_TITLES = {READY: "Ready to analyse", CAUTION: "Usable, with a few things to watch", NOT_READY: "Not ready to analyse yet"}
 READY_MIN_SCORE, NOT_READY_BELOW = 85, 60
 BLOCKER_COLUMN_BAD, CAUTION_COLUMN_BAD = 0.30, 0.10      # share of a column that is missing / invalid / mixed-currency
 
@@ -274,31 +274,31 @@ def readiness_of(overall: int, ledger: list, findings: list, dup_rows: int, n: i
         return {"verdict": NOT_READY, "title": READINESS_TITLES[NOT_READY], "blockers": [{"label": "The file has no rows.", "column": None, "count": 0}],
                 "cautions": [], "summary": "There is no data to analyse."}
     if overall < NOT_READY_BELOW:
-        add(blockers, f"Only {overall}/100 of the data can be trusted (needs {NOT_READY_BELOW}+).")
+        add(blockers, f"The data health score is {overall} out of 100. It needs at least {NOT_READY_BELOW} before results can be trusted.")
     for e in ledger:
         share = e["_hard_share"]
         hard = sum(e["counts"].get(c, 0) for c in HARD_CAUSES)
         if share >= BLOCKER_COLUMN_BAD and (e["key"] or share >= 0.5):
-            add(blockers, f"{e['column']} is {round(100 * share)}% missing or invalid, so results using it would be unreliable.", e["column"], hard)
+            add(blockers, f"{round(100 * share)}% of “{e['column']}” is empty or wrong, so results that use it would be unreliable.", e["column"], hard)
         elif share >= CAUTION_COLUMN_BAD:
-            add(cautions, f"{e['column']} is {round(100 * share)}% missing or invalid; analysis using it will be biased.", e["column"], hard)
+            add(cautions, f"{round(100 * share)}% of “{e['column']}” is empty or wrong, so results that use it may be off.", e["column"], hard)
         if e["counts"].get("mixed_currency") and share < BLOCKER_COLUMN_BAD:
-            add(cautions, f"{e['column']} mixes currencies, so totals and averages will be wrong until it is standardised.", e["column"], e["counts"]["mixed_currency"])
+            add(cautions, f"“{e['column']}” mixes currencies (for example ₦ and $), so totals and averages will be wrong until they are in one currency.", e["column"], e["counts"]["mixed_currency"])
         if e["counts"].get("needs_decision"):
-            add(cautions, f"{e['column']} has {e['counts']['needs_decision']} value(s) that need your decision (for example day/month order or phone country).", e["column"], e["counts"]["needs_decision"])
+            add(cautions, f"“{e['column']}” has {e['counts']['needs_decision']} value(s) Omixa can't read safely (for example a date that could be 3 April or 4 March). Choose how to read them.", e["column"], e["counts"]["needs_decision"])
         if e["counts"].get("estimated"):
-            add(cautions, f"{e['column']} has {e['counts']['estimated']} estimated value(s) that are not real observations.", e["column"], e["counts"]["estimated"])
+            add(cautions, f"“{e['column']}” has {e['counts']['estimated']} guessed value(s) that are not real answers.", e["column"], e["counts"]["estimated"])
     crit = [f for f in findings if f["level"] == M.CRITICAL]
     for f in crit:
-        add(blockers, f"Unresolved critical issue: {f['title']}" + (f" in '{f['column']}'" if f.get("column") else "") + ".", f.get("column"), f["affected_count"])
+        add(blockers, f"Critical problem still open: {f.get('plain_title') or f['title']}" + (f" in “{f['column']}”" if f.get("column") else "") + ".", f.get("column"), f["affected_count"])
     if dup_rows:
-        add(cautions, f"{dup_rows} duplicate row(s) would be counted twice.", None, dup_rows)
+        add(cautions, f"{dup_rows} repeated row(s) would be counted twice.", None, dup_rows)
     if not blockers and overall < READY_MIN_SCORE and not any("score is" in c["label"] for c in cautions):
-        add(cautions, f"The quality score is {overall}/100 (ready needs {READY_MIN_SCORE}+).")
+        add(cautions, f"The data health score is {overall} out of 100 ({READY_MIN_SCORE} or more is good to use).")
     verdict = NOT_READY if blockers else CAUTION if cautions else READY
-    summary = {READY: "No blocking problems found. The data can be analysed as it is.",
-               CAUTION: "The data can be analysed, but the points below will affect the results.",
-               NOT_READY: "Fix the blockers below before analysing, or the results will not be reliable."}[verdict]
+    summary = {READY: "Nothing serious found. You can analyse this data as it is.",
+               CAUTION: "You can analyse it, but the points below will affect your results.",
+               NOT_READY: "Fix the points below first, or your results won't be reliable."}[verdict]
     return {"verdict": verdict, "title": READINESS_TITLES[verdict], "blockers": blockers[:6], "cautions": cautions[:6], "summary": summary}
 
 
@@ -402,10 +402,10 @@ def score_dataset(findings: list[dict], profile: dict, *, total_rows: int, evalu
         columns_out.append(d)
 
     model = {
-        "version": 3,
-        "formula": ("Score = the share of cells that are filled in and valid (cells that are untidy or need a check "
-                    "count half), reduced further when a key column (ID, email, phone, amount) has many missing or "
-                    "invalid cells, and for duplicate rows."),
+        "version": 4,
+        "formula": ("Score = the share of cells that are filled in and correct (cells that need a check count half, "
+                    "cells that are only written in a different style count three quarters), lowered further when a "
+                    "key column (ID, email, phone, amount) has many empty or wrong cells, and for repeated rows."),
         "cell_score": round(cell_score, 1),
         "key_column": key_info,
         "duplicates": {"rows": dup_rows, "share_pct": round(100.0 * dup_share, 1), "points": round(dup_pts, 1)},

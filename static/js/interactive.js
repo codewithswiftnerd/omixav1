@@ -29,6 +29,7 @@
   var GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789';
   var KEEP = /[\s\-\/@.()+:,]/;
   function scramble(setText, finalText, dur, delay) {
+    setText(finalText); return;   // simple, calm UI: values appear as they are (no shuffling letters)
     if (reduced() || !finalText) { setText(finalText); return; }
     var len = finalText.length, t0 = null, done = false;
     function finish() { if (!done) { done = true; setText(finalText); } }
@@ -407,6 +408,7 @@
 
   // ---------------------------------------------------------------- confetti when cleaning finishes
   function initConfetti() {
+    return;   // no confetti: a calm, plain result screen
     var results = document.getElementById('results');
     if (!results || !('MutationObserver' in window)) return;
     var wasHidden = results.classList.contains('hidden');

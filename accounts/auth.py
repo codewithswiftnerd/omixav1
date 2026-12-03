@@ -65,6 +65,12 @@ def sign_in(token: str):
     if existing is None:
         fields.update(created_at=now, plan="free", subscription_status="free")
     store.upsert_user(uid, fields)
+    try:   # a pending Team invite for this email: join (never blocks sign-in)
+        from accounts import teams
+        if not (existing or {}).get("team_owner"):
+            teams.join(store, uid, claims.get("email"))
+    except Exception:
+        logging.getLogger("omixa.auth").error("team join check failed")
     # Signing in starts a fresh identity: nothing elevated or pre-login (admin flag, CSRF token) may carry over.
     # The anonymous "sid" is kept on purpose, because it owns the visitor's in-progress jobs.
     for stale in ("is_admin", "admin_at", "admin_seen", "csrf_token"):
@@ -76,6 +82,11 @@ def sign_in(token: str):
     session.permanent = True
     if existing is None:
         _welcome_new_account(claims)
+        try:   # invite-a-friend: both people get bonus cleans (never blocks sign-in)
+            from accounts import credits
+            credits.apply_referral(uid, session.pop("ref", None))
+        except Exception:
+            logging.getLogger("omixa.auth").error("referral bonus could not be applied")
     return store.get_user(uid), None
 
 

@@ -173,8 +173,11 @@ def ngn_prices(now: float | None = None) -> dict:
     if rate is not None:
         return {"monthly": ngn_for_usd(Config.PRICE_USD_MONTHLY, rate.value),
                 "annual": ngn_for_usd(Config.PRICE_USD_ANNUAL, rate.value),
+                "team": ngn_for_usd(Config.PRICE_USD_TEAM, rate.value),
                 "rate": rate.value, "source": rate.source, "as_of": rate.fetched_at or None}
-    return {"monthly": Config.PRICE_NGN_MONTHLY, "annual": Config.PRICE_NGN_ANNUAL, "rate": None,
+    return {"monthly": Config.PRICE_NGN_MONTHLY, "annual": Config.PRICE_NGN_ANNUAL,
+            "team": round(Config.PRICE_NGN_MONTHLY * Config.PRICE_USD_TEAM / Config.PRICE_USD_MONTHLY) if Config.PRICE_NGN_MONTHLY and Config.PRICE_USD_MONTHLY else 0,
+            "rate": None,
             "source": CONFIGURED, "as_of": None}
 
 

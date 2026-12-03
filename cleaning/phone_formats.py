@@ -468,3 +468,13 @@ def _international_e164(digits: str) -> str | None:
         if digits.startswith(d) and lo <= len(digits) - len(d) <= hi:
             return "+" + digits
     return None
+
+
+def country_for_dial(digits: str):
+    """Name of the country whose dial code starts these international digits (longest code wins), or None."""
+    best = None
+    for c in COUNTRIES.values():
+        d = c["dial_code"]
+        if digits.startswith(d) and (best is None or len(d) > len(best["dial_code"])):
+            best = c
+    return best["name"] if best else None

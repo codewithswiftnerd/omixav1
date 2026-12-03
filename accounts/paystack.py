@@ -15,7 +15,7 @@ import time
 import requests
 from urllib.parse import quote as urlquote
 
-from accounts.entitlements import PLAN_DAYS, PRO_ANNUAL, PRO_MONTHLY
+from accounts.entitlements import PLAN_DAYS, PRO_ANNUAL, PRO_MONTHLY, PRO_TEAM
 from config import Config
 
 logger = logging.getLogger("omixa.paystack")
@@ -23,7 +23,10 @@ API = "https://api.paystack.co"
 
 
 def plan_codes() -> dict[str, str]:
-    return {PRO_MONTHLY: Config.PAYSTACK_PLAN_MONTHLY, PRO_ANNUAL: Config.PAYSTACK_PLAN_ANNUAL}
+    codes = {PRO_MONTHLY: Config.PAYSTACK_PLAN_MONTHLY, PRO_ANNUAL: Config.PAYSTACK_PLAN_ANNUAL}
+    if Config.PAYSTACK_PLAN_TEAM:
+        codes[PRO_TEAM] = Config.PAYSTACK_PLAN_TEAM
+    return codes
 
 
 def plan_for_code(code: str | None) -> str | None:
@@ -113,7 +116,7 @@ def ensure_plan_price(client, plan: str) -> str:
         if prices["source"] not in (fx.LIVE, fx.CACHED):   # only follow a real exchange rate, never a stale fixed number
             return "skipped: no live rate"
         code = plan_codes().get(plan)
-        target = prices["monthly"] if plan == PRO_MONTHLY else prices["annual"]
+        target = prices["monthly"] if plan == PRO_MONTHLY else prices["annual"] if plan == PRO_ANNUAL else prices.get("team")
         if not code or not target:
             return "skipped: no plan code or price"
         target_kobo = int(target) * 100
@@ -231,6 +234,12 @@ def apply_charge_success(store, data: dict, now: float | None = None) -> str:
         metadata_db.audit("paystack", "payment.granted", reference, meta={"plan": plan, "uid": uid})
     except Exception:
         logger.exception("audit write failed for payment %s", reference)
+    if plan == PRO_TEAM:   # members' access follows the owner's paid-up date
+        try:
+            from accounts import teams
+            teams.refresh_members(store, uid)
+        except Exception:
+            logger.exception("team refresh failed after payment %s", reference)
     try:  # only reached for the ONE delivery that granted the payment, so retries never email twice
         from accounts import emails
         emails.send_pro_activated(user, plan, (granted or {}).get("subscription_expires"), renewal["renewed"],

@@ -36,6 +36,12 @@ os.environ.setdefault("OMIXA_TEMP_DIR", os.path.join(_TEST_TMP, "temp"))
 os.environ.setdefault("OMIXA_FX_MODE", "fixed")  # tests never reach for the live exchange-rate API (tests/test_fx_pricing.py opts in)
 os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "0")  # tests fire many requests quickly
 os.environ.setdefault("LOGIN_RATE_LIMIT_PER_MINUTE", "0")
+# Daily cleaning credits are exercised by tests/test_credits.py, which lowers them itself; elsewhere tests clean many
+# files in one session, so the meter is effectively off by default.
+os.environ.setdefault("OMIXA_CREDITS_ANON_PER_DAY", "100000")
+os.environ.setdefault("OMIXA_CREDITS_FREE_PER_DAY", "100000")
+os.environ.setdefault("OMIXA_CREDITS_ANON_PER_IP_PER_DAY", "1000000")
+os.environ.setdefault("OMIXA_CREDITS_PRO_FAIR_USE_PER_DAY", "100000")
 
 
 import pytest  # noqa: E402  (must come after the env vars above are set)

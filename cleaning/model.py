@@ -48,14 +48,21 @@ SEVERITY_THRESHOLDS = ((CRITICAL, 0.30), (HIGH, 0.12), (MEDIUM, 0.05))
 # Every cell earns credit: filled in and valid = 1; filled in but untidy / odd / estimated / needing a
 # decision = HALF_CREDIT; missing, a placeholder, or invalid = 0.
 HALF_CREDIT = 0.5
+# Scoring v4: a cell that is correct but merely written in a different style (spacing, "Y" vs "Yes",
+# "March 3" vs "2024-03-03") is not wrong data. It costs a quarter, not a half: Omixa fixes it in one tap.
+STYLE_CREDIT = 0.25
 
 # Key columns (identifier, email, phone, amount) carry more of the average, and a key column with many
 # missing or invalid cells pulls the headline down on top of the average, because one unusable key
 # column makes records unusable however tidy the other columns are:
 #     score = cell score x (1 - KEY_COLUMN_FACTOR x share of the weakest key column that is missing/invalid)
 KEY_TYPES = ("identifier", "email", "phone", "currency")
-KEY_COLUMN_FACTOR = 1.25
-KEY_COLUMN_MAX_PENALTY = 0.70     # one column can never remove more than 70% of the score
+KEY_COLUMN_FACTOR = 1.25          # kept for older clients that read model["key_column"]["factor"]
+KEY_COLUMN_MAX_PENALTY = 0.70     # (v3 only) retired: one bad column used to wipe up to 70% of the WHOLE score
+# Scoring v4: the weakest key column costs EXTRA points on top of its own cells, added not multiplied, so
+# one column can never drag a mostly-good file to F. Full extra cost is reached when half the column is unusable.
+KEY_COLUMN_EXTRA_MAX = 10.0
+KEY_COLUMN_EXTRA_FULL_AT = 0.5
 # A column's weight in the average is 0.5 + its importance (0.5 .. 1.5): "a bit more" for key columns,
 # less for free text, never dividing damage by the number of columns.
 WEIGHT_BASE = 0.5

@@ -3,9 +3,11 @@
 {% block description %}{{ g.description }}{% endblock %}
 {% block content %}
 <article class="guide-page">
+  <header class="kz-page-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('pages.landing') }}">Omixa</a> <span aria-hidden="true">/</span> <span>{{ g.nav }}</span></nav>
   <h1>{{ g.h1 }}</h1>
   <p class="guide-lead">{{ g.lead }}</p>
+  </header>
   <p class="guide-cta-row"><a class="btn-upload" href="{{ url_for('workspace.index') }}">Clean a file free</a><span class="hint">CSV, XLSX or XLS &middot; no account needed</span></p>
 
   {% for heading, paras in g.sections %}

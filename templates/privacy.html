@@ -3,10 +3,12 @@
 {% block description %}How Omixa handles your files and account data: uploads are deleted automatically after {{ ttl_minutes }} minutes, and cell contents are never kept in our records.{% endblock %}
 {% block content %}
 <article class="guide-page legal-page">
+  <header class="kz-page-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('pages.landing') }}">Omixa</a> <span aria-hidden="true">/</span> <span>Privacy Policy</span></nav>
   <h1>Privacy Policy</h1>
   <p class="legal-meta">Last updated: 9 November 2026</p>
   <p class="guide-lead">Omixa cleans CSV and Excel files. This page explains what happens to your files and your details when you use it, in plain language. Questions? Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+  </header>
 
   <section>
     <h2 id="files">Your files</h2>

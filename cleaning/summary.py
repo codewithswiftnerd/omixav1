@@ -296,6 +296,8 @@ def build_cleaning_summary(
     for note in comparison["notes"]:
         lines.append(f"Note: {note}")
 
+    from cleaning import plain
+    comparison["plain"] = plain.improvement(comparison, counts, _cells, change_log.get("changes"))
     return {
         "quality_comparison": comparison,
         "audit_summary": audit_summary,

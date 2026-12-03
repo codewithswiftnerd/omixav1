@@ -1,0 +1,39 @@
+"""LOCAL DEMO ONLY: run Omixa with practice accounts and practice Google/Kobo connectors, no Firebase/Paystack.
+
+    OMIXA_SECRET_KEY=dev FLASK_ENV=development python scripts/demo_server.py
+
+Sign in by POSTing {"idToken": "<name>"} to /api/auth/session (any name works). "emmanuel" is seeded as a Pro user.
+Never run this in production: anyone can sign in as anyone.
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("OMIXA_DEMO_CONNECTORS", "1")
+os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "100000")
+os.environ.setdefault("LOGIN_RATE_LIMIT_PER_MINUTE", "100000")
+if os.environ.get("FLASK_ENV") != "development":
+    raise SystemExit("demo_server is for local development only (set FLASK_ENV=development)")
+
+from accounts import auth as auth_mod  # noqa: E402
+from accounts import store as store_mod  # noqa: E402
+
+store = store_mod.MemoryStore()
+store_mod.set_store_for_tests(store)
+NAMES = {"emmanuel": "Emmanuel Adebayo", "amaka": "Amaka Obi", "tunde": "Tunde Bello"}
+auth_mod.set_verifier_for_tests(lambda t: {"uid": t, "email": f"{t}@getomixa.demo", "name": NAMES.get(t, t.title()),
+                                           "provider": "google.com", "email_verified": True})
+store.upsert_user("emmanuel", {"email": "emmanuel@getomixa.demo", "name": NAMES["emmanuel"], "plan": "pro_monthly",
+                               "subscription_status": "active", "subscription_start": time.time(),
+                               "subscription_expires": time.time() + 26 * 86400, "created_at": time.time()})
+
+store.upsert_user("amaka", {"email": "amaka@getomixa.demo", "name": NAMES["amaka"], "plan": "pro_team",
+                            "subscription_status": "active", "subscription_start": time.time(),
+                            "subscription_expires": time.time() + 30 * 86400, "created_at": time.time()})
+
+from app import create_app  # noqa: E402
+
+app = create_app()
+if __name__ == "__main__":
+    app.run(port=int(os.environ.get("PORT", "5055")))

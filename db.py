@@ -116,6 +116,54 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
 CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action, ts);
 
+CREATE TABLE IF NOT EXISTS credit_usage (
+    day TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, principal)
+);
+
+CREATE TABLE IF NOT EXISTS credit_jobs (
+    job_id TEXT PRIMARY KEY,
+    principal TEXT NOT NULL,
+    day TEXT NOT NULL,
+    source TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS credit_bonus (
+    uid TEXT PRIMARY KEY,
+    balance INTEGER NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS certificates (
+    cert_id TEXT PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    file_name TEXT,
+    rows_in INTEGER,
+    rows_out INTEGER,
+    columns INTEGER,
+    score_before INTEGER,
+    score_after INTEGER,
+    fixed_json TEXT,
+    left_json TEXT,
+    owner_hash TEXT,
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS referral_codes (
+    code TEXT PRIMARY KEY,
+    uid_hash TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS referrals (
+    referred_uid TEXT PRIMARY KEY,
+    referrer_uid TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS usage_daily (
     day TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -124,19 +172,6 @@ CREATE TABLE IF NOT EXISTS usage_daily (
     bytes_uploaded BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (day, principal)
 );
-
-CREATE TABLE IF NOT EXISTS feedback (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts REAL NOT NULL,
-    rating INTEGER NOT NULL,
-    category TEXT NOT NULL,
-    message TEXT NOT NULL,
-    name TEXT,
-    email TEXT,
-    owner_uid TEXT,
-    request_id TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_feedback_ts ON feedback(ts);
 """
 
 
@@ -281,6 +316,8 @@ _ADDED_COLUMNS = {
         # --- batch processing ---
         ("batch_id", "TEXT"),
         ("batch_seq", "INTEGER"),
+        # --- plain "what Omixa fixed / what is left" (counts and labels only, never cell values) ---
+        ("plain_json", "TEXT"),
     ],
 }
 
@@ -1004,56 +1041,43 @@ def finalize_batch(batch_id: str, status: str) -> bool:
         return cur.rowcount > 0
 
 
-# --------------------------------------------------------------------
-# Visitor feedback / reviews (routes/feedback.py, shown in /admin)
-# --------------------------------------------------------------------
-# Unlike the job metadata above this is text the visitor chose to write, plus an email only if they
-# volunteered one. It is read by the admin dashboard only and is never shown publicly.
+def set_plain(job_id: str, plain: dict) -> None:
+    try:
+        with _cursor() as cur:
+            cur.execute("UPDATE jobs SET plain_json=? WHERE job_id=?", (json.dumps(plain), job_id))
+    except _DB_ERRORS:
+        logger.exception("db: set_plain failed for job %s", job_id)
 
-def add_feedback(rating: int, category: str, message: str, name: Optional[str] = None,
-                 email: Optional[str] = None, owner_uid: Optional[str] = None,
-                 request_id: Optional[str] = None) -> None:
-    """Store one piece of feedback. Errors PROPAGATE on purpose: the route only tells the visitor
-    "thanks" when the row was really saved."""
+
+def get_plain(job_id: str) -> Optional[dict]:
+    row = get_job(job_id)
+    raw = (row or {}).get("plain_json")
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def save_certificate(rec: dict) -> None:
     with _cursor() as cur:
-        cur.execute(
-            "INSERT INTO feedback (ts, rating, category, message, name, email, owner_uid, request_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (time.time(), rating, category, message, name or None, email or None, owner_uid, request_id))
+        cur.execute("INSERT INTO certificates (cert_id, sha256, file_name, rows_in, rows_out, columns, score_before, score_after, "
+                    "fixed_json, left_json, owner_hash, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (rec["cert_id"], rec["sha256"], rec.get("file_name"), rec.get("rows_in"), rec.get("rows_out"), rec.get("columns"),
+                     rec.get("score_before"), rec.get("score_after"), json.dumps(rec.get("fixed") or []),
+                     json.dumps(rec.get("left") or []), rec.get("owner_hash"), rec["created_at"]))
 
 
-def list_feedback(rating: Optional[int] = None, limit: int = 25, offset: int = 0) -> tuple[list[dict], int]:
-    """(rows newest first, total matching). Never raises: the admin page just shows nothing."""
-    where, params = "", []
-    if rating:
-        where, params = "WHERE rating = ?", [rating]
-    try:
-        with _cursor() as cur:
-            cur.execute(f"SELECT COUNT(*) AS n FROM feedback {where}", params)
-            row = cur.fetchone()
-            total = int(row["n"] if hasattr(row, "keys") else row[0])
-            cur.execute(f"SELECT id, ts, rating, category, message, name, email FROM feedback {where} "
-                        "ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?", params + [limit, offset])
-            return [dict(r) for r in cur.fetchall()], total
-    except _DB_ERRORS:
-        logger.exception("db: list_feedback failed")
-        return [], 0
-
-
-def feedback_summary() -> dict:
-    """{count, average, distribution: {"1": n, ... "5": n}}"""
-    out = {"count": 0, "average": None, "distribution": {str(i): 0 for i in range(1, 6)}}
-    try:
-        with _cursor() as cur:
-            cur.execute("SELECT rating, COUNT(*) AS n FROM feedback GROUP BY rating")
-            for r in cur.fetchall():
-                r = dict(r)
-                if str(r["rating"]) in out["distribution"]:
-                    out["distribution"][str(r["rating"])] = int(r["n"])
-    except _DB_ERRORS:
-        logger.exception("db: feedback_summary failed")
-        return out
-    out["count"] = sum(out["distribution"].values())
-    if out["count"]:
-        out["average"] = round(sum(int(k) * v for k, v in out["distribution"].items()) / out["count"], 2)
-    return out
+def get_certificate(cert_id: str) -> Optional[dict]:
+    with _cursor() as cur:
+        cur.execute("SELECT * FROM certificates WHERE cert_id = ?", (cert_id,))
+        row = cur.fetchone()
+    if not row:
+        return None
+    d = dict(row) if not isinstance(row, dict) else row
+    if not isinstance(d, dict) or "cert_id" not in d:
+        cols = ["cert_id", "sha256", "file_name", "rows_in", "rows_out", "columns", "score_before", "score_after",
+                "fixed_json", "left_json", "owner_hash", "created_at"]
+        d = dict(zip(cols, row))
+    d["fixed"] = json.loads(d.pop("fixed_json") or "[]")
+    d["left"] = json.loads(d.pop("left_json") or "[]")
+    return d

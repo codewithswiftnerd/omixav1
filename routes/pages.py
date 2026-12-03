@@ -17,11 +17,21 @@ def product_facts() -> dict:
         "batch_files": Config.BATCH_MAX_FILES, "batch_total_mb": Config.BATCH_MAX_TOTAL_MB,
         "max_rows": f"{Config.MAX_ROWS:,}", "max_cells": f"{Config.MAX_CELLS:,}",
         "batch_enabled": Config.PROCESSING_MODE == "queue",
+        "free_cleans": Config.CREDITS_FREE_PER_DAY,
     }
+
+
+def _remember_invite():
+    """?ref=CODE on any page: keep the invite code until the visitor creates an account (see accounts/auth.sign_in)."""
+    from flask import request, session
+    code = request.args.get("ref", "")
+    if code and len(code) <= 20 and code.isalnum():
+        session["ref"] = code
 
 
 @pages_bp.get("/")
 def landing():
+    _remember_invite()
     return render_template("landing.html", **product_facts())
 
 
@@ -56,12 +66,14 @@ def pricing():
         months_free=round((m * 12 - a) / m, 1) if m else 0,
         ngn_monthly=ngn["monthly"], ngn_annual=ngn["annual"],
         ngn_is_live=ngn["source"] in (fx.LIVE, fx.CACHED), fx_credit=fx.attribution_required() and ngn["rate"] is not None,
-        payments_available=paystack.configured(), **product_facts(),
+        payments_available=paystack.configured(), usd_team=Config.PRICE_USD_TEAM, team_seats=Config.TEAM_SEATS,
+        ngn_team=ngn.get("team"), team_available=bool(Config.PAYSTACK_PLAN_TEAM), **product_facts(),
     )
 
 
 @pages_bp.get("/login")
 def login():
+    _remember_invite()
     try:
         cfg = json.loads(Config.FIREBASE_WEB_CONFIG_JSON) if Config.FIREBASE_WEB_CONFIG_JSON else {}
     except ValueError:

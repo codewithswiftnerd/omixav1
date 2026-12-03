@@ -147,29 +147,48 @@ def process_file(job_id):
 
     if uid:
         remember_entitlement(uid, is_pro)
+    from cleaning.rules import PRO_RULES
+    if rules and not is_pro and PRO_RULES.intersection(rules):
+        return jsonify({"error": "Nigeria-first cleaning and merging look-alike records come with Omixa Pro.",
+                        "upgrade_required": True}), 402
+
+    # Daily credits: one per NEW file cleaned (re-running the same file is free). Checked and spent here, refunded
+    # below if the clean fails, so a broken file never costs anything.
+    from accounts import credits
+    from utils.security import client_key
+    sess_hash = current_session_hash()
+    try:
+        credit_status = credits.charge(job_id, uid, sess_hash, is_pro, ip=client_key())
+    except credits.OutOfCredits as exc:
+        return jsonify(exc.to_response()), 402
 
     if queue_mode:
         return _enqueue(job_id, rules, resolutions, has_header, is_pro, uid, profile, cleaning_profile, leave_as_is, options)
 
     started = time.monotonic()
+    summary = None
     try:
         summary = run_pipeline(job_id, rules=rules, resolutions=resolutions, has_header=has_header,
                                pro=is_pro, profile=profile, cleaning_profile=cleaning_profile,
                                leave_as_is=leave_as_is, options=options)
     except (RuleConfigError, FeatureNotAvailable) as exc:
         # e.g. the profile names a column that is not in the file; nothing was changed or exported
+        credits.refund(job_id, uid, sess_hash)
         payload = exc.to_response() if isinstance(exc, FeatureNotAvailable) else exc.to_dict()
         return jsonify({"status": "failed", **payload}), 402 if isinstance(exc, FeatureNotAvailable) else 422
     except DatasetTooLargeError as exc:
+        credits.refund(job_id, uid, sess_hash)
         metadata_db.record_failed(job_id, "process", "DatasetTooLargeError", str(exc))
         return jsonify({"status": "failed", "error": str(exc)}), 422
     except FileNotFoundError:
+        credits.refund(job_id, uid, sess_hash)
         metadata_db.record_failed(job_id, "process", "FileNotFoundError", "source file missing")
         return jsonify({"status": "failed", "error": "Source file not found for this job, it may have expired."}), 404
     except Exception as exc:
         # Never surface the raw exception (str(e) can contain internal
         # file paths, e.g. FileNotFoundError's message), log the real
         # cause server-side and return a safe, generic message.
+        credits.refund(job_id, uid, sess_hash)
         logging.exception("Processing failed for job %s", job_id)
         metadata_db.record_failed(job_id, "process", type(exc).__name__, str(exc))
         return jsonify({
@@ -190,6 +209,13 @@ def process_file(job_id):
         processing_ms=processing_ms,
     )
 
+    try:
+        _cmp = (summary.get("cleaning_summary") or {}).get("quality_comparison") or summary.get("quality_comparison") or {}
+        if _cmp.get("plain"):
+            metadata_db.set_plain(job_id, _cmp["plain"])
+    except Exception:
+        logger.exception("Could not store the plain summary for job %s", job_id)
+
     session_id = None
     if is_pro and summary.get("pro"):
         try:
@@ -208,6 +234,7 @@ def process_file(job_id):
         "job_id": job_id,
         "status": "completed",
         "summary": summary,
+        "credits": credits.status(uid, sess_hash, is_pro),
     }), 200
 
 

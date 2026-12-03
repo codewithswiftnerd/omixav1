@@ -375,16 +375,28 @@ def classify_phone(v, rules: dict) -> tuple[str, str, str]:
     if not digits.isdigit():
         return INVALID, "unexpected_characters", "Contains characters that are not digits."
     country = rules.get("country")
-    if s.startswith("+"):
-        if digits.startswith("234"):
-            return _ng(digits[3:], "international +234 number")
-        if 8 <= len(digits) <= 15:
-            return VALID, "ok", "International format; length is plausible (country-specific rules not checked)."
-        return INVALID, "invalid_length", f"International numbers have 8 to 15 digits; this has {len(digits)}."
+    if s.startswith("+") or (digits.startswith("00") and len(digits) > 9):
+        intl = digits if s.startswith("+") else digits[2:]
+        if intl.startswith("234"):
+            return _ng(intl[3:], "international +234 number")
+        # Any of the 154 countries in cleaning/phone_formats (Africa, Europe, the Americas, Asia...): the dial code
+        # names the country, and the rest must have that country's number of digits.
+        from cleaning.phone_formats import _international_e164, country_for_dial
+        if _international_e164(intl):
+            name = country_for_dial(intl)
+            return VALID, "ok", f"International number{' for ' + name if name else ''}; the length fits that country."
+        if 8 <= len(intl) <= 15 and not country_for_dial(intl):
+            return VALID, "ok", "International format; length is plausible (this country's rules are not in Omixa yet)."
+        return INVALID, "invalid_length", "The country code is known, but the number has the wrong number of digits for that country."
     if digits.startswith("234") and len(digits) in (13,):
         return _ng(digits[3:], "number with 234 prefix")
     if digits.startswith("0") and len(digits) == 11 and digits[1] in "789":
         return VALID, "ok", "Nigerian national format (11 digits)."
+    # A 10-digit number starting 07/08/09 is a normal mobile number in Kenya, Ghana, Ethiopia, Uganda, South Africa
+    # and many other countries. Without a country it is NOT evidence of a broken Nigerian number (scoring v4).
+    # 080/081 stay Nigerian-looking: a 10-digit 080... is almost always an 11-digit Nigerian number missing a digit.
+    if digits.startswith("0") and country is None and len(digits) == 10 and digits[:3] not in ("080", "081"):
+        return UNRESOLVED, "needs_country", "A 10-digit national number; valid in many countries, so the country is needed to check it."
     if digits.startswith("0") and country in (None, "NG") and digits[1:2] in ("7", "8", "9") and len(digits) in range(8, 15):
         return INVALID, "invalid_length_ng", f"Looks like a Nigerian number but has {len(digits)} digits; expected 11."
     if country == "NG":
@@ -874,3 +886,55 @@ def rows_for(df: pd.DataFrame, column: str, category: str, config: Optional[dict
         rows.append({"row_index": pos[lab], "sheet_row": pos[lab] + header_offset, "value": None if _is_blank(v) else _jsonable(v),
                      "code": cd, "reason": why})
     return {"column": column, "category": category, "code": code, "total": len(idx), "offset": int(offset), "rows": rows}
+
+
+# --------------------------------------------------------------------------- phones checked against each row's country
+def country_column(df: pd.DataFrame) -> Optional[str]:
+    """The column that says which country each row is from (by name and by content), or None."""
+    from cleaning.mapping.country import lookup
+    for col in df.columns:
+        name = str(col).lower()
+        if not any(t in name for t in ("country", "nationality", "nation")):
+            continue
+        vals = [v for v in df[col].dropna().astype(str).str.strip().tolist() if v]
+        if not vals:
+            continue
+        hits = sum(1 for v in vals if lookup(v)[1])
+        if hits >= max(1, int(0.6 * len(vals))):
+            return str(col)
+    return None
+
+
+def apply_row_countries(df: pd.DataFrame, phone_col: str, res: dict) -> dict:
+    """A phone that is invalid or unclear on its own is re-checked against the country written on ITS row.
+    "0712 345 678" next to "Kenya" is a valid Kenyan number; next to "Nigeria" it is still wrong.
+    A value is only promoted to valid when every row holding it has a country that accepts it."""
+    if res.get("type_info", {}).get("type") != PHONE:
+        return res
+    ccol = country_column(df)
+    if not ccol or ccol == phone_col:
+        return res
+    from cleaning.mapping.country import lookup
+    from cleaning.phone_formats import normalize_phone
+    work = df[[phone_col, ccol]].astype(object)
+    by_value = dict(res["by_value"])
+    changed = False
+    for v, (cat, code, _msg) in res["by_value"].items():
+        if v is None or cat not in (INVALID, UNRESOLVED) or code not in ("needs_country", "invalid_length_ng", "invalid_length", "invalid_ng_number"):
+            continue
+        rows = work[work[phone_col] == v][ccol].tolist()
+        if not rows:
+            continue
+        ok_countries = set()
+        for c in rows:
+            iso = lookup(str(c))[1] if c is not None else None
+            if not iso or not normalize_phone(_phone_digits(_text(v)).lstrip("+"), iso):
+                ok_countries = set()
+                break
+            ok_countries.add(iso)
+        if ok_countries:
+            by_value[v] = (VALID, "ok", f"Valid for {', '.join(sorted(ok_countries))} (the country on the same row).")
+            changed = True
+    if not changed:
+        return res
+    return {**res, "by_value": by_value, "row_country_column": ccol}

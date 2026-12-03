@@ -6,6 +6,7 @@
   const u = m.user;
 
   $('who').textContent = (u.name ? u.name + ' · ' : '') + (u.email || '');
+  if ($('dhHello')) $('dhHello').textContent = 'Hello, ' + ((u.name || '').split(' ')[0] || 'there');
   $('signOutBtn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST', body: {} }); window.location.href = '/'; });
 
   async function loadBatches() {
@@ -30,7 +31,7 @@
   };
   if (pay && banners[pay]) { const b = $('payBanner'); b.className = 'alert ' + banners[pay][0]; b.textContent = banners[pay][1]; }
 
-  const label = { pro_monthly: 'Pro Monthly', pro_annual: 'Pro Annual', free: 'Free' }[u.plan] || 'Free';
+  const label = { pro_monthly: 'Pro Monthly', pro_annual: 'Pro Annual', pro_team: 'Team', pro_team_member: 'Pro (team)', free: 'Free' }[u.plan] || 'Free';
   $('planBadge').textContent = label;
   $('planBadge').className = 'badge ' + (u.is_pro ? 'badge-plan-pro' : 'badge-plan-free');
   let text = 'Free: clean files with the full cleaning engine. Pro adds repeatable data-quality standards, reports and history.';
@@ -39,6 +40,7 @@
   else if (u.status === 'pending') text = 'Waiting for payment confirmation.';
   if (u.payment_failed && u.is_pro) text += ' Your last renewal payment failed, update your card to keep Pro.';
   $('planText').textContent = text;
+  if ($('dhPlan')) { $('dhPlan').textContent = u.plan === 'pro_team_member' ? 'Pro (team)' : label; $('dhPlanSub').textContent = text.split('.')[0] + '.'; }
 
   const actions = $('planActions');
   if (u.is_pro) {
