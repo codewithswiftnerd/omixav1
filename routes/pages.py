@@ -86,6 +86,16 @@ def dashboard():
     return render_template("dashboard.html", **product_facts())
 
 
+@pages_bp.get("/history")
+def history():
+    return render_template("history.html", **product_facts())
+
+
+@pages_bp.get("/profiles")
+def profiles():
+    return render_template("profiles.html", **product_facts())
+
+
 @pages_bp.get("/profiles/new")
 def profile_new():
     return render_template("profile_edit.html", pid="")

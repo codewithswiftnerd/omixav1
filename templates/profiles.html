@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% set pro_shell = true %}
+{% block title %}Quality standards – Omixa{% endblock %}
+{% block section_title %}Quality standards{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Quality standards</h1><p>A standard (a Quality Profile) says what a good dataset looks like: required columns, allowed values, how many blanks are acceptable. Pick one when you clean, and Omixa reports PASS, WARNING or FAIL against it.</p></div>
+  <a class="btn btn-primary hidden" href="/profiles/new" id="newProfileBtn">New standard</a>
+</div>
+<section class="panel"><div id="pList"><p class="empty-mini">Loading…</p></div></section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/profiles-list.js') }}"></script>
+{% endblock %}

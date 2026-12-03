@@ -229,6 +229,7 @@
   window.Omixa.confirm = confirmDialog;
   window.Omixa.motion = { reduced: reduced };
 
-  function init() { initReveal(); initCountUp(); initNav(); }
+  // Reveal-on-scroll and count-up were decorative and are switched off; the nav state stays.
+  function init() { initNav(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

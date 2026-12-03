@@ -103,6 +103,8 @@ def create_app():
     app.register_blueprint(download_bp, url_prefix="/api/download")
     app.register_blueprint(report_bp, url_prefix="/api/report")
     app.register_blueprint(validation_bp, url_prefix="/api/validate")
+    from routes.preview import preview_bp
+    app.register_blueprint(preview_bp, url_prefix="/api/preview")
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(billing_bp, url_prefix="/api/billing")
     app.register_blueprint(profiles_bp, url_prefix="/api/profiles")

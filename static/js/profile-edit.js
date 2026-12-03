@@ -44,7 +44,7 @@
     document.querySelectorAll('#allowRows > div').forEach(d => { const c = d.querySelector('.ac').value.trim(), v = list(d.querySelector('.av').value); if (c && v.length) body.allowed_values[c] = v; });
     $('saveBtn').disabled = true;
     const r = await api(pid ? '/api/profiles/' + pid : '/api/profiles/', { method: pid ? 'PUT' : 'POST', body });
-    if (r.ok) { window.location.href = '/dashboard'; return; }
+    if (r.ok) { window.location.href = '/profiles'; return; }
     $('pMsg').className = 'alert alert-error'; $('pMsg').textContent = r.json.error || 'Could not save the profile.'; $('saveBtn').disabled = false; window.scrollTo(0, 0);
   });
 })();

@@ -2,13 +2,12 @@
 {% block title %}Pricing: Free and Pro Plans | Omixa{% endblock %}
 {% block description %}Omixa is free for cleaning one CSV or Excel file at a time. Omixa Pro adds batch processing, Quality Profiles and PDF quality reports.{% endblock %}
 {% block content %}
-<div class="dash-header center kz-page-head kz-page-head-center">
-  <p class="kz-eyebrow">Pricing</p>
-  <h1>Clean for free. Prove it with Pro.</h1>
+<div class="pricing-head">
+  <h1>Clean for free. Go further with Pro.</h1>
   <p>Free cleans your file. Pro helps you set a data-quality standard, check every dataset against it, and prove the result.</p>
 </div>
 
-<div class="pricing-grid pricing-3 pricing-4" data-stagger>
+<div class="pricing-grid pricing-4">
   <article class="card price-card">
     <h2>Free</h2>
     <p class="price">$0</p>
@@ -78,7 +77,7 @@
     {% else %}<a class="btn btn-secondary btn-block" href="/contact">Talk to us</a>{% endif %}
   </article>
 </div>
-<section class="spotlight" data-reveal>
+<section class="spotlight">
   <span class="badge badge-plan-pro">Pro</span>
   <h2>Batch processing, your way</h2>
   <p>Drop up to {{ batch_files }} files. Omixa checks each one, shows what it found, and lets you decide what happens before anything is cleaned.</p>
@@ -90,10 +89,10 @@
   </ol>
 </section>
 
-<section class="compare" data-reveal>
-  <h2 class="center">Free and Pro side by side</h2>
+<section class="compare-sec">
+  <h2>Free and Pro side by side</h2>
   <div class="compare-scroll"><table>
-    <thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead>
+    <thead><tr><th scope="col"><span class="sr-only">Feature</span></th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
     <tbody>
       <tr><th>Cleans per day</th><td>{{ free_cleans }}</td><td>Unlimited</td></tr>
       <tr><th>Google Forms &amp; Kobo live cleaning</th><td>–</td><td>Yes</td></tr>
@@ -110,10 +109,12 @@
   </table></div>
 </section>
 
-<p class="hint center" id="priceMsg" role="status"></p>
-{% if not payments_available %}<p class="hint center">Online payments are being set up. Check back soon.</p>{% endif %}
-{% if ngn_monthly and ngn_is_live %}<p class="hint center">Naira amounts are approximate and follow the dollar exchange rate.{% if fx_credit %} <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>.{% endif %}</p>{% endif %}
-<p class="hint center">Cancel any time from your dashboard. Uploaded files are deleted automatically (within {{ ttl_minutes }} minutes; Pro batch results after {{ batch_hours }} hours). Pro history keeps quality figures and change summaries, never your rows.</p>
+<div class="pricing-notes">
+<p class="hint" id="priceMsg" role="status"></p>
+{% if not payments_available %}<p class="hint">Online payments are being set up. Check back soon.</p>{% endif %}
+{% if ngn_monthly and ngn_is_live %}<p class="hint">Naira amounts are approximate and follow the dollar exchange rate.{% if fx_credit %} <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>.{% endif %}</p>{% endif %}
+<p class="hint">Cancel any time from your dashboard. Uploaded files are deleted automatically (within {{ ttl_minutes }} minutes; Pro batch results after {{ batch_hours }} hours). Pro history keeps quality figures and change summaries, never your rows.</p>
+</div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/pricing.js') }}"></script>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% set pro_shell = true %}
+{% block title %}History and reports – Omixa{% endblock %}
+{% block section_title %}History{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>History and reports</h1><p>Every file you cleaned while signed in, with its score before and after. Open one for the full report, the change log and a PDF. Your rows are never kept.</p></div>
+  <a class="btn btn-primary" href="/clean">Clean a file</a>
+</div>
+<div class="filter-row hidden" id="hFilters">
+  <label class="search"><span class="sr-only">Search by file name</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" id="hSearch" placeholder="Search by file name" autocomplete="off"></label>
+  <label class="select"><span class="sr-only">Sort</span><select id="hSort"><option value="new">Newest first</option><option value="low">Lowest score first</option></select></label>
+</div>
+<section class="panel"><div id="hList"><p class="empty-mini">Loading…</p></div></section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

@@ -3,7 +3,7 @@
 window.OmixaPreview = (function () {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const base = () => (window.OMIXA_API_BASE || '').trim().replace(/\/$/, '') || window.location.origin;
-  let job = null, data = null, open = false;
+  let job = null, data = null, open = true;   // the Pro tools tab is the opening tap
   const el = () => document.getElementById('proPreview');
   const P = {
     book: '<path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9"/>',

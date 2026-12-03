@@ -1,82 +1,57 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
 {% set pro_shell = true %}
-{% block title %}Dashboard – Omixa{% endblock %}
+{% block title %}Home – Omixa{% endblock %}
+{% block section_title %}Home{% endblock %}
 {% block content %}
-<div class="dash-header dh">
-  <div class="dh-top">
-    <div><p class="dh-hello" id="dhHello">Hello</p><p id="who" class="hint"></p></div>
-    <button class="btn btn-ghost btn-sm" id="signOutBtn" type="button">Sign out</button>
-  </div>
-  <div class="dh-balance">
-    <div>
-      <span class="dh-label">Your plan</span>
-      <b id="dhPlan">Free</b>
-      <span class="dh-sub" id="dhPlanSub"></span>
-    </div>
-    <div class="dh-right">
-      <span class="cr-pill" data-credits></span>
-      <a class="kz-btn kz-btn-light" href="/clean">Clean a file</a>
-    </div>
-  </div>
-  <div class="dh-grid" data-stagger>
-    <a class="dh-tile" href="/clean"><span class="dh-ico" aria-hidden="true">{{ icon("clean") }}</span><b>Clean a file</b></a>
-    <a class="dh-tile" href="/batch"><span class="dh-ico" aria-hidden="true">{{ icon("batch") }}</span><b>Batch</b></a>
-    <a class="dh-tile" href="/connect"><span class="dh-ico" aria-hidden="true">{{ icon("forms") }}</span><b>Google Forms</b></a>
-    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("book") }}</span><b>Thesis pack</b></a>
-    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("chat") }}</span><b>Ask your data</b></a>
-    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("badge") }}</span><b>Certificate</b></a>
-    <a class="dh-tile" href="/profiles/new" id="quickProfile"><span class="dh-ico" aria-hidden="true">{{ icon("shield") }}</span><b>Standards</b></a>
-    <a class="dh-tile" href="/team"><span class="dh-ico" aria-hidden="true">{{ icon("team") }}</span><b>Team</b></a>
-  </div>
+<div class="page-head">
+  <div><h1 id="dhHello">Welcome back</h1><p id="who"></p></div>
 </div>
-
-
-
-<section class="invite-card hidden" id="inviteCard">
-  <h2>Invite a friend, you both get <span data-invite-bonus>3</span> free cleans</h2>
-  <p>Share your link in your class or WhatsApp group. When they sign up, you both get extra cleans. <span data-invite-joined>0</span> joined so far.</p>
-  <div class="invite-row"><input data-invite-link readonly aria-label="Your invite link"><button type="button" class="kz-btn kz-btn-light" data-copy-invite>Copy link</button></div>
-</section>
 
 <div id="payBanner" class="alert hidden" role="status"></div>
 
-<section class="card" id="planCard" data-free-mb="{{ free_mb }}">
-  <div class="card-title-row"><h2>Your plan</h2><span class="badge badge-plan-free" id="planBadge">Free</span></div>
-  <p id="planText" class="hint"></p>
-  <div class="stat-grid" id="usage"></div>
-  <div id="planActions"></div>
-</section>
+<nav class="start-row" aria-label="Start">
+  <a class="primary" href="/clean"><b>Clean a file</b><span>Upload, inspect, fix, download</span></a>
+  <a href="/batch"><b>Several files at once</b><span>Up to {{ batch_files }} files in one go</span></a>
+  <a href="/connect"><b>Google Forms &amp; Kobo</b><span>New responses cleaned for you</span></a>
+</nav>
 
-<section class="card pro-upsell hidden" id="proUpsell">
-  <div class="card-title-row"><h2>Get more from Omixa with Pro</h2><span class="badge badge-plan-pro">Pro</span></div>
-  <p class="hint">Free cleans your file. Pro helps you set a data-quality standard, check every dataset against it, and prove the result.</p>
-  <ul class="pro-upsell-list">
-    <li>Quality Profiles: set your standard once</li>
-    <li>PASS / WARNING / FAIL checks against a profile</li>
-    <li>Batch processing: up to {{ batch_files }} files at once</li>
-    <li>"What changed?" report and change log</li>
-    <li>Professional quality report (PDF)</li>
-    <li>Saved history and files up to {{ pro_mb }} MB</li>
-  </ul>
-  <div class="pro-upsell-actions"><a class="btn btn-primary" href="/pricing">Upgrade to Pro</a><a class="btn btn-ghost" href="/#quality">See how quality checks work</a></div>
-</section>
+<div class="home-grid">
+  <div>
+    <section class="panel" aria-labelledby="recentTitle">
+      <div class="panel-head"><h2 id="recentTitle">Recent files</h2><a class="link-more" href="/history" id="allHistory">All history</a></div>
+      <div id="history"><p class="empty-mini">Loading…</p></div>
+    </section>
+    <section class="panel hidden" id="batchesCard" aria-labelledby="batchTitle">
+      <div class="panel-head"><h2 id="batchTitle">Recent batches</h2><a class="link-more" href="/batch">New batch</a></div>
+      <div id="batches"></div>
+    </section>
+  </div>
 
-<section class="card" id="profilesCard">
-  <div class="card-title-row"><h2>Quality Profiles</h2><a class="btn btn-primary btn-sm hidden" id="newProfileBtn" href="/profiles/new">New profile</a></div>
-  <p class="hint">Set your standard once. Omixa checks every dataset against it.</p>
-  <div id="profiles"></div>
-</section>
+  <div>
+    <section class="panel" id="planCard" data-free-mb="{{ free_mb }}" aria-labelledby="planTitle">
+      <div class="panel-head"><h2 id="planTitle">Your plan</h2><span class="badge badge-plan-free" id="planBadge">Free</span></div>
+      <div class="panel-body">
+        <p id="planText" class="muted"></p>
+        <div id="usage"></div>
+        <div class="hidden" id="proUpsell"><p class="muted">Pro adds unlimited cleaning, Google Forms and Kobo, batches of {{ batch_files }} files, thesis tables, SPSS and Stata, and saved history.</p></div>
+        <div id="planActions" class="main-actions"></div>
+      </div>
+    </section>
 
-<section class="card hidden" id="batchesCard">
-  <div class="card-title-row"><h2>Recent batches</h2><a class="btn btn-secondary btn-sm" href="/batch">New batch</a></div>
-  <div id="batches"></div>
-</section>
+    <section class="panel invite-card hidden" id="inviteCard" aria-labelledby="inviteTitle">
+      <div class="panel-head"><h2 id="inviteTitle">Invite a friend</h2></div>
+      <div class="panel-body">
+        <p class="muted">When someone signs up with your link, you both get <b data-invite-bonus>3</b> extra free cleans. <span data-invite-joined>0</span> joined so far.</p>
+        <div class="invite-row"><input data-invite-link readonly aria-label="Your invite link"><button type="button" class="btn btn-secondary" data-copy-invite>Copy link</button></div>
+      </div>
+    </section>
 
-<section class="card" id="historyCard">
-  <div class="card-title-row"><h2>Processing history</h2><span><a class="btn btn-secondary btn-sm" href="/batch">Batch processing</a> <a class="btn btn-secondary btn-sm" href="/clean">Clean a file</a></span></div>
-  <div id="history"></div>
-</section>
+    <section class="panel" id="profilesCard" aria-labelledby="stdTitle">
+      <div class="panel-head"><h2 id="stdTitle">Quality standards</h2><a class="link-more" href="/profiles">Manage</a></div>
+      <div class="panel-body" id="profiles"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
