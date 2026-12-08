@@ -16,7 +16,7 @@
       <dl class="vf-dl">
         <dt>Rows</dt><dd>{{ cert.rows_in }} uploaded, {{ cert.rows_out }} after cleaning</dd>
         <dt>Columns</dt><dd>{{ cert.columns }}</dd>
-        <dt>Data health</dt><dd>{{ cert.score_before }} &rarr; <strong>{{ cert.score_after }}</strong> / 100</dd>
+        <dt>Data health</dt><dd>{{ cert.score_before }} to <strong>{{ cert.score_after }}</strong> / 100</dd>
       </dl>
       {% if cert.fixed %}<h3>What Omixa fixed</h3><ul class="vf-list">{% for f in cert.fixed %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
       {% if cert.left %}<h3>Left for a person to decide</h3><ul class="vf-list vf-left">{% for f in cert.left %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}

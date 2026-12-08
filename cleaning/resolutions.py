@@ -63,7 +63,7 @@ RESOLUTION_OPTIONS: dict[str, list[dict]] = {
          "description": "Remove the column since every value is the same."},
     ],
     "mixed_data_types": [
-        {"id": "words_to_numbers", "label": "Read spoken numbers (forty → 40)",
+        {"id": "words_to_numbers", "label": "Read spoken numbers (forty becomes 40)",
          "description": "Converts only values written purely as number words, e.g. \"forty\" or \"ten thousand naira\". "
                         "Every other value is left exactly as it is. This is an interpretation you are choosing, "
                         "not something Omixa assumes."},

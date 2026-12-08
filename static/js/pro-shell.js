@@ -16,9 +16,6 @@
     const u = m.user;
     if (nameEl) nameEl.textContent = u.name || 'Your account';
     if (mailEl) mailEl.textContent = u.email || '';
-    const letter = ((u.name || u.email || 'O').trim()[0] || 'O').toUpperCase();
-    if (avatar) avatar.textContent = letter;
-    const top = document.getElementById('topAvatar');
-    if (top) top.textContent = letter;
+    if (avatar) avatar.textContent = ((u.name || u.email || 'O').trim()[0] || 'O').toUpperCase();
   } catch (e) { /* sidebar stays generic */ }
 })();

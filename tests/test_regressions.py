@@ -141,25 +141,41 @@ def test_missing_placeholders_are_not_double_counted_as_invalid_values():
 
 
 # ============================================================ secrets
+def _repo_files():
+    """Every file that is, or would be, committed: tracked files plus new files git does not ignore.
+    A local .env or a gitignored credentials dump on a developer's machine is fine; shipping one is not.
+    Falls back to walking the folder when git is unavailable (e.g. an exported copy)."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT,
+                             capture_output=True, check=True, timeout=30).stdout.decode("utf-8", "replace")
+        return [os.path.join(ROOT, f) for f in out.split("\0") if f and os.path.isfile(os.path.join(ROOT, f))]
+    except (OSError, subprocess.SubprocessError):
+        skip = {".git", "__pycache__", "node_modules", "venv", ".venv"}
+        found = []
+        for base, dirs, files in os.walk(ROOT):
+            dirs[:] = [d for d in dirs if d not in skip]
+            found += [os.path.join(base, f) for f in files]
+        return found
+
+
 def _tracked_text_files():
-    skip_dirs = {".git", "__pycache__", "node_modules", "tests", "testing", "_legacy"}
-    for base, dirs, files in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d not in skip_dirs]
-        for f in files:
-            if f == "conftest.py":
-                continue
-            path = os.path.join(base, f)
-            if os.path.getsize(path) > 2_000_000:
-                continue
-            try:
-                yield path, open(path, encoding="utf-8").read()
-            except (UnicodeDecodeError, OSError):
-                continue
+    skip_dirs = {"tests", "testing", "_legacy"}
+    for path in _repo_files():
+        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+        if rel.split("/")[0] in skip_dirs or os.path.basename(path) == "conftest.py":
+            continue
+        if os.path.getsize(path) > 2_000_000:
+            continue
+        try:
+            yield path, open(path, encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError):
+            continue
 
 
 def test_no_credentials_file_is_shipped_in_the_repo():
     """RAILWAY_ENV_VARS.txt contained a real secret key and an admin password in plain text."""
-    names = [f for _, _, files in os.walk(ROOT) for f in files]
+    names = [os.path.basename(p) for p in _repo_files()]
     assert not [n for n in names if n.upper().startswith("RAILWAY_ENV_VARS")]
     assert not [n for n in names if n in {".env"} or n.endswith(".pem")]
 

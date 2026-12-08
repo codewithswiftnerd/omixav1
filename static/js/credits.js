@@ -40,7 +40,7 @@
     }
     d.innerHTML = `<div class="cr-sheet">
       <h2>Your free cleans are finished for today</h2>
-      <p>You've used today's ${esc((st && st.limit) || 2)} free cleans. Upgrade to Pro to keep cleaning, as much as you like. Or invite a friend from your dashboard: you both get extra free cleans.</p>
+      <p>You've used today's ${esc((st && st.limit) || 5)} free cleans. Upgrade to Pro to keep cleaning, as much as you like. Or invite a friend from your dashboard: you both get extra free cleans.</p>
       <div class="cr-actions">
         <a class="kz-btn kz-btn-lg" href="/pricing">Upgrade to Pro</a>
         <button type="button" class="link-btn" data-close>Not now</button>

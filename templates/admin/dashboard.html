@@ -1,67 +1,97 @@
 {% extends "base.html" %}
 {% block title %}Admin dashboard, Omixa{% endblock %}
 {% block content %}
-<div class="dash-header cta-row">
+<div class="ad">
+
+<header class="ad-hero">
   <div>
-    <h2 class="m-0">Admin command center</h2>
-    <p class="m-0 hint">Operational metadata only &mdash; never dataset contents.</p>
+    <p class="ad-eyebrow">Omixa admin</p>
+    <h1 id="adGreeting">Command center</h1>
+    <p class="ad-sub">How Omixa is doing. Activity data only, never the contents of anyone's files.</p>
   </div>
-  <div class="inline-row">
-    <select id="windowSelect" class="btn btn-secondary btn-sm">
-      <option value="24h">Last 24h</option>
-      <option value="7d">Last 7 days</option>
-      <option value="30d">Last 30 days</option>
-      <option value="all" selected>All time</option>
-    </select>
-    <button id="purgeBtn" class="btn btn-secondary btn-sm">Purge expired jobs now</button>
+  <div class="ad-tools">
+    <label class="ad-period"><span class="sr-only">Period</span>
+      <select id="windowSelect" aria-label="Period">
+        <option value="24h">Last 24 hours</option>
+        <option value="7d">Last 7 days</option>
+        <option value="30d">Last 30 days</option>
+        <option value="all" selected>All time</option>
+      </select>
+    </label>
+    <button id="purgeBtn" class="ad-btn" type="button">Purge expired jobs</button>
     <form method="post" action="{{ url_for('admin.logout') }}" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn btn-ghost btn-sm">Log out</button>
+      <button type="submit" class="ad-btn ad-btn-ghost">Log out</button>
     </form>
   </div>
-</div>
+</header>
 
-<div class="stat-grid" id="statGrid">
-  <div class="stat-card"><div class="stat-value" id="statTotalJobs">&ndash;</div><div class="stat-label">Total jobs</div></div>
-  <div class="stat-card"><div class="stat-value" id="statSessions">&ndash;</div><div class="stat-label">Distinct sessions</div></div>
-  <div class="stat-card"><div class="stat-value" id="statSuccessRate">&ndash;</div><div class="stat-label">Processing success rate</div></div>
-  <div class="stat-card"><div class="stat-value" id="statAvgTime">&ndash;</div><div class="stat-label">Avg processing time</div></div>
-</div>
-<div class="stat-grid" id="statGrid2">
-  <div class="stat-card"><div class="stat-value" id="statQualityBefore">&ndash;</div><div class="stat-label">Avg quality before</div></div>
-  <div class="stat-card"><div class="stat-value" id="statQualityAfter">&ndash;</div><div class="stat-label">Avg quality after</div></div>
-  <div class="stat-card"><div class="stat-value" id="statFailures">&ndash;</div><div class="stat-label">Failed jobs</div></div>
-  <div class="stat-card"><div class="stat-value" id="statErrors">&ndash;</div><div class="stat-label">System errors logged</div></div>
-</div>
+<section class="ad-kpis" aria-label="Key numbers">
+  <article class="ad-kpi">
+    <span class="ad-kpi-label">Files cleaned</span>
+    <b id="statTotalJobs">&ndash;</b>
+    <span class="ad-kpi-foot"><span id="statSessions">&ndash;</span> visitors</span>
+  </article>
+  <article class="ad-kpi">
+    <span class="ad-kpi-label">Success rate</span>
+    <b id="statSuccessRate">&ndash;</b>
+    <span class="ad-kpi-foot">Average <span id="statAvgTime">&ndash;</span> per file</span>
+  </article>
+  <article class="ad-kpi">
+    <span class="ad-kpi-label">Registered users</span>
+    <b id="statUsers">&ndash;</b>
+    <span class="ad-kpi-foot"><span id="statProUsers">&ndash;</span> on Pro</span>
+  </article>
+  <article class="ad-kpi ad-kpi-hero">
+    <span class="ad-kpi-label">Average data health</span>
+    <b><span id="statQualityBefore">&ndash;</span><small>to</small><span id="statQualityAfter">&ndash;</span></b>
+    <div class="ad-health" aria-hidden="true"><i id="healthBefore"></i><i id="healthAfter"></i></div>
+  </article>
+</section>
 
-<div class="stat-grid" id="statGridUsers">
-  <div class="stat-card"><div class="stat-value" id="statUsers">&ndash;</div><div class="stat-label">Registered users</div></div>
-  <div class="stat-card"><div class="stat-value" id="statProUsers">&ndash;</div><div class="stat-label">Active Pro</div></div>
-  <div class="stat-card"><div class="stat-value" id="statNewUsers7">&ndash;</div><div class="stat-label">New (7 days)</div></div>
-  <div class="stat-card"><div class="stat-value" id="statNewUsers30">&ndash;</div><div class="stat-label">New (30 days)</div></div>
-</div>
+<section class="ad-strip" aria-label="More numbers">
+  <div><b id="statNewUsers7">&ndash;</b><span>New users, 7 days</span></div>
+  <div><b id="statNewUsers30">&ndash;</b><span>New users, 30 days</span></div>
+  <div><b id="statFailures">&ndash;</b><span>Failed jobs</span></div>
+  <div><b id="statErrors">&ndash;</b><span>System errors</span></div>
+</section>
 
-<div class="card">
-  <div class="card-title-row"><h3>Uploads by format</h3></div>
-  <div id="formatBreakdown">Loading&hellip;</div>
-</div>
+<section class="ad-grid">
+  <article class="ad-card">
+    <h2>What people's data gets wrong</h2>
+    <div id="issueBreakdown" class="ad-bars">Loading&hellip;</div>
+  </article>
+  <article class="ad-card">
+    <h2>Most-used cleaning rules</h2>
+    <div id="ruleBreakdown" class="ad-bars">Loading&hellip;</div>
+  </article>
+</section>
 
-<div class="card">
-  <div class="card-title-row"><h3>Most-used cleaning rules</h3></div>
-  <div id="ruleBreakdown">Loading&hellip;</div>
-</div>
+<section class="ad-grid ad-grid-wide">
+  <article class="ad-card">
+    <div class="ad-card-head">
+      <h2>Feedback</h2>
+      <select id="feedbackFilter" aria-label="Filter feedback by rating">
+        <option value="">All ratings</option>
+        <option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option>
+        <option value="2">2 stars</option><option value="1">1 star</option>
+      </select>
+    </div>
+    <div class="ad-fb-sum"><b id="fbAvg">&ndash;</b><div><span class="ad-stars" id="fbStars"></span><p class="hint" id="feedbackSummary">Loading&hellip;</p></div></div>
+    <div id="feedbackList" class="ad-fb-list"></div>
+  </article>
+  <article class="ad-card">
+    <h2>Uploads by format</h2>
+    <div id="formatBreakdown" class="ad-formats">Loading&hellip;</div>
+  </article>
+</section>
 
-<div class="card">
-  <div class="card-title-row"><h3>Most common detected issues</h3></div>
-  <div id="issueBreakdown">Loading&hellip;</div>
-</div>
-
-<div class="card">
-  <div class="card-title-row">
-    <h3>Job analytics</h3>
-    <div class="inline-row wrap-sm">
-      <input type="search" id="jobSearch" placeholder="Search job id or filename">
-      <select id="statusFilter">
+<article class="ad-card">
+  <div class="ad-card-head">
+    <h2>Recent jobs</h2>
+    <div class="ad-filters">
+      <input type="search" id="jobSearch" placeholder="Search job or file name">
+      <select id="statusFilter" aria-label="Status">
         <option value="">Any status</option>
         <option value="uploaded">Uploaded</option>
         <option value="processed">Processed</option>
@@ -69,7 +99,7 @@
         <option value="failed">Failed</option>
         <option value="expired">Expired</option>
       </select>
-      <select id="formatFilter">
+      <select id="formatFilter" aria-label="Format">
         <option value="">Any format</option>
         <option value="csv">CSV</option>
         <option value="xlsx">XLSX</option>
@@ -77,25 +107,28 @@
       </select>
     </div>
   </div>
-  <div class="table-wrap">
+  <div class="ad-table">
   <table>
     <thead>
-      <tr><th>Job</th><th>File</th><th>Format</th><th>Status</th><th>Rows</th><th>Quality</th><th>Created</th></tr>
+      <tr><th>File</th><th>Status</th><th>Rows</th><th>Data health</th><th>When</th></tr>
     </thead>
     <tbody id="jobsTableBody"></tbody>
   </table>
   </div>
-  <div id="jobsEmpty" class="empty-state" style="display:none;"><h3>No jobs match</h3></div>
-</div>
+  <div id="jobsEmpty" class="ad-empty" style="display:none;">No jobs match.</div>
+</article>
 
-<div class="card">
-  <div class="card-title-row"><h3>Recent system errors</h3></div>
-  <div id="errorsList">Loading&hellip;</div>
-</div>
+<section class="ad-grid">
+  <article class="ad-card">
+    <h2>System errors</h2>
+    <div id="errorsList">Loading&hellip;</div>
+  </article>
+  <article class="ad-card">
+    <h2>Admin sign-ins</h2>
+    <div id="loginsList">Loading&hellip;</div>
+  </article>
+</section>
 
-<div class="card">
-  <div class="card-title-row"><h3>Recent admin login activity</h3></div>
-  <div id="loginsList">Loading&hellip;</div>
 </div>
 {% endblock %}
 

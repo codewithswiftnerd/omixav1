@@ -1,30 +1,30 @@
 {% extends "base.html" %}
 {% set pro_shell = true %}
 {% block title %}Google Forms & Kobo – Omixa{% endblock %}
-{% block section_title %}Google Forms &amp; Kobo{% endblock %}
 {% block content %}
 <div class="cx-hero">
   <div>
-    <h1>Clean survey answers while they come in</h1>
-    <p class="cx-lead">Connect your Google Form or KoboToolbox form once. Every new response is cleaned automatically, and a clean copy waits for you. Your form and original responses are never changed.</p>
+    <p class="kz-eyebrow">Live cleaning</p>
+    <h1>Clean responses as they arrive</h1>
+    <p class="cx-lead">Connect a form once. Omixa cleans every new response and never changes your original.</p>
   </div>
   {% if demo %}<span class="cx-demo" title="Practice accounts: nothing real is connected">Practice mode</span>{% endif %}
 </div>
 <div id="cxMsg" class="alert hidden" role="status"></div>
 
-<section class="cx-accounts" aria-label="Accounts">
+<section class="cx-accounts" aria-label="Sources">
   <article class="cx-acc" id="accGoogle">
     <span class="cx-logo cx-logo-g" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
     <div><h2>Google Forms</h2><p data-g-status>Checking…</p></div>
-    <button type="button" class="kz-btn" id="gConnect">Connect Google</button>
-    <button type="button" class="kz-btn kz-btn-soft hidden" id="gPick">Choose a form's responses sheet</button>
+    <button type="button" class="kz-btn kz-btn-sm" id="gConnect">Connect</button>
+    <button type="button" class="kz-btn kz-btn-soft kz-btn-sm hidden" id="gPick">Add a form</button>
   </article>
   <article class="cx-acc" id="accKobo">
     <span class="cx-logo cx-logo-k" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12 8.5v7"/></svg></span>
     <div><h2>KoboToolbox</h2><p data-k-status>Checking…</p></div>
     <form id="kForm" class="cx-kform hidden">
       <label>Server<input id="kServer" value="https://kf.kobotoolbox.org" autocomplete="off"></label>
-      <label>API token<input id="kToken" type="password" autocomplete="off" placeholder="Account settings › Security"></label>
+      <label>API token<input id="kToken" type="password" autocomplete="off" placeholder="Account settings, then Security"></label>
       <button class="kz-btn" type="submit">Connect Kobo</button>
       <button class="link-btn hidden" type="button" id="kDemo">Use the practice Kobo account</button>
     </form>
@@ -43,10 +43,10 @@
 
 <section class="cx-list">
   <div class="cx-list-head">
-    <h2>Your connected forms</h2>
-    <button type="button" class="kz-btn kz-btn-soft" id="syncAll">Clean all now</button>
+    <h2>Your forms</h2>
+    <button type="button" class="link-btn" id="syncAll">Clean all now</button>
   </div>
-  <p class="muted" id="cxEmpty">No forms connected yet. Connect Google Forms or KoboToolbox above.</p>
+  <div class="cx-empty" id="cxEmpty"><p><strong>No forms yet.</strong> Connect Google Forms or KoboToolbox above to start.</p></div>
   <div id="cxCards" class="cx-cards"></div>
 </section>
 

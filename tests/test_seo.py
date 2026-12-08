@@ -44,7 +44,7 @@ def test_sitemap_lists_only_canonical_public_pages(client, monkeypatch):
     assert r.status_code == 200 and r.mimetype == "application/xml"
     locs = re.findall(r"<loc>(.*?)</loc>", r.get_data(as_text=True))
     assert locs == [f"https://omixa.example{p}" for p in seo.SITEMAP_PATHS]
-    assert len(locs) == len(set(locs)) == 11
+    assert len(locs) == len(set(locs)) == 4 + len(seo.GUIDE_ORDER)   # home, pricing, about, privacy + one per guide
     paths = {u.replace("https://omixa.example", "") for u in locs}
     for bad in ("/clean", "/login", "/dashboard", "/admin", "/api", "/sessions", "/profiles", "/batch"):
         assert bad not in paths and not any(p.startswith(bad + "/") for p in paths)

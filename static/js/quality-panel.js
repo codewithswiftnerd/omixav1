@@ -160,7 +160,7 @@
     const scoreBadgeHTML = hasComparison
       ? `<div class="qc-score-compare">
            <div class="qc-score-badge small ${scoreTier(beforeScore)}">${beforeScore}</div>
-           <span class="qc-score-arrow">&rarr;</span>
+           <span class="qc-score-arrow">to</span>
            <div class="qc-score-badge ${tier}">${report.score}${report.grade ? '<span>' + esc(report.grade) + '</span>' : ''}</div>
            <span class="qc-score-delta ${delta >= 0 ? 'good' : 'bad'}">${deltaLabel}</span>
          </div>`
@@ -198,7 +198,7 @@
               <strong>${esc(it.title)}</strong>
               <span class="qc-action-detail">${esc(it.detail)}</span>
             </span>
-            <span class="qc-jump-arrow">&rsaquo;</span>
+            
           </button>`;
       }).join('');
 

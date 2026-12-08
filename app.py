@@ -35,6 +35,7 @@ from routes.cleaning import cleaning_bp
 from routes.batches import batches_bp
 from routes.guides import guides_bp
 from routes.contact import contact_bp
+from routes.feedback import feedback_bp
 from routes.seo import seo_bp, seo_context, is_indexable_path
 from utils.security import check_rate_limit
 from utils import mailer, observability, redis_client
@@ -103,8 +104,6 @@ def create_app():
     app.register_blueprint(download_bp, url_prefix="/api/download")
     app.register_blueprint(report_bp, url_prefix="/api/report")
     app.register_blueprint(validation_bp, url_prefix="/api/validate")
-    from routes.preview import preview_bp
-    app.register_blueprint(preview_bp, url_prefix="/api/preview")
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(billing_bp, url_prefix="/api/billing")
     app.register_blueprint(profiles_bp, url_prefix="/api/profiles")
@@ -130,6 +129,7 @@ def create_app():
     app.register_blueprint(pages_bp)
     app.register_blueprint(workspace_bp)
     app.register_blueprint(contact_bp)   # /contact page + POST /api/contact
+    app.register_blueprint(feedback_bp)  # /feedback page + POST /api/feedback
     app.register_blueprint(guides_bp)   # /<guide-slug>, /about
     app.register_blueprint(seo_bp)   # /robots.txt, /sitemap.xml
 
@@ -147,6 +147,12 @@ def create_app():
         g.request_id = rid
         observability.set_request_id(rid)
         return None
+
+    # TEMPORARY pre-launch access gate (utils/access_gate.py). Off unless OMIXA_ACCESS_GATE_ENABLED=true. Registered
+    # before sessions, rate limits and every route so an unauthorised request is refused before any work is done.
+    # To remove it after launch: delete these two lines (see docs/ACCESS_GATE_AND_FX.md).
+    from utils import access_gate
+    access_gate.init_app(app)
 
     # Assign an anonymous session cookie before anything else runs.
     @app.before_request

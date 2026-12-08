@@ -1,215 +1,248 @@
-// Omixa workspace: Upload → Inspect → Review → Clean → Download.
-// Everything on screen comes from the API: /api/upload (real byte progress), /api/report, /api/preview (the
-// highlighted rows), /api/validate/<job>/rows (values to decide), /api/process (with the change log used for the
-// before/after view) and /api/download. Nothing here invents a number.
 const $ = (id) => document.getElementById(id);
-const drop = $('drop'), fileInput = $('fileInput');
+const drop = $('drop'), fileInput = $('fileInput'), fileNameEl = $('fileName');
 const runBtn = $('runBtn'), downloadBtn = $('downloadBtn'), resetBtn = $('resetBtn');
-const results = $('results'), reportCard = $('reportCard'), workCard = $('workCard'), uploadCard = $('uploadCard');
+const stage = $('stage'), results = $('results'), stats = $('stats'), detailBlocks = $('detailBlocks');
+const reportCard = $('reportCard'), scoreBadge = $('scoreBadge'), scoreNum = $('scoreNum');
+const reportSub = $('reportSub'), findingsEl = $('findings'), noFindings = $('noFindings');
+const recommendationsCard = $('recommendationsCard');
+const recSafeList = $('recSafeList'), recSafeEmpty = $('recSafeEmpty');
+const recAmbiguousList = $('recAmbiguousList'), recAmbiguousEmpty = $('recAmbiguousEmpty');
 const hasHeaderCheck = $('hasHeaderCheck');
-const recommendationsCard = $('recommendationsCard'), recSafeList = $('recSafeList'), recSafeEmpty = $('recSafeEmpty');
-const recAmbiguousList = $('recAmbiguousList');
+const workCard = $('workCard'), uploadCard = $('uploadCard');
+const changeFileBtn = $('changeFileBtn'), reportTitle = $('reportTitle');
 
-let selectedFile = null, lastJobId = null, preCleanScore = null, lastReport = null, lastSummary = null, lastRunBody = null;
-let preview = null;                // /api/preview payload for the uploaded file
-let lastRecs = null;
-const grid = { search: '', col: '', only: false, kind: '', value: null, limit: 300 };
-const cmp = { view: 'after', rule: '', only: true, limit: 300 };
-window.OmixaTool = { rerun: (extra) => rerunWith(extra), applyRecipe: (settings) => applyRecipe(settings), jobId: () => lastJobId, report: () => lastReport, runBody: () => lastRunBody };
-
-function base(){ const c = (window.OMIXA_API_BASE || '').trim().replace(/\/$/, ''); return c || window.location.origin; }
-function apiHeaders(extra){ return extra || {}; }
-function hasHeader(){ return hasHeaderCheck ? hasHeaderCheck.checked : true; }
-function escHtml(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const plural = (n, one, many) => `${Number(n).toLocaleString()} ${n === 1 ? one : (many || one + 's')}`;
-const sleep = ms => new Promise(res => setTimeout(res, ms));
-
-const RULE_TITLES = {
-  column_names: 'Column names', formatting: 'Stray spaces removed', missing_token_normalization: 'Blank markers recognised',
-  numeric_text_cleaning: 'Numbers cleaned', gender_standardization: 'Gender made consistent', country_standardization: 'Countries made consistent',
-  boolean_standardization: 'Yes/no made consistent', currency_label_standardization: 'Currency labels', case_standardization: 'Capital letters fixed',
-  categorical_standardization: 'Categories merged', email_cleaning: 'Emails cleaned', phone_cleaning: 'Phone numbers cleaned',
-  date_standardization: 'Dates made consistent', missing_values: 'Gaps filled', duplicates: 'Repeated rows removed',
-  nigeria_pack: 'Nigeria-first cleaning', near_duplicate_merge: 'Look-alike records merged', resolutions: 'Your choices', value_actions: 'Your choices',
-  standardize_values: 'Values standardized',
-};
-const KIND = {
-  missing:      { one: 'empty cell', many: 'empty cells', key: 'Empty', why: 'Nothing was entered, or a marker like “N/A”.' },
-  invalid:      { one: 'wrong value', many: 'wrong values', key: 'Wrong', why: 'Doesn’t fit the column, e.g. a malformed email.' },
-  suspicious:   { one: 'value that looks odd', many: 'values that look odd', key: 'Looks odd', why: 'Possible, but worth a second look.' },
-  unclear:      { one: 'unclear value', many: 'unclear values', key: 'Unclear', why: 'Omixa can’t tell what was meant.' },
-  inconsistent: { one: 'value written differently', many: 'values written differently', key: 'Written differently', why: 'Same answer, different spelling or capitals.' },
-  duplicate:    { one: 'repeated row', many: 'repeated rows', key: 'Repeated row', why: 'An exact copy of an earlier row.' },
-};
-const KIND_ORDER = ['invalid', 'missing', 'duplicate', 'inconsistent', 'suspicious', 'unclear'];
-
-// ------------------------------------------------------------------ phases, steps, progress, errors
-function setPhase(p){ if(workCard) workCard.dataset.phase = p; }
+// The home page is a single-screen tool: while a file is loaded the
+// hero/upload card/marketing sections are hidden (body.has-file) and
+// workCard moves through phases that CSS keys off:
+//   idle -> working (upload + analysis) -> review -> done  (error -> review/idle)
+function setPhase(phase){
+  if(workCard) workCard.dataset.phase = phase;
+}
 function showWorkspace(on){
   document.body.classList.toggle('has-file', on);
-  workCard.classList.toggle('hidden', !on);
-  if(uploadCard) uploadCard.closest('.home-hero').classList.toggle('hidden', on);
+  if(workCard) workCard.classList.toggle('hidden', !on);
+  if(uploadCard) uploadCard.classList.toggle('hidden', on);
   if(on) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-const STEP_ORDER = ['upload', 'inspect', 'review', 'clean', 'download'];
-let reached = 0;
-function setStep(name, opts){
-  opts = opts || {};
-  const idx = STEP_ORDER.indexOf(name);
-  if(opts.reach !== false) reached = Math.max(reached, idx);
-  document.querySelectorAll('#steps .step').forEach(el => {
-    const i = STEP_ORDER.indexOf(el.dataset.step);
-    el.classList.toggle('done', i < idx);
-    el.classList.toggle('reached', i > idx && i <= reached);
-    el.classList.toggle('active', i === idx);
-    el.classList.toggle('err', i === idx && !!opts.err);
-    el.disabled = !(i <= reached && ['inspect','review','download'].includes(el.dataset.step));
-    if(i === idx) el.setAttribute('aria-current', 'step'); else el.removeAttribute('aria-current');
+
+function hasHeader(){
+  return hasHeaderCheck ? hasHeaderCheck.checked : true;
+}
+
+// Mirrors the titles already in the static rule checklist below, so a
+// recommendation card and its underlying checkbox always agree on
+// what a rule is called.
+const RULE_TITLES = {
+  column_names: 'Standardize column names',
+  formatting: 'Fix formatting',
+  missing_token_normalization: 'Recognize blank/N-A style values',
+  numeric_text_cleaning: 'Clean numeric text',
+  gender_standardization: 'Standardize gender',
+  country_standardization: 'Standardize countries',
+  boolean_standardization: 'Standardize booleans',
+  currency_label_standardization: 'Standardize currency labels',
+  case_standardization: 'Fix capitalisation',
+  categorical_standardization: 'Standardize categories',
+  email_cleaning: 'Clean emails',
+  phone_cleaning: 'Clean phone formatting',
+  date_standardization: 'Standardize dates',
+  missing_values: 'Fill gaps',
+  duplicates: 'Remove duplicates',
+};
+
+function ruleCheckbox(ruleId){
+  return document.querySelector(`.rule input[value="${CSS.escape(ruleId)}"]`);
+}
+const stepEls = {
+  upload: document.querySelector('.step[data-step="upload"]'),
+  review: document.querySelector('.step[data-step="review"]'),
+  clean: document.querySelector('.step[data-step="clean"]'),
+  download: document.querySelector('.step[data-step="download"]'),
+};
+
+let selectedFile = null;
+let lastJobId = null;
+let preCleanScore = null;
+let lastReport = null;
+let lastSummary = null;
+let lastRunBody = null;
+// lets the Pro preview re-run this file ("put a column back as uploaded") and apply a saved recipe
+window.OmixaTool = { rerun: (extra) => rerunWith(extra), applyRecipe: (settings) => applyRecipe(settings), jobId: () => lastJobId, report: () => lastReport, runBody: () => lastRunBody };
+
+function base(){
+  const configured = (window.OMIXA_API_BASE || '').trim().replace(/\/$/, '');
+  return configured || window.location.origin;
+}
+
+// Auth is the browser's session cookie (sent automatically via
+// credentials:'include' on every fetch below) — nothing to attach
+// here. Kept as a passthrough so call sites don't need to change.
+function apiHeaders(extra){
+  return extra || {};
+}
+
+function setStep(name, state){
+  // state: 'active' | 'done' | 'err' | '' (reset)
+  Object.values(stepEls).forEach(el => el && el.classList.remove('active','done','err'));
+  const order = ['upload','review','clean','download'];
+  const idx = order.indexOf(name);
+  order.forEach((key, i) => {
+    const el = stepEls[key];
+    if(!el) return;
+    if(i < idx) el.classList.add('done');
+    if(i === idx && state) el.classList.add(state);
   });
 }
-document.querySelectorAll('#steps .step').forEach(el => el.addEventListener('click', () => {
-  const s = el.dataset.step;
-  if(s === 'inspect' && !reportCard.classList.contains('hidden')) selectTab('data');
-  if(s === 'review' && !reportCard.classList.contains('hidden')) selectTab('issues');
-  if(s === 'download' && !results.classList.contains('hidden')) downloadBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}));
 
-const progressBox = $('progressBox'), stageEl = $('stage'), stageSub = $('stageSub'), bar = $('progressBar');
-function showProgress(label, sub, pct){
-  progressBox.classList.remove('hidden');
-  $('errorBox').classList.add('hidden');
-  stageEl.textContent = label;
-  stageSub.textContent = sub || '';
-  if(pct == null){ bar.classList.add('indeterminate'); bar.removeAttribute('aria-valuenow'); bar.firstElementChild.style.width = ''; }
-  else { bar.classList.remove('indeterminate'); bar.setAttribute('aria-valuenow', String(Math.round(pct))); bar.firstElementChild.style.width = pct + '%'; }
-}
-function hideProgress(){ progressBox.classList.add('hidden'); }
-let retryFn = null;
-function showError(title, text, retry){
-  hideProgress();
-  $('errorTitle').textContent = title;
-  $('errorText').innerHTML = text;
-  retryFn = retry || null;
-  $('errorRetry').classList.toggle('hidden', !retry);
-  $('errorBox').classList.remove('hidden');
-}
-$('errorRetry').addEventListener('click', () => { $('errorBox').classList.add('hidden'); if(retryFn) retryFn(); });
-function setStage(text, cls){ if(cls === 'error') showError('That didn’t work', escHtml(text)); else if(text) showProgress(text); else hideProgress(); }
-
-// ------------------------------------------------------------------ choose a file
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fileInput.click(); } });
 ['dragover','dragenter'].forEach(evt => drop.addEventListener(evt, e => { e.preventDefault(); drop.classList.add('drag'); }));
 ['dragleave','drop'].forEach(evt => drop.addEventListener(evt, e => { e.preventDefault(); drop.classList.remove('drag'); }));
 drop.addEventListener('drop', e => { if(e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
 fileInput.addEventListener('change', e => { if(e.target.files[0]) setFile(e.target.files[0]); });
-if(hasHeaderCheck) hasHeaderCheck.addEventListener('change', () => { if(selectedFile) setFile(selectedFile); });
-document.querySelectorAll('.sample').forEach(btn => btn.addEventListener('click', () => {
-  const sample = (window.OMIXA_SAMPLES || {})[btn.dataset.sample];
-  if(sample) setFile(new File([sample.csv], sample.filename, { type: 'text/csv' }));
-}));
-
-const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-
-// Upload with real progress (XHR is the only browser API that reports bytes sent).
-function uploadWithProgress(file){
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', base() + '/api/upload/');
-    xhr.withCredentials = true;
-    xhr.responseType = 'json';
-    xhr.upload.onprogress = e => {
-      if(!e.lengthComputable) return;
-      showProgress('Uploading ' + file.name, fmtSize(e.loaded) + ' of ' + fmtSize(e.total), (e.loaded / e.total) * 100);
-    };
-    xhr.onload = () => resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, json: xhr.response || {} });
-    xhr.onerror = () => reject(new Error('The upload could not reach Omixa. Check your connection and try again.'));
-    const form = new FormData(); form.append('file', file);
-    xhr.send(form);
-  });
+if(hasHeaderCheck){
+  hasHeaderCheck.addEventListener('change', () => { if(selectedFile) setFile(selectedFile); });
 }
 
-async function pollJob(jobId, isDone, label){
-  const started = Date.now(); let delay = 1000;
+// Queue mode: the API answers 202 and a dedicated worker does the heavy work, so the page polls
+// the job instead of holding one long request open. Polling backs off (1s -> 5s) so thousands of
+// open tabs stay cheap for the server, and obeys Retry-After if rate limited.
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+async function pollJob(jobId, isDone){
+  const started = Date.now();
+  let delay = 1000;
   for(;;){
     const r = await fetch(base() + '/api/jobs/' + jobId, { credentials:'include', headers: apiHeaders() });
-    if(r.status === 429){ await sleep((parseInt(r.headers.get('Retry-After') || '3', 10) || 3) * 1000); continue; }
+    if(r.status === 429){
+      await sleep((parseInt(r.headers.get('Retry-After') || '3', 10) || 3) * 1000);
+      continue;
+    }
     const j = await r.json();
     if(!r.ok) throw new Error(j.error || 'status check failed');
     if(j.status === 'failed') throw new Error(j.error || 'processing failed');
     if(isDone(j)) return j;
-    if(j.status === 'queued') showProgress(label, j.queue_position ? 'Waiting for a free worker: you are number ' + j.queue_position + ' in the queue.' : 'Waiting for a free worker.', null);
-    else showProgress(label, 'Working on it now.', null);
+    if(j.status === 'queued'){
+      setStage(j.queue_position ? 'Waiting in queue (position ' + j.queue_position + ') …' : 'Queued …', 'active');
+    }
     if(Date.now() - started > 15 * 60 * 1000) throw new Error('This is taking longer than expected. Please try again.');
-    await sleep(delay); delay = Math.min(Math.round(delay * 1.4), 5000);
+    await sleep(delay);
+    delay = Math.min(Math.round(delay * 1.4), 5000);
   }
 }
 
-function upgradeAwareError(status, json, fallback){
-  const msg = json.error || fallback;
-  if(status === 402 && json.upgrade_required) return new Error(msg + ' <a href="/pricing">See Omixa Pro</a>');
-  return new Error(msg);
-}
-
 async function setFile(f){
-  selectedFile = f; lastJobId = null; preCleanScore = null; preview = null; lastSummary = null; reached = 0;
-  resetReview(); resetMapping();
-  Object.assign(grid, { search: '', col: '', only: false, kind: '', value: null, limit: 300 });
-  $('gridSearch').value = ''; $('gridOnlyIssues').checked = false;
-  $('fileName').textContent = f.name;
-  $('fileMeta').textContent = fmtSize(f.size);
+  selectedFile = f;
+  lastJobId = null;
+  preCleanScore = null;
+  fileNameEl.textContent = f.name + '  ·  ' + (f.size >= 1048576 ? (f.size/1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size/1024)) + ' KB');
   showWorkspace(true);
   setPhase('working');
   runBtn.disabled = true;
-  reportCard.classList.add('hidden'); results.classList.add('hidden');
+  reportCard.classList.add('hidden');
+  recommendationsCard.classList.add('hidden');
+  results.classList.add('hidden');
   downloadBtn.classList.add('hidden'); resetBtn.classList.add('hidden');
-  setStep('upload');
-  try{
-    showProgress('Uploading ' + f.name, fmtSize(0) + ' of ' + fmtSize(f.size), 0);
-    const up = await uploadWithProgress(f);
-    if(!up.ok) throw upgradeAwareError(up.status, up.json, 'The upload failed.');
-    lastJobId = up.json.job_id;
+  setStage('');
 
-    setStep('inspect');
-    showProgress('Checking your data', 'Reading every row and column. Nothing is changed yet.', null);
-    const previewP = loadPreview();
+  try{
+    setStep('upload', 'active');
+    setStage('Uploading your file …', 'active');
+    const form = new FormData();
+    form.append('file', f);
+    const upRes = await fetch(base() + '/api/upload/', { method:'POST', credentials:'include', headers: apiHeaders(), body: form });
+    const upJson = await upRes.json();
+    if(!upRes.ok) throw upgradeAwareError(upRes, upJson, 'upload failed');
+    lastJobId = upJson.job_id;
+
+    setStep('review', 'active');
+    setStage('Checking your data …', 'active');
     const repRes = await fetch(base() + '/api/report/' + lastJobId + '?has_header=' + hasHeader(), { credentials:'include', headers: apiHeaders() });
     let repJson = await repRes.json();
-    if(!repRes.ok) throw upgradeAwareError(repRes.status, repJson, 'The file could not be checked.');
+    if(!repRes.ok) throw upgradeAwareError(repRes, repJson, 'analysis failed');
     if(repRes.status === 202){
-      const want = hasHeader();
-      const done = await pollJob(lastJobId, j => j.status === 'uploaded' && j.analysis && j.analysis.has_header === want, 'Checking your data');
+      if(repJson.message) setStage(repJson.message, 'active');
+      const wantHeader = hasHeader();
+      const done = await pollJob(lastJobId, j => j.status === 'uploaded' && j.analysis && j.analysis.has_header === wantHeader);
       repJson = { report: done.analysis.report, recommendations: done.analysis.recommendations, validation: done.analysis.validation };
     }
-    await previewP;
-    hideProgress();
+
     renderReport(repJson.report);
     renderRecommendations(repJson.recommendations);
-    renderIssues(repJson.report);
-    renderGrid();
+    validationConfig = { column_types: {} };
     prepareReview(repJson.validation);
     prepareMapping();
+    setStage('');
     setPhase('review');
-    setStep('inspect');
-    selectTab('data', true);
     runBtn.disabled = false;
-    updateRunSummary();
   }catch(err){
-    showError(lastJobId ? 'We couldn’t check this file' : 'The upload didn’t finish', err.message, () => setFile(f));
-    setStep(lastJobId ? 'inspect' : 'upload', { err: true });
+    setStage(err.message, 'error');
+    setStep(lastJobId ? 'review' : 'upload', 'err');
     setPhase('error');
   }
 }
 
-async function loadPreview(){
-  try{
-    const r = await fetch(base() + '/api/preview/' + lastJobId + '?limit=500&has_header=' + hasHeader(), { credentials:'include' });
-    const j = await r.json();
-    preview = r.ok ? j : { error: j.error || 'Preview not available.' };
-  }catch(e){ preview = { error: 'Preview not available.' }; }
+// Wraps a failed response's error message so a 402 (plan limit / file
+// too large, see plans.py) also surfaces a link to upgrade, instead
+// of just reading like any other error.
+function upgradeAwareError(res, json, fallback){
+  const msg = json.error || fallback;
+  if(res.status === 402 && json.upgrade_required && window.OMIXA_UPGRADE_URL){
+    return new Error(msg + ', upgrade at ' + window.OMIXA_UPGRADE_URL);
+  }
+  return new Error(msg);
 }
 
-// ------------------------------------------------------------------ Inspect: score, problem chips, data grid
+// Every value that originates from the uploaded file (column names, sample
+// values, free-text details) must be escaped before it is placed in innerHTML.
+function escHtml(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+
+// ---- score explanation (shared by the pre-clean report and the result screen) ----------------------------
+function scoreClass(n){ return n >= 85 ? 'good' : n >= 60 ? 'warn' : 'bad'; }
+
+// "How is this scored?": the one-sentence formula, the arithmetic for THIS file, and the per-column table.
+function howScoredHtml(report){
+  const m = report && report.score_model;
+  if(!m) return '';
+  const cols = (m.columns || []).slice().sort((a,b) => a.score - b.score);
+  const rows = cols.map(c => `<tr>
+      <td data-label="Column">${escHtml(c.column)}${c.key ? ' <span class="key-tag">important</span>' : ''}</td>
+      <td data-label="Correct">${escHtml(c.valid_pct)}%</td>
+      <td data-label="Main problem">${escHtml(c.main_problem)}</td></tr>`).join('');
+  let math = `Your cells score ${escHtml(Math.round(m.cell_score))} on average`;
+  if(m.key_column) math += `, minus ${escHtml(Math.round(m.key_column.points))} because ${escHtml(m.key_column.bad_pct)}% of “${escHtml(m.key_column.column)}” (an important column) is empty or wrong`;
+  if(m.duplicates && m.duplicates.rows) math += `, minus ${escHtml(Math.round(m.duplicates.points))} for ${escHtml(m.duplicates.rows)} repeated row${m.duplicates.rows === 1 ? '' : 's'}`;
+  math += ` = <strong>${escHtml(report.score)}</strong>.`;
+  return `<details class="how-scored">
+    <summary>How is the score worked out?</summary>
+    <p>${escHtml(m.formula)}</p>
+    <p class="hint">${math}</p>
+    ${rows ? `<table class="how-table"><thead><tr><th>Column</th><th>Correct</th><th>Main problem</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+  </details>`;
+}
+
+// Readiness for analysis: the plain answer to "can I analyse this?", with the blockers/cautions behind it.
+function readinessHtml(rd){
+  if(!rd) return '';
+  const li = (x) => `<li>${escHtml(x.label)}</li>`;
+  return `<div class="readiness readiness-${escHtml(rd.verdict)}">
+    <strong>${escHtml(rd.title)}</strong>
+    <p>${escHtml(rd.summary)}</p>
+    ${rd.blockers.length ? `<h4>Fix before analysing</h4><ul>${rd.blockers.map(li).join('')}</ul>` : ''}
+    ${rd.cautions.length ? `<h4>Keep in mind</h4><ul>${rd.cautions.map(li).join('')}</ul>` : ''}
+  </div>`;
+}
+
+function reasonsHtml(reasons, title){
+  if(!reasons || !reasons.length) return '';
+  return `<div class="reasons"><h3>${escHtml(title)}</h3><ol>${reasons.map(r =>
+    `<li><span>${escHtml(r.label)}</span>${r.key_column ? ' <span class="key-tag">key column</span>' : ''}</li>`).join('')}</ol></div>`;
+}
+
+const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
+
 function statusOf(n){
   if(n == null) return { key: 'unknown', label: 'Checking…', text: '' };
   if(n >= 85) return { key: 'good', label: 'Good to use', text: 'Your data is in good shape for analysis.' };
@@ -217,709 +250,833 @@ function statusOf(n){
   if(n >= 50) return { key: 'work', label: 'Needs some work', text: 'Some problems will affect your results until they are fixed.' };
   return { key: 'poor', label: 'Needs a lot of work', text: 'Many cells are empty or wrong, so results would not be reliable yet.' };
 }
-function howScoredHtml(report){
-  const m = report && report.score_model;
-  if(!m) return '';
-  const cols = (m.columns || []).slice().sort((a,b) => a.score - b.score);
-  const rows = cols.map(c => `<tr><td>${escHtml(c.column)}${c.key ? ' <span class="tag">important</span>' : ''}</td><td>${escHtml(c.valid_pct)}%</td><td>${escHtml(c.main_problem)}</td></tr>`).join('');
-  let math = `Your cells score ${escHtml(Math.round(m.cell_score))} on average`;
-  if(m.key_column) math += `, minus ${escHtml(Math.round(m.key_column.points))} because ${escHtml(m.key_column.bad_pct)}% of “${escHtml(m.key_column.column)}” (an important column) is empty or wrong`;
-  if(m.duplicates && m.duplicates.rows) math += `, minus ${escHtml(Math.round(m.duplicates.points))} for ${plural(m.duplicates.rows, 'repeated row')}`;
-  math += ` = <strong>${escHtml(report.score)}</strong>.`;
-  return `<details class="how"><summary>How is the score worked out?</summary><p>${escHtml(m.formula)}</p><p>${math}</p>
-    ${rows ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Column</th><th>Correct</th><th>Main problem</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}</details>`;
+
+// One plain row per problem: icon by who fixes it, a short title, one sentence.
+function plainRow(f){
+  const who = f.who_fixes || 'you';
+  const icon = who === 'omixa' ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+    : who === 'source' ? '<svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>'
+    : '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>';
+  return `<li class="sx-row sx-${escHtml(who)}"><span class="sx-ico" aria-hidden="true">${icon}</span>
+    <div><strong>${escHtml(f.plain_title || f.title)}</strong><p>${escHtml(f.plain_text || f.detail || '')}</p></div></li>`;
 }
 
 function renderReport(report){
-  preCleanScore = report.score; lastReport = report;
+  preCleanScore = report.score;
+  lastReport = report;
   reportCard.classList.remove('hidden');
   const st = report.status || statusOf(report.score);
-  $('scoreNum').textContent = report.score;
-  $('scoreBadge').className = 'ws-score s-' + (report.score >= 85 ? 'good' : report.score >= 60 ? 'warn' : 'bad');
-  $('reportTitle').textContent = st.label;
-  $('reportSub').textContent = `${plural(Number(report.row_count), 'row')} · ${plural(Number(report.column_count), 'column')} · score out of 100`;
-  $('fileMeta').textContent = fmtSize(selectedFile.size) + ' · ' + plural(Number(report.row_count), 'row') + ' · ' + plural(Number(report.column_count), 'column');
-  $('reportLead').textContent = st.text;
-  $('scoreHow').innerHTML = howScoredHtml(report);
-  renderChips();
-}
+  scoreNum.innerHTML = escHtml(report.score) + '<small>/100</small>';
+  scoreBadge.className = 'score-badge ' + (report.score >= 85 ? 'good' : report.score >= 60 ? 'warn' : 'bad');
+  reportTitle.textContent = st.label;
+  reportSub.textContent = `Data health · ${Number(report.row_count).toLocaleString()} rows · ${report.column_count} columns`;
 
-function renderChips(){
-  const box = $('issueChips');
-  if(!preview || preview.error){ box.innerHTML = ''; return; }
-  const t = preview.totals || {};
-  const chips = KIND_ORDER.filter(k => t[k]).map(k => `<button type="button" class="chip k-${k}" data-kind="${k}" aria-pressed="${grid.kind === k}">
-      <i aria-hidden="true"></i><b>${Number(t[k]).toLocaleString()}</b> ${escHtml(t[k] === 1 ? KIND[k].one : KIND[k].many)}</button>`).join('');
-  box.innerHTML = chips || '<p class="ok-line">No empty, repeated or wrong cells found.</p>';
-}
-$('issueChips').addEventListener('click', e => {
-  const c = e.target.closest('.chip'); if(!c) return;
-  const k = c.dataset.kind;
-  grid.kind = grid.kind === k ? '' : k; grid.value = null; grid.limit = 300;
-  if(grid.kind){ grid.only = true; $('gridOnlyIssues').checked = true; }
-  renderChips(); selectTab('data', true); renderGrid();
-  $('gridWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
+  const findings = (report.findings || []).filter(f => !f.advisory)
+    .slice().sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  const byWho = { omixa: [], you: [], source: [] };
+  findings.forEach(f => (byWho[f.who_fixes] || byWho.you).push(f));
 
-function rowKinds(r){
-  const ks = new Set(Object.values(r.f || {}).map(x => x[0]));
-  if(r.dup) ks.add('duplicate');
-  return ks;
-}
-function rowMatches(r){
-  const cols = preview.columns;
-  const ci = grid.col !== '' ? Number(grid.col) : -1;
-  if(grid.only && !rowKinds(r).size) return false;
-  if(grid.kind){
-    if(grid.kind === 'duplicate'){ if(!r.dup) return false; }
-    else {
-      const hits = Object.entries(r.f || {}).filter(([c, x]) => x[0] === grid.kind && (ci < 0 || Number(c) === ci));
-      if(!hits.length) return false;
-    }
-  }else if(ci >= 0 && grid.only && !r.f[String(ci)] && !r.dup) return false;
-  if(grid.value != null && ci >= 0 && String(r.v[ci]) !== String(grid.value)) return false;
-  if(grid.search){
-    const q = grid.search.toLowerCase();
-    if(!r.v.some(v => v != null && String(v).toLowerCase().includes(q))) return false;
+  const preWhy = $('preScoreWhy');
+  if(preWhy){
+    const tiles = `<div class="sx-tiles">
+        <div class="sx-tile sx-tile-omixa"><b>${byWho.omixa.length}</b><span>Omixa will fix</span></div>
+        <div class="sx-tile sx-tile-you"><b>${byWho.you.length}</b><span>Need your OK</span></div>
+        <div class="sx-tile sx-tile-source"><b>${byWho.source.length}</b><span>Fix at the source</span></div>
+      </div>`;
+    const top = findings.slice(0, 4).map(plainRow).join('');
+    const rest = findings.slice(4).map(plainRow).join('');
+    const rd = report.readiness;
+    const warn = rd && rd.verdict === 'not_ready' && rd.blockers && rd.blockers.length
+      ? `<div class="sx-warn"><strong>${escHtml(rd.title)}</strong><p>${escHtml(rd.blockers[0].label)}</p></div>` : '';
+    preWhy.innerHTML = `<p class="sx-lead">${escHtml(st.text)}</p>` + tiles + warn
+      + (findings.length ? `<h3 class="sx-h">What we found</h3><ul class="sx-list">${top}</ul>` : '')
+      + (rest ? `<details class="sx-more"><summary>See ${findings.length - 4} more</summary><ul class="sx-list">${rest}</ul></details>` : '')
+      + howScoredHtml(report);
   }
-  return cols && true;
-}
 
-function renderGrid(){
-  const table = $('grid'), foot = $('gridFoot'), legend = $('gridLegend');
-  if(!preview || preview.error){
-    table.innerHTML = '';
-    legend.innerHTML = '';
-    foot.textContent = (preview && preview.error) || 'Preview not available for this file.';
-    return;
-  }
-  const cols = preview.columns;
-  const sel = $('gridColumn');
-  if(sel.options.length !== cols.length + 1){
-    sel.innerHTML = '<option value="">All columns</option>' + cols.map((c, i) => {
-      const n = Object.values(c.counts || {}).reduce((a, b) => a + b, 0);
-      return `<option value="${i}">${escHtml(c.name)}${n ? ' (' + n + ' to check)' : ''}</option>`;
-    }).join('');
-  }
-  sel.value = grid.col;
-  const present = KIND_ORDER.filter(k => (preview.totals || {})[k]);
-  legend.innerHTML = present.map(k => `<span class="lg k-${k}"><i aria-hidden="true"></i>${KIND[k].key}<em>${KIND[k].why}</em></span>`).join('');
-
-  const rows = preview.rows.filter(rowMatches);
-  const shown = rows.slice(0, grid.limit);
-  const ci = grid.col !== '' ? Number(grid.col) : -1;
-  const head = `<thead><tr><th class="rn" scope="col">Row</th>${cols.map((c, i) => `<th scope="col"${i === ci ? ' class="focus"' : ''}>${escHtml(c.name)}</th>`).join('')}</tr></thead>`;
-  const body = shown.map(r => {
-    const tds = r.v.map((v, i) => {
-      const fl = r.f[String(i)];
-      const cls = [fl ? 'k-' + fl[0] : '', i === ci ? 'focus' : '', grid.kind && fl && fl[0] !== grid.kind ? 'dim' : ''].filter(Boolean).join(' ');
-      return `<td${cls ? ` class="${cls}"` : ''}${fl ? ` title="${escHtml(fl[1])}"` : ''}>${v == null ? '<span class="empty">empty</span>' : escHtml(v)}</td>`;
-    }).join('');
-    return `<tr class="${r.dup ? 'k-duplicate-row' : ''}" data-n="${r.n}"><th scope="row" class="rn"><button type="button" class="rn-btn" data-n="${r.n}" aria-label="Open row ${r.n}">${r.n}</button>${r.dup ? `<span class="dup-tag" title="Repeat of row ${r.dup}">copy of ${r.dup}</span>` : ''}</th>${tds}</tr>`;
-  }).join('');
-  table.innerHTML = head + `<tbody>${body || `<tr><td class="none" colspan="${cols.length + 1}">No rows match. <button type="button" class="link-btn" id="clearFilters">Clear filters</button></td></tr>`}</tbody>`;
-
-  const total = preview.row_count;
-  const filtering = grid.only || grid.kind || grid.search || grid.col !== '' || grid.value != null;
-  const inPreview = preview.rows.length;
-  let text = filtering ? `${plural(rows.length, 'row')} match` : `Showing ${plural(Math.min(shown.length, inPreview), 'row')} of ${total.toLocaleString()}`;
-  if(inPreview < total) text += ` · the preview holds the first ${preview.shown.first.toLocaleString()} rows and every row with a problem${preview.shown.flagged < preview.shown.flagged_total - Math.min(preview.shown.first, preview.shown.flagged_total) ? ' (up to 1,500)' : ''}`;
-  foot.innerHTML = escHtml(text) + (rows.length > shown.length ? ` <button type="button" class="link-btn" id="gridMore">Show ${Math.min(300, rows.length - shown.length)} more</button>` : '');
-
-  const filt = $('gridFilter');
-  const parts = [];
-  if(grid.kind) parts.push(KIND[grid.kind].many);
-  if(ci >= 0) parts.push('in “' + cols[ci].name + '”');
-  if(grid.value != null) parts.push('equal to “' + grid.value + '”');
-  filt.classList.toggle('hidden', !parts.length);
-  filt.innerHTML = parts.length ? `Showing ${escHtml(parts.join(' '))} <button type="button" class="link-btn" id="clearFilters2">Show everything</button>` : '';
-}
-function clearFilters(){
-  Object.assign(grid, { search: '', col: '', only: false, kind: '', value: null, limit: 300 });
-  $('gridSearch').value = ''; $('gridOnlyIssues').checked = false;
-  renderChips(); renderGrid();
-}
-$('panelData').addEventListener('click', e => {
-  if(e.target.id === 'clearFilters' || e.target.id === 'clearFilters2') return clearFilters();
-  if(e.target.id === 'gridMore'){ grid.limit += 300; return renderGrid(); }
-  const b = e.target.closest('.rn-btn') || (e.target.closest('tbody tr[data-n]') && e.target.closest('tbody tr[data-n]'));
-  if(b) openRow(Number(b.dataset.n), 'inspect');
-});
-let searchTimer = 0;
-$('gridSearch').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { grid.search = e.target.value.trim(); grid.limit = 300; renderGrid(); }, 150); });
-$('gridColumn').addEventListener('change', e => { grid.col = e.target.value; grid.value = null; grid.limit = 300; renderGrid(); });
-$('gridOnlyIssues').addEventListener('change', e => { grid.only = e.target.checked; if(!grid.only){ grid.kind = ''; renderChips(); } grid.limit = 300; renderGrid(); });
-
-function showInData(opts){
-  grid.col = opts.col != null ? String(opts.col) : '';
-  grid.kind = opts.kind || ''; grid.value = opts.value != null ? opts.value : null;
-  grid.only = !!(opts.kind || opts.col != null); grid.search = ''; grid.limit = 300;
-  $('gridSearch').value = ''; $('gridOnlyIssues').checked = grid.only;
-  renderChips(); selectTab('data', true); renderGrid();
-  $('gridWrap').scrollTo({ left: 0 });
-  $('gridWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-const colIndex = name => preview && preview.columns ? preview.columns.findIndex(c => c.name === name) : -1;
-
-// one row, every field, with the reason for each highlight (also used after cleaning to show before → after)
-const rowDialog = $('rowDialog');
-function openRow(n, mode){
-  if(!preview || !preview.rows) return;
-  const r = preview.rows.find(x => x.n === n);
-  const cols = preview.columns;
-  let html = '';
-  if(mode === 'compare'){
-    const ch = changesByRow().get(n) || {}, rm = removedRows().get(n);
-    if(rm) html += `<p class="sheet-note removed">This row was removed: ${escHtml(rm.reason || '')}${rm.duplicate_of_source_row ? ' It repeated row ' + rm.duplicate_of_source_row + '.' : ''}</p>`;
-    html += '<dl class="fields">' + cols.map((c, i) => {
-      const x = ch[c.name];
-      const before = r ? r.v[i] : (x ? x.original : null);
-      if(x) return `<div class="chg"><dt>${escHtml(c.name)}</dt><dd><s>${x.original == null || x.original === '' ? 'empty' : escHtml(x.original)}</s> <span aria-hidden="true">→</span><span class="sr-only">changed to</span> <b>${x.new == null || x.new === '' ? 'empty' : escHtml(x.new)}</b><small>${escHtml(RULE_TITLES[x.rule] || x.reason || '')}</small></dd></div>`;
-      return `<div><dt>${escHtml(c.name)}</dt><dd>${before == null ? '<span class="empty">empty</span>' : (r ? escHtml(before) : '<span class="empty">not in preview</span>')}</dd></div>`;
-    }).join('') + '</dl>';
-  }else{
-    if(!r) return;
-    if(r.dup) html += `<p class="sheet-note k-duplicate">This row is an exact copy of row ${r.dup}. “Remove duplicates” keeps row ${r.dup} and drops this one.</p>`;
-    html += '<dl class="fields">' + cols.map((c, i) => {
-      const fl = r.f[String(i)];
-      return `<div${fl ? ` class="k-${fl[0]}"` : ''}><dt>${escHtml(c.name)}</dt><dd>${r.v[i] == null ? '<span class="empty">empty</span>' : escHtml(r.v[i])}${fl ? `<small><b>${escHtml(KIND[fl[0]].key)}:</b> ${escHtml(fl[1])}</small>` : ''}</dd></div>`;
-    }).join('') + '</dl>';
-  }
-  $('rowTitle').textContent = 'Row ' + n;
-  $('rowBody').innerHTML = html;
-  if(typeof rowDialog.showModal === 'function') rowDialog.showModal(); else rowDialog.setAttribute('open', '');
-}
-rowDialog.addEventListener('click', e => { if(e.target === rowDialog || e.target.closest('[data-close]')) rowDialog.close(); });
-
-// ------------------------------------------------------------------ tabs
-function selectTab(name, quiet){
-  document.querySelectorAll('#reportCard .ws-tabs [role=tab]').forEach(t => {
-    const on = t.dataset.tab === name;
-    t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1;
-    $(t.getAttribute('aria-controls')).classList.toggle('hidden', !on);
-  });
-  if(name === 'data') setStep('inspect', { reach: false });
-  if(name === 'issues') setStep('review');
-  if(name === 'settings') setStep('review', { reach: false });
-  if(!quiet) document.querySelector('#reportCard .ws-tabs').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-function wireTabs(list, attr, onSelect){
-  const tabs = Array.from(document.querySelectorAll(list + ' [role=tab]'));
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => onSelect(t.dataset[attr]));
-    t.addEventListener('keydown', e => {
-      const k = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
-      if(k < 0) return;
-      e.preventDefault(); const nx = tabs[(k + tabs.length) % tabs.length]; nx.focus(); onSelect(nx.dataset[attr]);
-    });
+  // the old detailed list stays available under "What we found" for people who want every detail
+  findingsEl.innerHTML = '';
+  noFindings.style.display = findings.length ? 'none' : 'block';
+  findings.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'finding finding-' + f.severity;
+    row.innerHTML = `
+      <span class="badge ${escHtml(f.severity)}">${escHtml(f.who_fixes === 'omixa' ? 'auto-fix' : f.who_fixes === 'source' ? 'source' : 'your call')}</span>
+      <div class="finding-body">
+        <strong>${escHtml(f.plain_title || f.title)}${f.column ? ' · ' + escHtml(f.column) : ''}</strong>
+        <p>${escHtml(f.detail)}</p>
+        <p class="suggestion">${escHtml(f.suggestion)}</p>
+      </div>`;
+    findingsEl.appendChild(row);
   });
 }
-wireTabs('#reportCard .ws-tabs', 'tab', n => selectTab(n, true));
-function selectRTab(name){
-  document.querySelectorAll('#results .ws-tabs [role=tab]').forEach(t => {
-    const on = t.dataset.rtab === name;
-    t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1;
-    $(t.getAttribute('aria-controls')).classList.toggle('hidden', !on);
-  });
-}
-wireTabs('#results .ws-tabs', 'rtab', selectRTab);
 
-// ------------------------------------------------------------------ Review: every problem, grouped by who fixes it
-const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
-function kindForFinding(f){
-  const s = String(f.issue || f.code || f.title || '').toLowerCase();
-  if(s.includes('duplicate')) return 'duplicate';
-  if(s.includes('missing') || s.includes('empty') || s.includes('blank')) return 'missing';
-  if(s.includes('inconsistent') || s.includes('variant') || s.includes('case') || s.includes('categor')) return 'inconsistent';
-  return '';
-}
-function renderIssues(report){
-  const findings = (report.findings || []).filter(f => !f.advisory).slice().sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
-  $('issuesCount').textContent = findings.length || '';
-  const groups = [
-    ['omixa', 'Omixa will fix these', 'Safe, well-defined fixes. You can switch any of them off in Cleaning options.'],
-    ['you', 'These need your decision', 'Omixa won’t guess. Choose below, or leave them as they are.'],
-    ['source', 'Fix these where the data came from', 'Cleaning can’t recover information that was never collected.'],
-  ];
-  if(!findings.length){ $('issuesList').innerHTML = '<p class="ok-line">No problems found. This file looks clean already.</p>'; return; }
-  $('issuesList').innerHTML = groups.map(([who, title, note]) => {
-    const list = findings.filter(f => (f.who_fixes || 'you') === who);
-    if(!list.length) return '';
-    return `<section class="iss-group g-${who}"><h3>${title} <span class="count">${list.length}</span></h3><p class="muted">${note}</p>
-      <ul class="iss">${list.map((f, i) => {
-        const ci = f.column ? colIndex(f.column) : -1;
-        const samples = f.sample_values && f.sample_values.length ? `<p class="iss-eg">For example: ${f.sample_values.slice(0, 4).map(v => `<code>${escHtml(v)}</code>`).join(' ')}</p>` : '';
-        return `<li><details><summary><span class="sev sev-${escHtml(f.severity)}" aria-hidden="true"></span>
-            <span class="iss-t"><b>${escHtml(f.plain_title || f.title)}</b>${f.column ? `<span class="iss-col">${escHtml(f.column)}</span>` : ''}</span></summary>
-          <div class="iss-body"><p>${escHtml(f.plain_text || f.detail || '')}</p>${f.plain_text && f.detail && f.detail !== f.plain_text ? `<p class="muted">${escHtml(f.detail)}</p>` : ''}${samples}
-            ${f.suggestion ? `<p class="iss-next"><b>What to do:</b> ${escHtml(f.suggestion)}</p>` : ''}
-            ${ci >= 0 || kindForFinding(f) ? `<button type="button" class="btn btn-secondary btn-sm" data-show-col="${ci}" data-show-kind="${kindForFinding(f)}">Show these rows</button>` : ''}</div></details></li>`;
-      }).join('')}</ul></section>`;
-  }).join('');
-}
-$('issuesList').addEventListener('click', e => {
-  const b = e.target.closest('[data-show-col]'); if(!b) return;
-  const ci = Number(b.dataset.showCol);
-  showInData({ col: ci >= 0 ? ci : null, kind: b.dataset.showKind || '' });
-});
-
-// Settings (safe fixes) + whole-column choices (decisions in the Issues tab)
-function ruleCheckbox(ruleId){ return document.querySelector(`.rule input[value="${CSS.escape(ruleId)}"]`); }
+// Renders the Recommendations panel from { safe, ambiguous,
+// recommended_rules } (see cleaning/recommendations.py). This never
+// changes which rules exist or their default-checked state in the
+// .rules list below, it only surfaces, per-issue, which of those
+// already-available rules the current file's analysis backs up, and
+// lets the user toggle a recommendation to include/exclude that rule
+// from the run. Findings with no safe rule (or "critical" severity)
+// show up as read-only "needs review" items instead of a checkbox,
+// since there's no automated fix to opt in or out of.
 function renderRecommendations(recommendations){
-  lastRecs = recommendations;
   if(!recommendations){ recommendationsCard.classList.add('hidden'); return; }
   recommendationsCard.classList.remove('hidden');
-  const safe = recommendations.safe || [], ambiguous = recommendations.ambiguous || [];
+
+  const safe = recommendations.safe || [];
+  const ambiguous = recommendations.ambiguous || [];
+  if(ambiguous.length){
+    /* the "Need your OK" tile already says how many choices are waiting */
+  }
+
   recSafeList.innerHTML = '';
   recSafeEmpty.style.display = safe.length ? 'none' : 'block';
   safe.forEach(rec => {
     const checkbox = ruleCheckbox(rec.rule);
     const title = RULE_TITLES[rec.rule] || rec.rule;
     const evidence = rec.findings.map(f => (f.column ? f.column + ': ' : '') + f.detail).join(' · ');
+
     const item = document.createElement('label');
-    item.className = 'opt';
-    item.innerHTML = `<input type="checkbox" ${checkbox && checkbox.checked ? 'checked' : ''}><span><strong>${escHtml(title)}</strong><em>${escHtml(rec.reason)}</em><em class="ev">${escHtml(evidence)}</em></span>`;
+    item.className = 'rec-item safe';
+    item.innerHTML = `
+      <input type="checkbox" ${checkbox && checkbox.checked ? 'checked' : ''}>
+      <div class="rec-item-body">
+        <strong>${escHtml(title)}</strong>
+        <p>${escHtml(rec.reason)}</p>
+        <p class="rec-evidence">${escHtml(evidence)}</p>
+      </div>`;
     const input = item.querySelector('input');
-    input.addEventListener('change', () => { if(checkbox) checkbox.checked = input.checked; updateRunSummary(); });
-    if(checkbox) checkbox.addEventListener('change', () => { input.checked = checkbox.checked; updateRunSummary(); });
+    // Two-way sync: this checkbox is a view onto the real rule
+    // checkbox in .rules, so unchecking a recommendation actually
+    // excludes that rule from the /api/process request, and vice
+    // versa, nothing new to wire into selectedRules().
+    input.addEventListener('change', () => { if(checkbox) checkbox.checked = input.checked; });
+    if(checkbox) checkbox.addEventListener('change', () => { input.checked = checkbox.checked; });
     recSafeList.appendChild(item);
   });
 
   recAmbiguousList.innerHTML = '';
-  const withChoices = ambiguous.filter(f => (f.resolution_options || []).length);
-  $('resolveBox').classList.toggle('hidden', !withChoices.length);
-  withChoices.slice().sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]).forEach(f => {
-    const options = f.resolution_options || [];
-    const hasGroups = options.some(o => o.group);
-    let opts;
-    if(hasGroups){
-      const byGroup = {};
-      options.forEach(o => { (byGroup[o.group] = byGroup[o.group] || []).push(o); });
-      opts = Object.entries(byGroup).map(([g, os]) => `<optgroup label="${escHtml(g)}">${os.map(o => `<option value="${escHtml(o.id)}">${escHtml(o.label)}</option>`).join('')}</optgroup>`).join('');
-    }else opts = options.map(o => `<option value="${escHtml(o.id)}">${escHtml(o.label)}</option>`).join('');
-    const preselect = f.issue === 'impossible_age' ? 'blank_invalid' : 'skip';
-    const id = 'resolve-' + Math.random().toString(36).slice(2);
-    const item = document.createElement('div');
-    item.className = 'resolve';
-    item.innerHTML = `<div><b>${f.column ? escHtml(f.column) : 'Whole file'}</b><p>${escHtml(f.detail)}</p>${f.sample_values && f.sample_values.length ? `<p class="muted">For example: ${escHtml(f.sample_values.join(', '))}</p>` : ''}</div>
-      <label class="select"><span class="sr-only">What to do with ${escHtml(f.column || 'these values')}</span><select class="resolve-select" id="${id}" data-column="${escHtml(f.column || '')}" data-issue="${escHtml(f.issue)}">
-        <option value="skip">Leave as is (no change)</option>${opts}</select></label>`;
-    const sel = item.querySelector('select');
-    const o = sel.querySelector(`option[value="${CSS.escape(preselect)}"]`); if(o) o.selected = true;
-    recAmbiguousList.appendChild(item);
-  });
+  recAmbiguousEmpty.style.display = ambiguous.length ? 'none' : 'block';
+  ambiguous
+    .slice()
+    .sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
+    .forEach(f => {
+      const item = document.createElement('div');
+      item.className = 'rec-item';
+      const sampleHtml = f.sample_values && f.sample_values.length
+        ? `<p class="rec-evidence">e.g. ${escHtml(f.sample_values.join(', '))}</p>` : '';
+
+      const options = f.resolution_options || [];
+      let choiceHtml = '';
+      if(options.length){
+        const selectId = 'resolve-' + Math.random().toString(36).slice(2);
+        const hasGroups = options.some(o => o.group);
+        let opts;
+        if(hasGroups){
+          // Grouped (currently: phone country codes by region) so a
+          // long list like "suspicious_phone_format"'s ~30 countries
+          // doesn't read as one undifferentiated wall of options.
+          const byGroup = {};
+          options.forEach(o => { (byGroup[o.group] = byGroup[o.group] || []).push(o); });
+          opts = Object.entries(byGroup).map(([group, opts]) =>
+            `<optgroup label="${escHtml(group)}">` +
+            opts.map(o => `<option value="${escHtml(o.id)}">${escHtml(o.label)}</option>`).join('') +
+            `</optgroup>`
+          ).join('');
+        } else {
+          opts = options.map(o => `<option value="${escHtml(o.id)}">${escHtml(o.label)}</option>`).join('');
+        }
+        choiceHtml = `
+          <select class="resolve-select" id="${selectId}"
+                  data-column="${escHtml(f.column || '')}" data-issue="${escHtml(f.issue)}">
+            <option value="skip">Leave as is (no change)</option>${opts}
+          </select>`;
+      }
+
+      // Impossible ages (below 0 or above 120) are never real values: start on "blank them" so they come out of
+      // the cleaned file unless the user changes it. Every other finding still starts on "Leave as is".
+      const preselect = f.issue === 'impossible_age' ? 'blank_invalid' : 'skip';
+      choiceHtml = choiceHtml.replace(`<option value="${preselect}">`, `<option value="${preselect}" selected>`);
+
+      item.innerHTML = `
+        <span class="badge ${escHtml(f.severity)}">${escHtml(f.severity)}</span>
+        <div class="rec-item-body">
+          <strong>${f.column ? escHtml(f.column) : 'Whole file'}</strong>
+          <p>${escHtml(f.detail)}</p>
+          ${sampleHtml}
+          <p class="rec-evidence">${escHtml(f.suggestion)}</p>
+          ${choiceHtml}
+        </div>`;
+      recAmbiguousList.appendChild(item);
+    });
 }
+
+// "Leave as is" is an explicit instruction, NOT the absence of one. Every dropdown starts on "Leave as is",
+// so a column is only locked when the user actually touched that dropdown (and left or put it on "Leave as
+// is"). Those columns go to the server as `leave_as_is`; the server then refuses to let any automatic rule
+// change a single value in them. (Previously these were silently dropped and the defaults still ran.)
 document.addEventListener('change', e => {
-  if(e.target && e.target.classList && e.target.classList.contains('resolve-select')){ e.target.dataset.touched = '1'; updateRunSummary(); }
-  if(e.target && e.target.closest && e.target.closest('fieldset.rules, .pro-rule')) updateRunSummary();
+  if(e.target && e.target.classList && e.target.classList.contains('resolve-select')) e.target.dataset.touched = '1';
 });
+
+// Reads every resolve-select where the user picked an actual action.
 function selectedResolutions(){
-  return Array.from(document.querySelectorAll('.resolve-select')).filter(s => s.value !== 'skip')
-    .map(s => ({ column: s.dataset.column, issue: s.dataset.issue, choice: s.value }));
+  return Array.from(document.querySelectorAll('.resolve-select'))
+    .filter(sel => sel.value !== 'skip')
+    .map(sel => ({ column: sel.dataset.column, issue: sel.dataset.issue, choice: sel.value }));
 }
+
 function selectedLeaveAsIs(){
   const cols = new Set();
-  document.querySelectorAll('.resolve-select').forEach(s => { if(s.dataset.touched === '1' && s.value === 'skip' && s.dataset.column) cols.add(s.dataset.column); });
+  document.querySelectorAll('.resolve-select').forEach(sel => {
+    if(sel.dataset.touched === '1' && sel.value === 'skip' && sel.dataset.column) cols.add(sel.dataset.column);
+  });
   return Array.from(cols);
 }
+
+// Column types are detected automatically; the read-only validation data still feeds the review list below.
+let validationConfig = { column_types: {} };
+
+function setStage(text, cls){
+  stage.textContent = text;
+  stage.className = 'stage' + (cls ? ' ' + cls : '');
+}
+
 function selectedRules(){
-  const b = Array.from(document.querySelectorAll('fieldset.rules .rule input:checked')).map(c => c.value);
+  // Only the rule checklist: the header toggle also lives in a .rule label.
+  const base = Array.from(document.querySelectorAll('fieldset.rules .rule input:checked')).map(c => c.value);
   const pro = (window.OmixaPro && OmixaPro.isPro()) ? Array.from(document.querySelectorAll('.pro-rule:checked')).map(c => c.value) : [];
-  return b.concat(pro);
+  return base.concat(pro);
 }
 
-function updateRunSummary(){
-  const el = $('runSummary'); if(!el) return;
-  const safe = (lastRecs && lastRecs.safe || []).filter(r => { const c = ruleCheckbox(r.rule); return c && c.checked; }).length;
-  const decided = Object.values(reviewChoices).filter(c => c !== 'keep').length + selectedResolutions().length + Object.values(mapState).filter(s => s.enabled).length;
-  const waiting = reviewItems.length - Object.values(reviewChoices).filter(c => c !== 'keep').length;
-  const bits = [];
-  bits.push(safe ? `${plural(safe, 'kind of fix', 'kinds of fix')} will be applied` : 'Only the rules you chose will run');
-  if(decided) bits.push(`${plural(decided, 'choice')} made by you`);
-  if(waiting > 0) bits.push(`${plural(waiting, 'value')} kept as they are unless you decide`);
-  el.textContent = bits.join(' · ') + '.';
+runBtn.addEventListener('click', async () => {
+  if(!selectedFile || !lastJobId) return;
+  runBtn.disabled = true;
+  runBtn.setAttribute('aria-busy', 'true');   // spinner while the real request runs (motion.css)
+  results.classList.add('hidden');
+  downloadBtn.classList.add('hidden');
+  try{
+    setStep('clean', 'active');
+    setPhase('working');
+    const rules = selectedRules();
+    const rcp = window.OMIXA_RECIPE || {};
+    const sendBody = { rules, resolutions: selectedResolutions(),
+      leave_as_is: (selectedLeaveAsIs() || []).concat(rcp.leave_as_is || []),
+      has_header: hasHeader(), options: Object.assign({}, rcp.options || {}, reviewOptions() || {}),
+      cleaning_profile: mappingProfile() || rcp.cleaning_profile || undefined,
+      profile_id: (window.OmixaPro && OmixaPro.profileId()) || undefined };
+    setStage('Cleaning your data …', 'active');
+    const procRes = await fetch(base() + '/api/process/' + lastJobId, {
+      method:'POST',
+      credentials:'include',
+      headers: apiHeaders({'Content-Type':'application/json'}),
+      body: JSON.stringify(sendBody)
+    });
+    let procJson = await procRes.json();
+    if(procRes.status === 402 && procJson.out_of_credits){
+      if(window.OmixaCredits){ OmixaCredits.paint(procJson.credits); OmixaCredits.outOfCleans(procJson.credits); }
+      throw new Error(procJson.error);
+    }
+    if(!procRes.ok) throw upgradeAwareError(procRes, procJson, 'processing failed');
+    if(procJson.credits && window.OmixaCredits) OmixaCredits.paint(procJson.credits);
+    if(procRes.status === 202){
+      if(procJson.message) setStage(procJson.message, 'active');
+      const done = await pollJob(lastJobId, j => j.status === 'processed' && j.summary);
+      procJson = { summary: done.summary };
+    }
+
+    setStep('download', '');
+    setStage('');
+    setPhase('done');
+    renderResults(procJson.summary);
+    if(window.OmixaPro) OmixaPro.showResults(procJson.summary);
+    lastRunBody = sendBody;
+    if(window.OmixaPreview) OmixaPreview.show(lastJobId, procJson.summary, lastRunBody);
+    downloadBtn.classList.remove('hidden');
+    resetBtn.classList.remove('hidden');
+    // the report card just collapsed: bring the result into view instead of leaving the reader mid-page
+    requestAnimationFrame(() => results.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }catch(err){
+    setStage(err.message, 'error');
+    setStep(lastJobId ? 'clean' : 'upload', 'err');
+    setPhase(lastJobId ? 'review' : 'error');
+  }finally{
+    runBtn.disabled = false;
+    runBtn.removeAttribute('aria-busy');
+  }
+});
+
+function renderResults(summary){
+  lastSummary = summary;
+  results.classList.remove('hidden');
+  const cmp = summary.quality_comparison || (summary.cleaning_summary && summary.cleaning_summary.quality_comparison) || null;
+  const review = cmp && cmp.review;
+  const pl = (cmp && cmp.plain) || null;
+  const post = summary.quality_report;
+  const before = preCleanScore != null ? preCleanScore : (pl ? pl.before : post && post.score);
+  const after = post ? post.score : (pl ? pl.after : null);
+  const stA = (post && post.status) || statusOf(after), stB = statusOf(before);
+  const heading = $('resultsHeading'), sub = $('resultsSub');
+  if(heading) heading.textContent = review && !review.clean ? 'Cleaned. A few things need you.' : 'Cleaned! Your data is ready.';
+  results.classList.toggle('needs-review', !!(review && !review.clean));
+  if(sub) sub.textContent = pl ? pl.headline : "Here's what changed.";
+
+  const gain = (after != null && before != null) ? after - before : null;
+  const scoreHtml = after == null ? '' : `
+    <div class="sx-health">
+      <div class="sx-health-num">
+        <span class="sx-from">${escHtml(before)}</span><span class="sx-arrow">to</span><b>${escHtml(after)}</b><small>/100</small>
+      </div>
+      <div class="sx-health-meta">
+        <span class="sx-pill sx-pill-${escHtml(stA.key)}">${escHtml(stA.label)}</span>
+        ${gain ? `<span class="sx-gain">${gain > 0 ? '+' : ''}${escHtml(gain)} points</span>` : ''}
+      </div>
+      <p>${stB.key === stA.key ? (gain > 0 ? `Data health went up ${escHtml(gain)} points. ` : `Data health stayed the same. `) : `Data health went from <strong>${escHtml(stB.label.toLowerCase())}</strong> to <strong>${escHtml(stA.label.toLowerCase())}</strong>. `}${summary.rows_in === summary.rows_out ? `All ${escHtml(summary.rows_out)} rows kept.` : `${escHtml(summary.rows_in)} rows in, ${escHtml(summary.rows_out)} rows out.`}</p>
+    </div>`;
+  const fixed = pl && pl.fixed && pl.fixed.length ? `<section class="sx-block sx-fixed"><h3>What Omixa fixed <span>${escHtml(pl.fixed_total)}</span></h3>
+      <ul>${pl.fixed.map(x => `<li><span class="sx-tick" aria-hidden="true"></span>${escHtml(x.text)}</li>`).join('')}</ul></section>` : '';
+  const left = pl && pl.left && pl.left.length ? `<section class="sx-block sx-left"><h3>What's left for you <span>${escHtml(pl.left_total)}</span></h3>
+      <p class="sx-note">Omixa never guesses. These need a person who knows the data.</p>
+      <ul>${pl.left.map(x => `<li><div><strong>${escHtml(x.title)}</strong><p>${escHtml(x.text)}</p></div><em>${escHtml(x.how)}</em></li>`).join('')}</ul></section>` : '';
+  stats.innerHTML = scoreHtml + fixed + left;
+
+  const whyEl = $('scoreWhy');
+  if(whyEl) whyEl.innerHTML = howScoredHtml(post);
+
+  detailBlocks.innerHTML = '';
+  const d = summary.details || {};
+
+  // The spec-style plain-text "DATA CLEANING SUMMARY" (see
+  // cleaning/summary.py), shown first, verbatim, so it's easy to
+  // copy/paste elsewhere; the tables below break the same numbers
+  // down per column for anyone who wants more detail.
+  if(summary.cleaning_summary && summary.cleaning_summary.text){
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Cleaning summary</h3><pre class="cleaning-summary-text">${escHtml(summary.cleaning_summary.text)}</pre>`;
+    detailBlocks.appendChild(block);
+  }
+
+  if(d.missing_values){
+    const rows = Object.entries(d.missing_values.per_column || {});
+    if(rows.length){
+      const block = document.createElement('div');
+      block.innerHTML = `<h3>Missing values by column</h3>` + tableFrom(
+        ['column','action','missing %','filled'],
+        rows.map(([col, v]) => [
+          col,
+          {html: `<span class="badge ${v.action === 'median_imputation' ? 'median' : v.action === 'unknown_category' ? 'unknown' : 'review'}">${escHtml(String(v.action).replace(/_/g,' '))}</span>`},
+          v.missing_percentage + '%',
+          v.filled ?? '-'
+        ])
+      );
+      detailBlocks.appendChild(block);
+    }
+  }
+
+  if(d.formatting && Object.keys(d.formatting.per_column_cells_changed || {}).length){
+    const rows = Object.entries(d.formatting.per_column_cells_changed);
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Formatting by column</h3>` + tableFrom(
+      ['column','cells changed'], rows.map(([col, n]) => [col, n])
+    );
+    detailBlocks.appendChild(block);
+  }
+
+  if(d.duplicates){
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Duplicates</h3><p class="hint">Found ${d.duplicates.duplicate_rows_found}, removed ${d.duplicates.removed}, kept "${d.duplicates.kept}" occurrence.</p>`;
+    detailBlocks.appendChild(block);
+  }
+
+  if(d.column_names && Object.keys(d.column_names.renamed || {}).length){
+    const rows = Object.entries(d.column_names.renamed);
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Column names cleaned up</h3>` + tableFrom(
+      ['original', 'cleaned'], rows.map(([oldName, newName]) => [oldName, newName])
+    );
+    detailBlocks.appendChild(block);
+  }
+
+  // Generic renderer for every other per-column standardization rule
+  // (numeric text, booleans, categories, emails, phone, dates, missing
+  // tokens) so a new rule shows up here automatically without needing
+  // a bespoke block; they all share the same { per_column: {...} } shape.
+  const GENERIC_DETAIL_TITLES = {
+    missing_token_normalization: 'Blank / N-A style values recognized',
+    numeric_text_cleaning: 'Numeric text cleaned',
+    gender_standardization: 'Gender standardized',
+    country_standardization: 'Country standardized',
+    boolean_standardization: 'Booleans standardized',
+    currency_label_standardization: 'Currency labels standardized',
+    case_standardization: 'Capitalisation fixed',
+    categorical_standardization: 'Categories standardized',
+    email_cleaning: 'Emails cleaned',
+    phone_cleaning: 'Phone formatting cleaned',
+    date_standardization: 'Dates standardized',
+  };
+  Object.entries(GENERIC_DETAIL_TITLES).forEach(([ruleName, title]) => {
+    const detail = d[ruleName];
+    const perColumn = detail && detail.per_column;
+    const rows = perColumn ? Object.entries(perColumn) : [];
+    if(!rows.length && !(detail && detail.skipped_ambiguous && detail.skipped_ambiguous.length)) return;
+
+    const block = document.createElement('div');
+    let html = rows.length ? `<h3>${title}</h3>` + tableFrom(
+      ['column', 'cells changed'],
+      rows.map(([col, v]) => [col, typeof v === 'object' ? (v.changed ?? '-') : v])
+    ) : `<h3>${title}</h3>`;
+    if(detail && detail.skipped_ambiguous && detail.skipped_ambiguous.length){
+      html += `<p class="hint">Skipped (format too ambiguous to guess safely): ${escHtml(detail.skipped_ambiguous.join(', '))}</p>`;
+    }
+    block.innerHTML = html;
+    detailBlocks.appendChild(block);
+  });
+
+  if(post && post.findings && post.findings.some(f => !f.advisory)){
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Still worth a look</h3>`;
+    const list = document.createElement('div');
+    list.className = 'findings';
+    post.findings
+      .slice()
+      .sort((a,b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
+      .forEach(f => {
+        const row = document.createElement('div');
+        row.className = 'finding finding-' + f.severity;
+        row.innerHTML = `
+          <span class="badge ${escHtml(f.severity)}">${escHtml(f.severity)}</span>
+          <div class="finding-body">
+            <strong>${f.column ? escHtml(f.column) : 'Whole file'}</strong>
+            <p>${escHtml(f.detail)}</p>
+            <p class="suggestion">${escHtml(f.suggestion)}</p>
+          </div>`;
+        list.appendChild(row);
+      });
+    block.appendChild(list);
+    detailBlocks.appendChild(block);
+  }
+
+  const mapRows = mappingResultRows(summary);
+  if(mapRows.length){
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Value standardization</h3>` + tableFrom(
+      ['column', 'type', 'changed automatically', 'decided by you', 'still undecided (left as is)'], mapRows)
+      + '<p class="hint">Values that were uncertain or ambiguous are never changed without your approval. They stay exactly as uploaded.</p>';
+    detailBlocks.appendChild(block);
+  }
+
+  if(summary.resolutions_applied && summary.resolutions_applied.length){
+    const block = document.createElement('div');
+    block.innerHTML = `<h3>Your resolution choices</h3>` + tableFrom(
+      ['column', 'issue', 'choice', 'cells changed'],
+      summary.resolutions_applied.map(r => [r.column, r.issue.replace(/_/g,' '), r.choice.replace(/_/g,' '), r.changed])
+    );
+    detailBlocks.appendChild(block);
+  }
 }
 
-// ------------------------------------------------------------------ Review: values Omixa wasn't sure about (inline)
+// Cells are escaped by default. A caller that needs markup (e.g. a badge) must
+// opt in explicitly with {html: '...'} and is then responsible for escaping any
+// data it interpolates.
+function tableFrom(headers, rows){
+  const cellHtml = cell => (cell && typeof cell === 'object' && 'html' in cell) ? cell.html : escHtml(cell);
+  const th = headers.map(h => `<th>${escHtml(h)}</th>`).join('');
+  const tr = rows.map(r => `<tr>${r.map(cell => `<td>${cellHtml(cell)}</td>`).join('')}</tr>`).join('');
+  return `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+}
+
+// Saves `blob` to disk under `filename`. On browsers that support the
+// File System Access API (desktop Chrome/Edge/Opera), this opens the
+// native "Save As" dialog so the user can pick the name and folder,
+// same as a normal download in a desktop app. Browsers without that
+// API (Firefox, Safari, and ALL mobile browsers - Chrome for Android
+// and iOS Safari included - have no such dialog to offer) fall back
+// to the classic silent save-to-Downloads behavior; that fallback is
+// a real platform limitation, not a bug in this app.
+async function saveDownloadedFile(blob, filename){
+  if (window.showSaveFilePicker){
+    const dotIndex = filename.lastIndexOf('.');
+    const ext = dotIndex > -1 ? filename.slice(dotIndex) : '';
+    try{
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: ext ? [{
+          description: ext.slice(1).toUpperCase() + ' file',
+          accept: { [blob.type || 'application/octet-stream']: [ext] }
+        }] : undefined
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return true;
+    }catch(e){
+      if (e.name === 'AbortError') return false; // user cancelled the dialog
+      // Fall through to the classic method for any other failure.
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  return true;
+}
+
+downloadBtn.addEventListener('click', async () => {
+  if(!lastJobId || downloadBtn.getAttribute('aria-busy') === 'true') return;
+  downloadBtn.setAttribute('aria-busy', 'true');
+  try{ await doDownload(); }
+  finally{ downloadBtn.removeAttribute('aria-busy'); }
+});
+
+async function doDownload(){
+  let r;
+  try{
+    r = await fetch(base() + '/api/download/' + lastJobId + '?format=url&keep=1', { credentials:'include', headers: apiHeaders() });
+  }catch(e){
+    setStage('download failed: could not reach the server', 'error');
+    return;
+  }
+  if(r.ok && (r.headers.get('Content-Type') || '').includes('application/json')){
+    // Object-storage mode: the file comes straight from a short-lived signed URL (no cookies sent).
+    // This must be a browser NAVIGATION, not fetch(): the page's CSP (connect-src 'self') blocks
+    // cross-origin fetches to the bucket, and a plain navigation to an attachment URL is not
+    // subject to it. The signed URL already carries the download filename.
+    const j = await r.json();
+    const a = document.createElement('a');
+    a.href = j.url; a.download = j.filename || '';
+    a.rel = 'noopener'; a.target = '_self';
+    document.body.appendChild(a); a.click(); a.remove();
+    return;
+  }
+  if(!r.ok){
+    let msg = 'download failed (HTTP ' + r.status + ')';
+    try{
+      const j = await r.json();
+      msg = 'download failed: ' + (j.detail || j.error || msg);
+    }catch(e){ /* response wasn't JSON, keep the generic message */ }
+    setStage(msg, 'error');
+    return;
+  }
+  const blob = await r.blob();
+  const cd = r.headers.get('Content-Disposition') || '';
+  const match = cd.match(/filename="?([^"]+)"?/);
+  const filename = match ? match[1] : 'cleaned_output';
+  await saveDownloadedFile(blob, filename);
+}
+
+function resetAll(){
+  selectedFile = null; lastJobId = null; preCleanScore = null;
+  resetReview(); resetMapping();
+  fileNameEl.textContent = ''; fileInput.value = '';
+  runBtn.disabled = true;
+  results.classList.add('hidden');
+  reportCard.classList.add('hidden');
+  recommendationsCard.classList.add('hidden');
+  downloadBtn.classList.add('hidden'); resetBtn.classList.add('hidden');
+  setStage('');
+  setStep('upload', '');
+  setPhase('idle');
+  showWorkspace(false);
+}
+resetBtn.addEventListener('click', resetAll);
+if(changeFileBtn) changeFileBtn.addEventListener('click', resetAll);
+
+// "No file? Try one of these": build a File from the bundled sample CSV
+// and push it through exactly the same path as a real upload.
+document.querySelectorAll('.sample').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const sample = (window.OMIXA_SAMPLES || {})[btn.dataset.sample];
+    if(!sample) return;
+    setFile(new File([sample.csv], sample.filename, { type: 'text/csv' }));
+  });
+});
+
+
+// ---- Review pop-up: flagged values (phone = "call me", amount = "abc", ...) ----
+// Lists every distinct value the validation report flagged as invalid / suspicious / unresolved, in ANY column,
+// and lets the user choose per value: keep it, clear the cell (leave it empty) or delete the whole row.
+// Nothing changes unless a choice is made; choices go to the server as options.value_actions.
 const REVIEW_CATS = ['invalid', 'suspicious', 'unresolved'];
-let reviewItems = [], reviewChoices = {}, reviewValidation = null;
+const reviewBtn = $('reviewBtn'), reviewDialog = $('reviewDialog');
+let reviewItems = [];        // [{column, value, count, reason, rowsShown:[...], truncated}]
+let reviewChoices = {};      // key -> 'keep' | 'clear' | 'remove_rows'
+let reviewValidation = null;
+let reviewAutoShown = false;
+
 const reviewKey = (col, val) => JSON.stringify([col, val]);
-function resetReview(){ reviewItems = []; reviewChoices = {}; reviewValidation = null; $('decideBox').classList.add('hidden'); $('reviewBody').innerHTML = ''; }
-function flaggedTotal(v){ if(!v || !v.columns) return 0; return v.columns.reduce((n, c) => n + REVIEW_CATS.reduce((m, k) => m + (c.counts[k] || 0), 0), 0); }
-async function prepareReview(v){
-  reviewItems = []; reviewChoices = {}; reviewValidation = v;
-  if(!flaggedTotal(v)) return;
-  try{ await loadReviewItems(v); renderReview(); updateRunSummary(); }catch(_){ /* the rest of the workspace never depends on it */ }
+
+function resetReview(){
+  reviewItems = []; reviewChoices = {}; reviewValidation = null; reviewAutoShown = false;
+  if(reviewBtn) reviewBtn.classList.add('hidden');
 }
+
+function flaggedTotal(v){
+  if(!v || !v.columns) return 0;
+  return v.columns.reduce((n, c) => n + REVIEW_CATS.reduce((m, k) => m + (c.counts[k] || 0), 0), 0);
+}
+
+function updateReviewButton(){
+  if(!reviewBtn) return;
+  // Only shown once the list is loaded, so the number on it is the number of values the pop-up will show.
+  const total = reviewItems.reduce((n, i) => n + i.count, 0);
+  const chosen = Object.values(reviewChoices).filter(c => c !== 'keep').length;
+  reviewBtn.classList.toggle('hidden', !reviewItems.length);
+  reviewBtn.textContent = chosen
+    ? `Check values Omixa wasn’t sure about (${chosen} saved)`
+    : `Check ${total} value${total === 1 ? '' : 's'} Omixa wasn’t sure about`;
+}
+
+async function prepareReview(v){
+  reviewItems = []; reviewChoices = {}; reviewValidation = v; reviewAutoShown = false;
+  updateReviewButton();
+  if(!flaggedTotal(v) || !reviewDialog) return;
+  // Pre-load the list in the background so the pop-up opens instantly; open it once, automatically.
+  try{
+    await loadReviewItems(v);
+    updateReviewButton();
+    // No pop-up on its own: it interrupted people (worst on a phone). The "Review flagged values" button opens it.
+  }catch(_){ /* the button still works and retries */ }
+}
+
 async function loadReviewItems(v){
   const jobs = [];
   v.columns.forEach(c => REVIEW_CATS.forEach(cat => { if(c.counts[cat]) jobs.push({ column: c.column, category: cat }); }));
-  const res = await Promise.all(jobs.map(async j => {
-    const r = await fetch(base() + '/api/validate/' + lastJobId + '/rows', { method:'POST', credentials:'include', headers: apiHeaders({'Content-Type':'application/json'}),
-      body: JSON.stringify({ column: j.column, category: j.category, column_types: {}, has_header: hasHeader(), limit: 1000 }) });
-    const json = await r.json(); if(!r.ok) throw new Error(json.error || 'Could not load flagged values');
+  const results = await Promise.all(jobs.map(async j => {
+    const res = await fetch(base() + '/api/validate/' + lastJobId + '/rows', { method:'POST', credentials:'include',
+      headers: apiHeaders({'Content-Type':'application/json'}),
+      body: JSON.stringify({ column: j.column, category: j.category, column_types: validationConfig.column_types, has_header: hasHeader(), limit: 1000 }) });
+    const json = await res.json();
+    if(!res.ok) throw new Error(json.error || 'Could not load flagged values');
     return { ...j, json };
   }));
   const byKey = new Map();
-  res.forEach(({ column, json }) => json.rows.forEach(r => {
-    if(r.value === null || r.value === undefined) return;
-    if(r.code === 'inconsistent_label' || r.code === 'needs_country') return;
+  results.forEach(({ column, json }) => json.rows.forEach(r => {
+    if(r.value === null || r.value === undefined) return;          // empty cells are "missing", handled elsewhere
+    if(r.code === 'inconsistent_label') return;                     // MALE / male: the cleaner unifies these itself, not a wrong value
+    if(r.code === 'needs_country') return;                          // a plausible number with no country: not an error
     const value = String(r.value), k = reviewKey(column, value);
     if(!byKey.has(k)) byKey.set(k, { column, value, count: 0, reason: r.reason, rows: [] });
     const it = byKey.get(k); it.count += 1; it.rows.push(r.sheet_row);
   }));
   reviewItems = Array.from(byKey.values());
-  res.forEach(({ column, json }) => { if(json.total > json.rows.length) reviewItems.forEach(it => { if(it.column === column) it.truncated = true; }); });
+  reviewItems.forEach(it => { it.truncated = false; });
+  results.forEach(({ column, json }) => { if(json.total > json.rows.length) reviewItems.forEach(it => { if(it.column === column) it.truncated = true; }); });
 }
+
 function renderReview(){
   const body = $('reviewBody');
-  $('decideBox').classList.toggle('hidden', !reviewItems.length);
-  if(!reviewItems.length) return;
+  if(!reviewItems.length){ body.innerHTML = '<p class="hint">Nothing needs a decision. Empty cells are handled separately.</p>'; return; }
   const cols = [...new Set(reviewItems.map(i => i.column))];
   body.innerHTML = cols.map(col => {
     const items = reviewItems.filter(i => i.column === col);
-    return `<section class="rv-col"><div class="rv-col-head"><h4>${escHtml(col)}</h4><button type="button" class="link-btn rv-clear-col" data-col="${escHtml(col)}">Clear all in this column</button></div>${items.map(it => {
-      const k = reviewKey(it.column, it.value), cur = reviewChoices[k] || 'keep', nm = 'rv' + Math.random().toString(36).slice(2);
-      const where = it.rows.slice(0, 3).join(', ') + (it.rows.length > 3 ? '…' : '');
-      const radio = (v, label) => `<label><input type="radio" name="${nm}" value="${v}" data-key="${escHtml(k)}"${cur === v ? ' checked' : ''}><span>${label}</span></label>`;
-      return `<div class="rv-item"><div class="rv-what"><mark>${escHtml(it.value)}</mark><span class="rv-meta">${plural(it.count, 'cell')} · row ${escHtml(where)} · <button type="button" class="link-btn" data-rv-show="${escHtml(k)}">show</button></span><span class="rv-why">${escHtml(it.reason)}</span></div>
-        <div class="seg seg-sm" role="radiogroup" aria-label="What to do with ${escHtml(it.value)}">${radio('keep', 'Keep')}${radio('clear', 'Clear cell')}${radio('remove_rows', 'Delete row')}</div></div>`;
-    }).join('')}</section>`;
-  }).join('') + (reviewItems.some(i => i.truncated) ? '<p class="muted">Very large list: only the first 1,000 flagged rows per column are shown.</p>' : '');
+    const rowsHtml = items.map(it => {
+      const k = reviewKey(it.column, it.value), cur = reviewChoices[k] || 'keep';
+      const where = it.rows.slice(0, 4).join(', ') + (it.rows.length > 4 ? ', …' : '');
+      const opt = (v, label) => `<option value="${v}"${cur === v ? ' selected' : ''}>${label}</option>`;
+      return `<div class="rv-item">
+        <div class="rv-what"><mark class="rv-val">${escHtml(it.value)}</mark>
+          <span class="rv-meta">${it.count} cell${it.count === 1 ? '' : 's'} · row${it.rows.length === 1 ? '' : 's'} ${escHtml(where)}</span>
+          <span class="rv-why">${escHtml(it.reason)}</span></div>
+        <select class="rv-choice" data-key="${escHtml(k)}" aria-label="What to do with ${escHtml(it.value)} in ${escHtml(col)}">
+          ${opt('keep', 'Keep as is')}${opt('clear', 'Clear it (leave cell empty)')}${opt('remove_rows', 'Delete the whole row')}
+        </select></div>`;
+    }).join('');
+    return `<section class="rv-col"><h3>${escHtml(col)}<button type="button" class="link-btn rv-clear-col" data-col="${escHtml(col)}">Clear all in this column</button></h3>${rowsHtml}</section>`;
+  }).join('') + (reviewItems.some(i => i.truncated) ? '<p class="hint">Very large list: only the first 1,000 flagged rows per column are shown.</p>' : '');
 }
-$('reviewBody').addEventListener('change', e => {
-  const r = e.target.closest('input[type=radio]'); if(!r) return;
-  if(r.value === 'keep') delete reviewChoices[r.dataset.key]; else reviewChoices[r.dataset.key] = r.value;
-  updateRunSummary();
-});
-$('reviewBody').addEventListener('click', e => {
-  const all = e.target.closest('.rv-clear-col');
-  if(all){ reviewItems.filter(i => i.column === all.dataset.col).forEach(i => { reviewChoices[reviewKey(i.column, i.value)] = 'clear'; }); renderReview(); updateRunSummary(); return; }
-  const sh = e.target.closest('[data-rv-show]');
-  if(sh){ const [col, val] = JSON.parse(sh.dataset.rvShow); const ci = colIndex(col); if(ci >= 0) showInData({ col: ci, value: val }); }
-});
-$('reviewKeepAll').addEventListener('click', () => { reviewChoices = {}; renderReview(); updateRunSummary(); });
+
+async function openReview(){
+  if(!reviewDialog || !lastJobId) return;
+  if(!reviewItems.length && flaggedTotal(reviewValidation)){
+    try{ await loadReviewItems(reviewValidation); }catch(err){ setStage(err.message, 'error'); return; }
+  }
+  renderReview();
+  if(typeof reviewDialog.showModal === 'function'){ if(!reviewDialog.open) reviewDialog.showModal(); }
+  else reviewDialog.setAttribute('open', '');
+}
+function closeReview(){
+  if(reviewDialog.open) reviewDialog.close(); else reviewDialog.removeAttribute('open');
+  updateReviewButton();
+}
+
+if(reviewBtn) reviewBtn.addEventListener('click', openReview);
+if(reviewDialog){
+  reviewDialog.addEventListener('change', e => {
+    const sel = e.target.closest && e.target.closest('.rv-choice');
+    if(!sel) return;
+    if(sel.value === 'keep') delete reviewChoices[sel.dataset.key]; else reviewChoices[sel.dataset.key] = sel.value;
+  });
+  reviewDialog.addEventListener('click', e => {
+    const all = e.target.closest && e.target.closest('.rv-clear-col');
+    if(all){
+      reviewItems.filter(i => i.column === all.dataset.col).forEach(i => { reviewChoices[reviewKey(i.column, i.value)] = 'clear'; });
+      renderReview(); return;
+    }
+    if(e.target.closest && e.target.closest('#reviewKeepAll')){ reviewChoices = {}; renderReview(); return; }
+    if(e.target.closest && e.target.closest('#reviewDone')) closeReview();
+    if(e.target.closest && e.target.closest('#reviewClose')) closeReview();
+  });
+  reviewDialog.addEventListener('close', updateReviewButton);
+}
+
+// {column: {clear: [...], remove_rows: [...]}} for the server; undefined when nothing was chosen.
 function reviewOptions(){
   const out = {};
   reviewItems.forEach(it => {
     const c = reviewChoices[reviewKey(it.column, it.value)];
-    if(c === 'clear' || c === 'remove_rows'){ (out[it.column] = out[it.column] || {}); (out[it.column][c] = out[it.column][c] || []).push(it.value); }
+    if(c === 'clear' || c === 'remove_rows'){
+      if(!out[it.column]) out[it.column] = {};
+      if(!out[it.column][c]) out[it.column][c] = [];
+      out[it.column][c].push(it.value);
+    }
   });
   return Object.keys(out).length ? { value_actions: out } : undefined;
 }
 
-// ------------------------------------------------------------------ Clean
-runBtn.addEventListener('click', async () => {
-  if(!selectedFile || !lastJobId) return;
-  runBtn.disabled = true; runBtn.setAttribute('aria-busy', 'true');
-  try{
-    setStep('clean'); setPhase('working');
-    const rcp = window.OMIXA_RECIPE || {};
-    const sendBody = { rules: selectedRules(), resolutions: selectedResolutions(),
-      leave_as_is: (selectedLeaveAsIs() || []).concat(rcp.leave_as_is || []),
-      has_header: hasHeader(), options: Object.assign({}, rcp.options || {}, reviewOptions() || {}),
-      cleaning_profile: mappingProfile() || rcp.cleaning_profile || undefined,
-      profile_id: (window.OmixaPro && OmixaPro.profileId()) || undefined };
-    showProgress('Cleaning your data', 'Applying the fixes and recording every change. Your original stays as it is.', null);
-    reportCard.classList.add('is-busy');
-    const procRes = await fetch(base() + '/api/process/' + lastJobId, { method:'POST', credentials:'include', headers: apiHeaders({'Content-Type':'application/json'}), body: JSON.stringify(sendBody) });
-    let procJson = await procRes.json();
-    if(procRes.status === 402 && procJson.out_of_credits){
-      if(window.OmixaCredits){ OmixaCredits.paint(procJson.credits); OmixaCredits.outOfCleans(procJson.credits); }
-      const e = new Error(escHtml(procJson.error) + ' <a href="/pricing">See Omixa Pro</a>'); e.title = 'No free cleans left today'; throw e;
-    }
-    if(!procRes.ok) throw upgradeAwareError(procRes.status, procJson, 'Cleaning failed.');
-    if(procJson.credits && window.OmixaCredits) OmixaCredits.paint(procJson.credits);
-    if(procRes.status === 202){
-      const done = await pollJob(lastJobId, j => j.status === 'processed' && j.summary, 'Cleaning your data');
-      procJson = { summary: done.summary };
-    }
-    hideProgress();
-    lastRunBody = sendBody;
-    reportCard.classList.add('hidden');
-    renderResults(procJson.summary);
-    if(window.OmixaPro) OmixaPro.showResults(procJson.summary);
-    if(window.OmixaPreview) OmixaPreview.show(lastJobId, procJson.summary, lastRunBody);
-    downloadBtn.classList.remove('hidden'); resetBtn.classList.remove('hidden');
-    setPhase('done'); setStep('download');
-    requestAnimationFrame(() => results.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  }catch(err){
-    showError(err.title || 'Cleaning didn’t finish', err.message, null);
-    setStep('clean', { err: true });
-    setPhase('review');
-  }finally{
-    runBtn.disabled = false; runBtn.removeAttribute('aria-busy'); reportCard.classList.remove('is-busy');
-  }
-});
 
-// ------------------------------------------------------------------ Results: before → after, what changed, download
-function changeLog(){ return (lastSummary && lastSummary.change_log) || { cell_changes: [], removed_rows: [] }; }
-function changesByRow(){
-  const m = new Map();
-  (changeLog().cell_changes || []).forEach(c => {
-    if(typeof c.source_row !== 'number') return;
-    if(cmp.rule && c.rule !== cmp.rule) return;
-    if(!m.has(c.source_row)) m.set(c.source_row, {});
-    const row = m.get(c.source_row);
-    if(row[c.column]) row[c.column] = { ...c, original: row[c.column].original };   // several rules on one cell: first original, last value
-    else row[c.column] = c;
-  });
-  return m;
-}
-function removedRows(){
-  const m = new Map();
-  (changeLog().removed_rows || []).forEach(r => { if(typeof r.source_row === 'number' && (!cmp.rule || r.rule === cmp.rule)) m.set(r.source_row, r); });
-  return m;
-}
-
-function renderResults(summary){
-  lastSummary = summary;
-  results.classList.remove('hidden');
-  const c = summary.quality_comparison || (summary.cleaning_summary && summary.cleaning_summary.quality_comparison) || null;
-  const review = c && c.review, pl = (c && c.plain) || null, post = summary.quality_report;
-  const before = preCleanScore != null ? preCleanScore : (pl ? pl.before : post && post.score);
-  const after = post ? post.score : (pl ? pl.after : null);
-  const stA = (post && post.status) || statusOf(after);
-  $('resultsHeading').textContent = review && !review.clean ? 'Cleaned. A few things still need you.' : 'Cleaned. Your file is ready.';
-  $('resultsSub').textContent = pl ? pl.headline : 'Here’s what changed.';
-  const log = changeLog();
-  const cells = log.cell_changes_total != null ? log.cell_changes_total : (log.cell_changes || []).length;
-  const removed = log.removed_rows_total != null ? log.removed_rows_total : (log.removed_rows || []).length;
-  $('stats').innerHTML = `<dl class="kpis">
-      <div><dt>Score</dt><dd>${before != null ? `<span class="from">${escHtml(before)}</span><span aria-hidden="true"> → </span><span class="sr-only"> to </span>` : ''}<b>${escHtml(after != null ? after : '–')}</b><small>${escHtml(stA.label)}</small></dd></div>
-      <div><dt>Cells changed</dt><dd><b>${Number(cells).toLocaleString()}</b><small>each one listed below</small></dd></div>
-      <div><dt>Rows</dt><dd><b>${Number(summary.rows_out).toLocaleString()}</b><small>${summary.rows_in === summary.rows_out ? 'all kept' : `of ${Number(summary.rows_in).toLocaleString()}, ${plural(removed, 'removed', 'removed')}`}</small></dd></div>
-      <div><dt>Left for you</dt><dd><b>${escHtml(pl && pl.left_total != null ? pl.left_total : (review ? review.count || 0 : 0))}</b><small>${review && !review.clean ? 'see What changed' : 'nothing urgent'}</small></dd></div>
-    </dl>`;
-
-  const fixed = pl && pl.fixed && pl.fixed.length ? `<section class="sum-block"><h3>What Omixa fixed <span class="count">${escHtml(pl.fixed_total)}</span></h3><ul class="ticks">${pl.fixed.map(x => `<li>${escHtml(x.text)}</li>`).join('')}</ul></section>` : '';
-  const left = pl && pl.left && pl.left.length ? `<section class="sum-block sum-left"><h3>What’s left for you <span class="count">${escHtml(pl.left_total)}</span></h3><p class="muted">Omixa never guesses. These need someone who knows the data.</p>
-      <ul class="left">${pl.left.map(x => `<li><b>${escHtml(x.title)}</b><p>${escHtml(x.text)}</p><p class="muted">${escHtml(x.how)}</p></li>`).join('')}</ul></section>` : '';
-  $('changeSummary').innerHTML = fixed + left;
-  $('scoreWhy').innerHTML = howScoredHtml(post);
-  renderDetails(summary);
-
-  const counts = {};
-  (log.cell_changes || []).forEach(x => { counts[x.rule] = (counts[x.rule] || 0) + 1; });
-  (log.removed_rows || []).forEach(x => { counts[x.rule] = (counts[x.rule] || 0) + 1; });
-  cmp.rule = ''; cmp.limit = 300;
-  $('cmpRule').innerHTML = '<option value="">Every change</option>' + Object.entries(counts).sort((a, b) => b[1] - a[1])
-    .map(([r, n]) => `<option value="${escHtml(r)}">${escHtml(RULE_TITLES[r] || r.replace(/_/g, ' '))} (${n.toLocaleString()})</option>`).join('');
-  renderCompare();
-  selectRTab('changes');
-}
-
-function renderCompare(){
-  const table = $('cmpGrid'), foot = $('cmpFoot'), legend = $('cmpLegend');
-  if(!preview || preview.error){ table.innerHTML = ''; legend.innerHTML = ''; foot.textContent = 'The before and after view isn’t available for this file. The change log under “What changed” lists every change.'; return; }
-  const cols = preview.columns, byRow = changesByRow(), rem = removedRows(), log = changeLog();
-  const byN = new Map(preview.rows.map(r => [r.n, r]));
-  const ns = new Set(byRow.keys()); rem.forEach((_, n) => ns.add(n));
-  let list = cmp.only ? Array.from(ns).sort((a, b) => a - b) : preview.rows.map(r => r.n).concat(Array.from(ns).filter(n => !byN.has(n))).sort((a, b) => a - b);
-  const total = list.length; list = list.slice(0, cmp.limit);
-  legend.innerHTML = cmp.view === 'after'
-    ? '<span class="lg k-changed"><i aria-hidden="true"></i>Changed<em>Hover or open the row to see the old value and why.</em></span><span class="lg k-removed"><i aria-hidden="true"></i>Removed<em>This row is not in the cleaned file.</em></span>'
-    : '<span class="lg k-old"><i aria-hidden="true"></i>Will change<em>The value as uploaded.</em></span><span class="lg k-removed"><i aria-hidden="true"></i>Removed<em>This row is not in the cleaned file.</em></span>';
-  const head = `<thead><tr><th class="rn" scope="col">Row</th>${cols.map(c => `<th scope="col">${escHtml(c.name)}</th>`).join('')}</tr></thead>`;
-  const body = list.map(n => {
-    const r = byN.get(n), ch = byRow.get(n) || {}, rm = rem.get(n);
-    const tds = cols.map((c, i) => {
-      const x = ch[c.name];
-      if(x){
-        const shown = cmp.view === 'after' ? x.new : x.original;
-        const cls = cmp.view === 'after' ? 'k-changed' : 'k-old';
-        const tip = cmp.view === 'after' ? `Was: ${x.original == null || x.original === '' ? 'empty' : x.original} · ${RULE_TITLES[x.rule] || x.reason || ''}` : `Becomes: ${x.new == null || x.new === '' ? 'empty' : x.new}`;
-        return `<td class="${cls}" title="${escHtml(tip)}">${shown == null || shown === '' ? '<span class="empty">empty</span>' : escHtml(shown)}</td>`;
-      }
-      const v = r ? r.v[i] : undefined;
-      return `<td>${v === undefined ? '<span class="empty">…</span>' : v == null ? '<span class="empty">empty</span>' : escHtml(v)}</td>`;
-    }).join('');
-    return `<tr class="${rm ? 'removed' : ''}" data-n="${n}"><th scope="row" class="rn"><button type="button" class="rn-btn" data-n="${n}" aria-label="Open row ${n}">${n}</button>${rm ? `<span class="dup-tag">${rm.duplicate_of_source_row ? 'removed, copy of ' + rm.duplicate_of_source_row : 'removed'}</span>` : ''}</th>${tds}</tr>`;
-  }).join('');
-  table.innerHTML = head + `<tbody>${body || `<tr><td class="none" colspan="${cols.length + 1}">No cell was changed${cmp.rule ? ' by this step' : ''}.</td></tr>`}</tbody>`;
-  let text = `${plural(total, 'row')}${cmp.only ? ' changed' : ''}`;
-  if(log.truncated) text += ` · the first ${(log.cell_changes || []).length.toLocaleString()} cell changes are shown; the totals above are exact`;
-  foot.innerHTML = escHtml(text) + (total > list.length ? ` <button type="button" class="link-btn" id="cmpMore">Show ${Math.min(300, total - list.length)} more</button>` : '');
-}
-document.querySelectorAll('#panelChanges .seg button').forEach(b => b.addEventListener('click', () => {
-  cmp.view = b.dataset.view;
-  document.querySelectorAll('#panelChanges .seg button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-  renderCompare();
-}));
-$('cmpRule').addEventListener('change', e => { cmp.rule = e.target.value; cmp.limit = 300; renderCompare(); });
-$('cmpOnlyChanged').addEventListener('change', e => { cmp.only = e.target.checked; cmp.limit = 300; renderCompare(); });
-$('panelChanges').addEventListener('click', e => {
-  if(e.target.id === 'cmpMore'){ cmp.limit += 300; return renderCompare(); }
-  const b = e.target.closest('.rn-btn') || e.target.closest('tbody tr[data-n]');
-  if(b) openRow(Number(b.dataset.n), 'compare');
-});
-
-function tableFrom(headers, rows){
-  const cellHtml = cell => (cell && typeof cell === 'object' && 'html' in cell) ? cell.html : escHtml(cell);
-  return `<div class="tbl-scroll"><table class="tbl"><thead><tr>${headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${cellHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-}
-function renderDetails(summary){
-  const out = [], d = summary.details || {};
-  if(summary.cleaning_summary && summary.cleaning_summary.text) out.push(`<h4>Cleaning summary</h4><pre class="cleaning-summary-text">${escHtml(summary.cleaning_summary.text)}</pre>`);
-  if(d.missing_values){
-    const rows = Object.entries(d.missing_values.per_column || {});
-    if(rows.length) out.push('<h4>Missing values by column</h4>' + tableFrom(['Column', 'Action', 'Missing', 'Filled'], rows.map(([col, v]) => [col, String(v.action).replace(/_/g, ' '), v.missing_percentage + '%', v.filled ?? '–'])));
-  }
-  if(d.formatting && Object.keys(d.formatting.per_column_cells_changed || {}).length) out.push('<h4>Formatting by column</h4>' + tableFrom(['Column', 'Cells changed'], Object.entries(d.formatting.per_column_cells_changed)));
-  if(d.duplicates) out.push(`<h4>Duplicates</h4><p>Found ${escHtml(d.duplicates.duplicate_rows_found)}, removed ${escHtml(d.duplicates.removed)}, kept the ${escHtml(d.duplicates.kept)} occurrence.</p>`);
-  if(d.column_names && Object.keys(d.column_names.renamed || {}).length) out.push('<h4>Column names</h4>' + tableFrom(['Original', 'Cleaned'], Object.entries(d.column_names.renamed)));
-  ['missing_token_normalization','numeric_text_cleaning','gender_standardization','country_standardization','boolean_standardization','currency_label_standardization','case_standardization','categorical_standardization','email_cleaning','phone_cleaning','date_standardization'].forEach(rule => {
-    const detail = d[rule], per = detail && detail.per_column, rows = per ? Object.entries(per) : [];
-    if(!rows.length && !(detail && detail.skipped_ambiguous && detail.skipped_ambiguous.length)) return;
-    let h = `<h4>${escHtml(RULE_TITLES[rule] || rule)}</h4>`;
-    if(rows.length) h += tableFrom(['Column', 'Cells changed'], rows.map(([col, v]) => [col, typeof v === 'object' ? (v.changed ?? '–') : v]));
-    if(detail.skipped_ambiguous && detail.skipped_ambiguous.length) h += `<p class="muted">Skipped (too ambiguous to change safely): ${escHtml(detail.skipped_ambiguous.join(', '))}</p>`;
-    out.push(h);
-  });
-  const mapRows = mappingResultRows(summary);
-  if(mapRows.length) out.push('<h4>Value standardization</h4>' + tableFrom(['Column', 'Type', 'Changed automatically', 'Decided by you', 'Left as is'], mapRows));
-  if(summary.resolutions_applied && summary.resolutions_applied.length) out.push('<h4>Your choices</h4>' + tableFrom(['Column', 'Issue', 'Choice', 'Cells changed'], summary.resolutions_applied.map(r => [r.column, r.issue.replace(/_/g, ' '), r.choice.replace(/_/g, ' '), r.changed])));
-  $('detailBlocks').innerHTML = out.join('');
-}
-
-// ------------------------------------------------------------------ Download
-async function saveDownloadedFile(blob, filename){
-  if(window.showSaveFilePicker){
-    const dot = filename.lastIndexOf('.'), ext = dot > -1 ? filename.slice(dot) : '';
-    try{
-      const handle = await window.showSaveFilePicker({ suggestedName: filename, types: ext ? [{ description: ext.slice(1).toUpperCase() + ' file', accept: { [blob.type || 'application/octet-stream']: [ext] } }] : undefined });
-      const w = await handle.createWritable(); await w.write(blob); await w.close(); return true;
-    }catch(e){ if(e.name === 'AbortError') return false; }
-  }
-  const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-  return true;
-}
-downloadBtn.addEventListener('click', async () => {
-  if(!lastJobId || downloadBtn.getAttribute('aria-busy') === 'true') return;
-  downloadBtn.setAttribute('aria-busy', 'true'); const label = downloadBtn.textContent; downloadBtn.textContent = 'Preparing your file…';
-  try{ const ok = await doDownload(); if(ok && window.Omixa && Omixa.toast) Omixa.toast('Your cleaned file is downloading.', { type: 'success' }); }
-  finally{ downloadBtn.removeAttribute('aria-busy'); downloadBtn.textContent = label; }
-});
-async function doDownload(){
-  let r;
-  try{ r = await fetch(base() + '/api/download/' + lastJobId + '?format=url&keep=1', { credentials:'include', headers: apiHeaders() }); }
-  catch(e){ showError('Download failed', 'Could not reach the server. Check your connection and try again.'); return false; }
-  if(r.ok && (r.headers.get('Content-Type') || '').includes('application/json')){
-    const j = await r.json(), a = document.createElement('a');
-    a.href = j.url; a.download = j.filename || ''; a.rel = 'noopener'; a.target = '_self';
-    document.body.appendChild(a); a.click(); a.remove(); return true;
-  }
-  if(!r.ok){
-    let msg = 'HTTP ' + r.status;
-    try{ const j = await r.json(); msg = j.detail || j.error || msg; }catch(e){ /* not JSON */ }
-    showError('Download failed', escHtml(msg)); return false;
-  }
-  const blob = await r.blob(), cd = r.headers.get('Content-Disposition') || '', m = cd.match(/filename="?([^"]+)"?/);
-  return saveDownloadedFile(blob, m ? m[1] : 'cleaned_output');
-}
-
-function resetAll(){
-  selectedFile = null; lastJobId = null; preCleanScore = null; preview = null; lastSummary = null; reached = 0;
-  resetReview(); resetMapping();
-  fileInput.value = ''; runBtn.disabled = true;
-  results.classList.add('hidden'); reportCard.classList.add('hidden');
-  downloadBtn.classList.add('hidden'); resetBtn.classList.add('hidden');
-  hideProgress(); $('errorBox').classList.add('hidden');
-  setStep('upload', { reach: false }); setPhase('idle'); showWorkspace(false);
-}
-resetBtn.addEventListener('click', resetAll);
-$('changeFileBtn').addEventListener('click', resetAll);
-
-// ------------------------------------------------------------------ Standardize values (Pro): unchanged behaviour, new dialog
+// ---- Standardize values (Pro): countries, yes/no, currency labels, categories ----------------------------
+// Everything shown here comes from POST /api/cleaning/mapping/<job> (read-only). Choices are sent to
+// /api/process as a cleaning_profile with one `standardize_values` rule per ticked column; the server
+// re-validates all of it and decides what is safe. Nothing is applied by this dialog itself.
 const mapBtn = $('mapBtn'), mapDialog = $('mapDialog');
 const MAP_LABEL = { country: 'Countries', boolean: 'Yes / No', currency: 'Currency labels', category: 'Category labels' };
-let mapState = {};
+let mapState = {};   // key -> {column, category, enabled, output_format, formats, custom:[{from,to}], decisions:{original:{choice,value}}, preview}
 const mapKey = (col, cat) => JSON.stringify([col, cat]);
+
 function resetMapping(){ mapState = {}; if(mapBtn) mapBtn.classList.add('hidden'); const r = $('proMapRow'); if(r) r.classList.add('hidden'); }
+
 function updateMapButton(){
+  if(!mapBtn) return;
   const all = Object.values(mapState), on = all.filter(s => s.enabled).length;
-  mapBtn.classList.toggle('hidden', !all.length); $('proMapRow').classList.toggle('hidden', !all.length);
-  mapBtn.textContent = on ? `Standardize values (${plural(on, 'column')} chosen)` : 'Standardize values';
-  updateRunSummary();
+  mapBtn.classList.toggle('hidden', !all.length);
+  const mapRow = $('proMapRow'); if(mapRow) mapRow.classList.toggle('hidden', !all.length);
+  mapBtn.textContent = on ? `Standardize values (${on} column${on === 1 ? '' : 's'} chosen)` : 'Standardize values';
 }
+
 async function mapFetch(body){
-  const res = await fetch(base() + '/api/cleaning/mapping/' + lastJobId, { method: 'POST', credentials: 'include', headers: apiHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({ has_header: hasHeader(), ...body }) });
-  const json = await res.json(); if(!res.ok) throw new Error(json.error || 'Could not prepare the preview'); return json;
+  const res = await fetch(base() + '/api/cleaning/mapping/' + lastJobId, { method: 'POST', credentials: 'include',
+    headers: apiHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({ has_header: hasHeader(), ...body }) });
+  const json = await res.json();
+  if(!res.ok) throw new Error(json.error || 'Could not prepare the preview');
+  return json;
 }
+
 async function prepareMapping(){
   resetMapping();
-  if(!lastJobId || !(window.OmixaPro && OmixaPro.isPro())) return;
+  if(!mapBtn || !lastJobId || !(window.OmixaPro && OmixaPro.isPro())) return;
   try{
     const json = await mapFetch({});
-    (json.suggestions || []).forEach(s => { mapState[mapKey(s.column, s.category)] = { column: s.column, category: s.category, enabled: false, output_format: s.output_format, formats: s.output_formats, custom: [], decisions: {}, preview: s }; });
+    (json.suggestions || []).forEach(s => {
+      mapState[mapKey(s.column, s.category)] = { column: s.column, category: s.category, enabled: false,
+        output_format: s.output_format, formats: s.output_formats, custom: [], decisions: {}, preview: s };
+    });
     updateMapButton();
-  }catch(_){ /* optional */ }
+  }catch(_){ /* optional extra: the normal flow never depends on it */ }
 }
+
 async function mapRefresh(key){
-  const st = mapState[key], mappings = {}; st.custom.forEach(m => { mappings[m.from] = m.to; });
-  try{ const json = await mapFetch({ column: st.column, category: st.category, output_format: st.output_format, mappings }); st.preview = { ...json.preview, output_formats: st.formats }; st.error = ''; }
-  catch(err){ st.error = err.message; }
+  const st = mapState[key];
+  const mappings = {}; st.custom.forEach(m => { mappings[m.from] = m.to; });
+  try{
+    const json = await mapFetch({ column: st.column, category: st.category, output_format: st.output_format, mappings });
+    st.preview = { ...json.preview, output_formats: st.formats };
+    st.error = '';
+  }catch(err){ st.error = err.message; }
   renderMapping();
 }
+
 function mapItemHtml(key, it){
   const k = escHtml(key);
-  if(it.status === 'safe' || it.status === 'user_defined') return `<div class="rv-item"><div class="rv-what"><span><mark>${escHtml(it.original)}</mark> → <strong>${escHtml(it.proposed)}</strong></span><span class="rv-meta">${plural(it.count, 'cell')} · applied automatically</span><span class="rv-why">${escHtml(it.reason)}</span></div></div>`;
+  if(it.status === 'safe' || it.status === 'user_defined'){
+    return `<div class="rv-item mp-item-ok"><div class="rv-what"><span><mark class="rv-val">${escHtml(it.original)}</mark> becomes <strong>${escHtml(it.proposed)}</strong></span>
+      <span class="rv-meta">${it.count} cell${it.count === 1 ? '' : 's'} · applied automatically</span><span class="rv-why">${escHtml(it.reason)}</span></div></div>`;
+  }
   if(it.status === 'not_applicable') return '';
   const cur = (mapState[key].decisions[String(it.original)] || {}), c = cur.choice || 'later';
   const label = it.status === 'review' ? 'Needs your approval' : it.status === 'ambiguous' ? 'Ambiguous: not changed' : 'Not recognised: not changed';
-  const opt = (v, t) => `<option value="${v}"${c === v ? ' selected' : ''}>${t}</option>`, orig = escHtml(JSON.stringify(it.original));
-  return `<div class="rv-item"><div class="rv-what"><span><mark>${escHtml(it.original)}</mark>${it.proposed ? ` → <strong>${escHtml(it.proposed)}</strong>?` : ''}</span><span class="rv-meta">${plural(it.count, 'cell')} · ${label}</span><span class="rv-why">${escHtml(it.reason)}</span></div>
-    <div><select class="mp-choice" data-key="${k}" data-orig="${orig}" aria-label="What to do with ${escHtml(it.original)}">${opt('later', 'Decide later (left unchanged)')}${opt('reject', 'Keep as is')}${it.proposed ? opt('accept', 'Use “' + escHtml(it.proposed) + '”') : ''}${opt('edit', 'Type my own…')}</select>${c === 'edit' ? `<input class="mp-edit" data-key="${k}" data-orig="${orig}" maxlength="200" value="${escHtml(cur.value || '')}" aria-label="Your value for ${escHtml(it.original)}">` : ''}</div></div>`;
+  const opt = (v, t) => `<option value="${v}"${c === v ? ' selected' : ''}>${t}</option>`;
+  const orig = escHtml(JSON.stringify(it.original));
+  return `<div class="rv-item"><div class="rv-what"><span><mark class="rv-val">${escHtml(it.original)}</mark>${it.proposed ? ` becomes <strong>${escHtml(it.proposed)}</strong>?` : ''}</span>
+      <span class="rv-meta">${it.count} cell${it.count === 1 ? '' : 's'} · ${label}</span><span class="rv-why">${escHtml(it.reason)}</span></div>
+      <div><select class="rv-choice mp-choice" data-key="${k}" data-orig="${orig}" aria-label="What to do with ${escHtml(it.original)}">
+        ${opt('later', 'Decide later (left unchanged)')}${opt('reject', 'Keep as is')}${it.proposed ? opt('accept', 'Use “' + escHtml(it.proposed) + '”') : ''}${opt('edit', 'Type my own…')}
+      </select>${c === 'edit' ? `<input class="mp-edit" data-key="${k}" data-orig="${orig}" maxlength="200" value="${escHtml(cur.value || '')}" aria-label="Your value for ${escHtml(it.original)}">` : ''}</div></div>`;
 }
+
 function renderMapping(){
   const body = $('mapBody'), states = Object.entries(mapState), keepTop = body.scrollTop;
-  if(!states.length){ body.innerHTML = '<p class="muted">No column looks like countries, yes/no flags, currency labels or inconsistent categories.</p>'; return; }
+  if(!states.length){ body.innerHTML = '<p class="hint">No column looks like countries, yes/no flags, currency labels or inconsistent categories.</p>'; return; }
   body.innerHTML = states.map(([key, st]) => {
     const p = st.preview, sm = p.summary, k = escHtml(key);
     const fmt = Object.entries(st.formats).map(([v, t]) => `<option value="${v}"${st.output_format === v ? ' selected' : ''}>${escHtml(t)}</option>`).join('');
     const items = (p.items || []).map(it => mapItemHtml(key, it)).join('');
-    const custom = st.custom.map((m, i) => `<div class="mp-custom">Your mapping: “${escHtml(m.from)}” → “${escHtml(m.to)}” <button type="button" class="link-btn mp-del" data-key="${k}" data-i="${i}">remove</button></div>`).join('');
-    return `<section class="rv-col mp-col"><div class="rv-col-head"><h4>${escHtml(st.column)} · ${MAP_LABEL[st.category] || escHtml(st.category)}</h4><label class="toggle"><input type="checkbox" class="mp-enable" data-key="${k}"${st.enabled ? ' checked' : ''}><span>Standardize this column</span></label></div>
-      <p class="muted">${escHtml(p.column_fit && p.column_fit.reason || '')} ${plural(sm.will_apply, 'cell')} would change automatically, ${sm.needs_approval + sm.ambiguous + sm.unrecognised} need a decision or stay as they are.</p>
-      ${Object.keys(st.formats).length > 1 ? `<label class="select">Write values as <select class="mp-format" data-key="${k}">${fmt}</select></label>` : ''}
-      ${st.error ? `<p class="field-error" role="alert">${escHtml(st.error)}</p>` : ''}${items || '<p class="muted">Nothing to change in this column.</p>'}${p.items_truncated ? '<p class="muted">Only the most common values are listed.</p>' : ''}
-      ${custom}<div class="mp-add"><input class="mp-from" data-key="${k}" maxlength="200" placeholder="Value in your file" aria-label="Value in your file"><input class="mp-to" data-key="${k}" maxlength="200" placeholder="Should become" aria-label="Should become"><button type="button" class="btn btn-secondary btn-sm mp-addbtn" data-key="${k}">Add</button></div></section>`;
+    const custom = st.custom.map((m, i) => `<div class="mp-custom">Your mapping: “${escHtml(m.from)}” becomes “${escHtml(m.to)}” (this file only)
+      <button type="button" class="link-btn mp-del" data-key="${k}" data-i="${i}">remove</button></div>`).join('');
+    return `<section class="rv-col mp-col"><h3>${escHtml(st.column)} · ${MAP_LABEL[st.category] || escHtml(st.category)}
+        <label class="mp-bar"><input type="checkbox" class="mp-enable" data-key="${k}"${st.enabled ? ' checked' : ''}> Standardize this column</label></h3>
+      <p class="rv-meta">${escHtml(p.column_fit && p.column_fit.reason || '')} ${sm.will_apply} cell${sm.will_apply === 1 ? '' : 's'} would change automatically, ${sm.needs_approval + sm.ambiguous + sm.unrecognised} need a decision or stay as they are.</p>
+      ${Object.keys(st.formats).length > 1 ? `<div class="mp-bar"><label>Write values as <select class="mp-format" data-key="${k}">${fmt}</select></label></div>` : ''}
+      ${st.error ? `<p class="hint" role="alert">${escHtml(st.error)}</p>` : ''}${items || '<p class="hint">Nothing to change in this column.</p>'}${p.items_truncated ? '<p class="hint">Only the most common values are listed.</p>' : ''}
+      ${custom}<div class="mp-add"><input class="mp-from" data-key="${k}" maxlength="200" placeholder="Value in your file" aria-label="Value in your file">
+        <input class="mp-to" data-key="${k}" maxlength="200" placeholder="Should become" aria-label="Should become"><button type="button" class="btn btn-secondary mp-addbtn" data-key="${k}">Add mapping</button></div></section>`;
   }).join('');
-  body.scrollTop = keepTop;
+  body.scrollTop = keepTop;   // re-rendering must not throw the reader back to the top
 }
-function openMapping(){ renderMapping(); if(typeof mapDialog.showModal === 'function'){ if(!mapDialog.open) mapDialog.showModal(); } else mapDialog.setAttribute('open', ''); }
+
+async function openMapping(){
+  if(!mapDialog) return;
+  renderMapping();
+  if(typeof mapDialog.showModal === 'function'){ if(!mapDialog.open) mapDialog.showModal(); } else mapDialog.setAttribute('open', '');
+}
 function closeMapping(){ if(mapDialog.open) mapDialog.close(); else mapDialog.removeAttribute('open'); updateMapButton(); }
-mapBtn.addEventListener('click', openMapping);
-mapDialog.addEventListener('change', e => {
-  const t = e.target, key = t.dataset && t.dataset.key; if(!key || !mapState[key]) return;
-  const st = mapState[key];
-  if(t.classList.contains('mp-enable')){ st.enabled = t.checked; if(t.checked) Object.values(mapState).forEach(o => { if(o !== st && o.column === st.column) o.enabled = false; }); renderMapping(); }
-  else if(t.classList.contains('mp-format')){ st.output_format = t.value; mapRefresh(key); }
-  else if(t.classList.contains('mp-choice')){ const o = String(JSON.parse(t.dataset.orig)); if(t.value === 'later') delete st.decisions[o]; else st.decisions[o] = { choice: t.value, value: (st.decisions[o] || {}).value || '' }; renderMapping(); }
-});
-mapDialog.addEventListener('input', e => {
-  const t = e.target; if(!t.classList || !t.classList.contains('mp-edit')) return;
-  const st = mapState[t.dataset.key], o = String(JSON.parse(t.dataset.orig)); if(st && st.decisions[o]) st.decisions[o].value = t.value;
-});
-mapDialog.addEventListener('click', e => {
-  const t = e.target.closest && e.target.closest('button'); if(!t) return;
-  if(t.id === 'mapDone' || t.id === 'mapClose') return closeMapping();
-  if(t.id === 'mapClear'){ Object.values(mapState).forEach(s => { s.enabled = false; s.decisions = {}; }); renderMapping(); return closeMapping(); }
-  const key = t.dataset.key, st = key && mapState[key]; if(!st) return;
-  if(t.classList.contains('mp-del')){ st.custom.splice(Number(t.dataset.i), 1); mapRefresh(key); }
-  if(t.classList.contains('mp-addbtn')){
-    const sec = t.closest('.mp-col'), from = sec.querySelector('.mp-from').value.trim(), to = sec.querySelector('.mp-to').value.trim();
-    if(!from || !to){ st.error = 'Fill in both boxes. A mapping to nothing is not allowed.'; return renderMapping(); }
-    st.custom = st.custom.filter(m => m.from.toLowerCase() !== from.toLowerCase()); st.custom.push({ from, to }); st.enabled = true; mapRefresh(key);
-  }
-});
-mapDialog.addEventListener('close', updateMapButton);
+
+if(mapBtn) mapBtn.addEventListener('click', openMapping);
+if(mapDialog){
+  const keyOf = el => el.dataset.key, origOf = el => JSON.parse(el.dataset.orig);
+  mapDialog.addEventListener('change', e => {
+    const t = e.target, key = t.dataset && t.dataset.key; if(!key || !mapState[key]) return;
+    const st = mapState[key];
+    if(t.classList.contains('mp-enable')){
+      st.enabled = t.checked;
+      // one standardization per column: choosing one kind switches the others off
+      if(t.checked) Object.values(mapState).forEach(o => { if(o !== st && o.column === st.column) o.enabled = false; });
+      renderMapping();
+    }else if(t.classList.contains('mp-format')){ st.output_format = t.value; mapRefresh(key); }
+    else if(t.classList.contains('mp-choice')){
+      const o = String(origOf(t));
+      if(t.value === 'later') delete st.decisions[o]; else st.decisions[o] = { choice: t.value, value: (st.decisions[o] || {}).value || '' };
+      renderMapping();
+    }
+  });
+  mapDialog.addEventListener('input', e => {
+    const t = e.target; if(!t.classList || !t.classList.contains('mp-edit')) return;
+    const st = mapState[keyOf(t)], o = String(origOf(t)); if(st && st.decisions[o]) st.decisions[o].value = t.value;
+  });
+  mapDialog.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('button'); if(!t) return;
+    if(t.id === 'mapDone' || t.id === 'mapClose') return closeMapping();
+    if(t.id === 'mapClear'){ Object.values(mapState).forEach(s => { s.enabled = false; s.decisions = {}; }); renderMapping(); return closeMapping(); }
+    const key = t.dataset.key, st = key && mapState[key]; if(!st) return;
+    if(t.classList.contains('mp-del')){ st.custom.splice(Number(t.dataset.i), 1); mapRefresh(key); }
+    if(t.classList.contains('mp-addbtn')){
+      const sec = t.closest('.mp-col'), from = sec.querySelector('.mp-from').value.trim(), to = sec.querySelector('.mp-to').value.trim();
+      if(!from || !to){ st.error = 'Fill in both boxes. A mapping to nothing is not allowed.'; return renderMapping(); }
+      st.custom = st.custom.filter(m => m.from.toLowerCase() !== from.toLowerCase()); st.custom.push({ from, to });
+      st.enabled = true; mapRefresh(key);
+    }
+  });
+  mapDialog.addEventListener('close', updateMapButton);
+}
+
+// The cleaning_profile for /api/process; undefined when no column was ticked.
 function mappingProfile(){
   const columns = {}, decisions = [];
   Object.values(mapState).filter(s => s.enabled).forEach(st => {
-    const rule = { type: 'standardize_values', category: st.category, output_format: st.output_format }, mappings = {};
-    st.custom.forEach(m => { mappings[m.from] = m.to; }); if(Object.keys(mappings).length) rule.mappings = mappings;
+    const rule = { type: 'standardize_values', category: st.category, output_format: st.output_format };
+    const mappings = {}; st.custom.forEach(m => { mappings[m.from] = m.to; });
+    if(Object.keys(mappings).length) rule.mappings = mappings;
     columns[st.column] = { rules: [rule] };
     Object.entries(st.decisions).forEach(([original, d]) => {
       if(d.choice === 'reject') decisions.push({ column: st.column, original, action: 'reject' });
@@ -930,6 +1087,8 @@ function mappingProfile(){
   if(!Object.keys(columns).length) return undefined;
   return decisions.length ? { name: 'Standardize values', columns, decisions } : { name: 'Standardize values', columns };
 }
+
+// Rows for the result screen: straight from the server's per-column report (no figures are recomputed here).
 function mappingResultRows(summary){
   const eng = summary && summary.cleaning_engine; if(!eng || !eng.columns) return [];
   const rows = [];
@@ -940,21 +1099,27 @@ function mappingResultRows(summary){
   return rows;
 }
 
-// ------------------------------------------------------------------ Pro: re-run with changed choices; recipes
+
+// ---- Pro: re-run the same file with changed choices (free: re-running a file costs no credit)
 async function rerunWith(extra){
   if(!lastJobId || !lastRunBody) return;
   const body = Object.assign({}, lastRunBody, extra || {});
-  const r = await fetch(base() + '/api/process/' + lastJobId, { method:'POST', credentials:'include', headers: apiHeaders({'Content-Type':'application/json'}), body: JSON.stringify(body) });
-  const j = await r.json(); if(!r.ok) throw new Error(j.error || 'Could not re-run');
-  lastRunBody = body; renderResults(j.summary);
+  const r = await fetch(base() + '/api/process/' + lastJobId, { method:'POST', credentials:'include',
+    headers: apiHeaders({'Content-Type':'application/json'}), body: JSON.stringify(body) });
+  const j = await r.json();
+  if(!r.ok) throw new Error(j.error || 'Could not re-run');
+  lastRunBody = body;
+  renderResults(j.summary);
   if(window.OmixaPreview) OmixaPreview.show(lastJobId, j.summary, lastRunBody);
   return j;
 }
+
+// ---- Pro: a saved recipe sets the rule checkboxes and the columns to leave as uploaded
 function applyRecipe(settings){
   if(!settings) return;
   if(Array.isArray(settings.rules)){
     const want = new Set(settings.rules);
     document.querySelectorAll('fieldset.rules .rule input, .pro-rule').forEach(c => { c.checked = want.has(c.value); });
   }
-  window.OMIXA_RECIPE = settings; updateRunSummary();
+  window.OMIXA_RECIPE = settings;
 }

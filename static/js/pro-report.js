@@ -19,7 +19,7 @@
       <div class="card">
         <div class="card-title-row"><h3>Data quality</h3><span class="badge ${cls(h.score)}">${esc(h.score)}/100 · ${esc(h.grade)}</span></div>
         <p><strong>${n(h.records)}</strong> records · <strong>${esc(h.columns)}</strong> columns</p>
-        <ul class="plain-list">
+        <ul class="price-list">
           <li>${n(h.duplicate_records)} duplicate records</li>
           <li>${n(h.missing_values)} missing values</li>
           <li>${n(h.invalid_dates)} invalid dates</li>
@@ -37,7 +37,7 @@
           <td class="hint cell-right">${esc(r.status)}${r.before_status && r.before_status !== r.status ? '<br>was ' + esc(r.before_status) : ''}</td></tr>`).join('')}</tbody></table></div>`;
     }
 
-    html += `<div class="card"><h3>What changed</h3><ul class="status-list">${w.lines.map(l => `<li class="${l.status === 'ok' ? 'ok' : 'warn'}"><span class="sr-only">${l.status === 'ok' ? 'Done: ' : 'Needs review: '}</span>${esc(l.text)}</li>`).join('')}</ul></div>`;
+    html += `<div class="card"><h3>What changed</h3><ul class="price-list">${w.lines.map(l => `<li>${l.status === 'ok' ? '✓' : '⚠'} ${esc(l.text)}</li>`).join('')}</ul></div>`;
 
     const row = (label, k, lower) => `<tr><td>${label}</td><td>${n(c.before[k])}</td><td>${n(c.after[k])}${delta(c.before[k], c.after[k], lower)}</td></tr>`;
     html += `<div class="card"><h3>Before vs after</h3><table><thead><tr><th></th><th>Before</th><th>After</th></tr></thead><tbody>

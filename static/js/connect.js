@@ -19,39 +19,51 @@
   };
   const tone = n => n == null ? 'unknown' : n >= 85 ? 'good' : n >= 70 ? 'almost' : n >= 50 ? 'work' : 'poor';
 
+  const ICO = {
+    google: '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    kobo: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12 8.5v7"/></svg>'
+  };
   function card(c) {
     const src = c.provider === 'google' ? 'Google Form' : 'KoboToolbox';
     const left = (c.left || []).length;
     const fixed = (c.fixed || []).slice(0, 3).map(t => `<li>${esc(t)}</li>`).join('');
     const recOpts = ['<option value="">Omixa’s standard cleaning</option>'].concat(recipes.map(r =>
       `<option value="${esc(r.id)}" ${c.recipe_id === r.id ? 'selected' : ''}>Recipe: ${esc(r.name)}</option>`)).join('');
+    const chips = [
+      c.new_rows ? `<span class="cx-chip cx-chip-new">${esc(c.new_rows)} new</span>` : '',
+      `<span class="cx-chip">${esc(c.fixed_total ?? 0)} fixes</span>`,
+      left ? `<span class="cx-chip cx-chip-attn">${left} need${left === 1 ? 's' : ''} you</span>` : '<span class="cx-chip cx-chip-ok">Nothing left for you</span>'
+    ].join('');
+    const open = c.open_url ? `<a class="cx-link" href="${esc(c.open_url)}" target="_blank" rel="noopener">Open clean tab</a>`
+      : c.download_url ? `<a class="cx-link" href="${esc(c.download_url)}">Download clean copy</a>` : '';
     return `<article class="cx-card" data-id="${esc(c.id)}">
-      <header>
-        <span class="cx-src cx-src-${esc(c.provider)}">${esc(src)}</span>
-        <h3>${esc(c.name)}</h3>
-        <span class="cx-when">Cleaned ${esc(ago(c.last_sync_at))}</span>
-      </header>
+      <div class="cx-top">
+        <span class="cx-ico cx-ico-${esc(c.provider)}" aria-hidden="true">${ICO[c.provider] || ''}</span>
+        <div class="cx-title"><h3>${esc(c.name)}</h3>
+          <p>${esc(src)} · ${esc(c.rows ?? 0)} responses · cleaned ${esc(ago(c.last_sync_at))}</p></div>
+        <div class="cx-score cx-${tone(c.score_after)}" title="Data health"><b>${c.score_after ?? '–'}</b><span>health</span></div>
+      </div>
       ${c.status === 'error' ? `<div class="sx-warn"><strong>Couldn’t clean</strong><p>${esc(c.error)}</p></div>` : ''}
-      <div class="cx-stats">
-        <div class="cx-health cx-${tone(c.score_after)}"><b>${c.score_after ?? '–'}</b><span>Data health</span></div>
-        <div><b>${esc(c.rows ?? 0)}</b><span>Responses</span></div>
-        <div><b class="cx-new">${c.new_rows ? '+' + esc(c.new_rows) : '0'}</b><span>New last clean</span></div>
-        <div><b>${esc(c.fixed_total ?? 0)}</b><span>Fixes</span></div>
-        <div><b class="${left ? 'cx-attn' : ''}">${left}</b><span>Need you</span></div>
-      </div>
-      ${fixed ? `<ul class="cx-fixed">${fixed}</ul>` : ''}
-      <div class="cx-controls">
-        <label class="cx-toggle"><input type="checkbox" data-k="auto" ${c.auto ? 'checked' : ''}><span>Auto-clean every ${esc(state.sync_minutes)} min</span></label>
-        <label class="cx-toggle"><input type="checkbox" data-k="email_summary" ${c.email_summary ? 'checked' : ''}><span>Email me a summary</span></label>
-        <select data-k="recipe_id" aria-label="How to clean">${recOpts}</select>
-      </div>
+      <div class="cx-chips">${chips}</div>
       <div class="cx-actions">
         <button type="button" class="kz-btn kz-btn-sm" data-act="sync">Clean now</button>
-        ${c.open_url ? `<a class="kz-btn kz-btn-soft kz-btn-sm" href="${esc(c.open_url)}" target="_blank" rel="noopener">Open clean tab</a>` : ''}
-        ${c.download_url ? `<a class="kz-btn kz-btn-soft kz-btn-sm" href="${esc(c.download_url)}">Download clean copy</a>` : ''}
-        ${state.google.demo && c.provider === 'google' ? '<button type="button" class="kz-btn kz-btn-ghost kz-btn-sm" data-act="demo">Simulate 5 new responses</button>' : ''}
-        <button type="button" class="link-btn cx-remove" data-act="remove">Disconnect</button>
+        ${open}
+        <span class="cx-auto ${c.auto ? 'on' : ''}">${c.auto ? `Auto-clean every ${esc(state.sync_minutes)} min` : 'Auto-clean off'}</span>
       </div>
+      <details class="cx-more">
+        <summary>Settings and details</summary>
+        ${fixed ? `<p class="cx-more-label">Last clean</p><ul class="cx-fixed">${fixed}</ul>` : ''}
+        <div class="cx-controls">
+          <label class="cx-toggle"><input type="checkbox" data-k="auto" ${c.auto ? 'checked' : ''}><span>Auto-clean every ${esc(state.sync_minutes)} min</span></label>
+          <label class="cx-toggle"><input type="checkbox" data-k="email_summary" ${c.email_summary ? 'checked' : ''}><span>Email me a summary</span></label>
+          <label class="cx-select"><span>Cleaning</span><select data-k="recipe_id" aria-label="How to clean">${recOpts}</select></label>
+        </div>
+        <div class="cx-more-actions">
+          ${c.open_url && c.download_url ? `<a class="cx-link" href="${esc(c.download_url)}">Download clean copy</a>` : ''}
+          ${state.google.demo && c.provider === 'google' ? '<button type="button" class="link-btn" data-act="demo">Simulate 5 new responses</button>' : ''}
+          <button type="button" class="link-btn cx-remove" data-act="remove">Disconnect</button>
+        </div>
+      </details>
     </article>`;
   }
 
@@ -183,6 +195,7 @@
     const id = el.closest('[data-id]').dataset.id;
     const body = {}; body[el.dataset.k] = el.type === 'checkbox' ? el.checked : (el.value || null);
     await api(`/api/connect/${id}`, { method: 'PATCH', body });
+    if (el.dataset.k === 'auto') { const a = el.closest('[data-id]').querySelector('.cx-auto'); a.classList.toggle('on', el.checked); a.textContent = el.checked ? `Auto-clean every ${state.sync_minutes} min` : 'Auto-clean off'; }
   });
   $('syncAll').addEventListener('click', async () => {
     const b = $('syncAll'); b.disabled = true; b.textContent = 'Cleaning all…';

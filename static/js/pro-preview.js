@@ -3,7 +3,7 @@
 window.OmixaPreview = (function () {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const base = () => (window.OMIXA_API_BASE || '').trim().replace(/\/$/, '') || window.location.origin;
-  let job = null, data = null, open = true;   // the Pro tools tab is the opening tap
+  let job = null, data = null, open = false;
   const el = () => document.getElementById('proPreview');
   const P = {
     book: '<path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9"/>',
@@ -89,7 +89,7 @@ window.OmixaPreview = (function () {
     const pro = data.is_pro;
     if (!open) {
       box.innerHTML = `<button type="button" class="pv-open" id="pvOpen">
-        <span><b>See what Pro gives you for this file</b><em>Thesis tables, ask-your-data, certificate, SPSS export. One tap, no sign-up.</em></span><span class="pv-arrow">→</span></button>`;
+        <span><b>See what Pro gives you for this file</b><em>Thesis tables, ask-your-data, certificate, SPSS export. One tap, no sign-up.</em></span></button>`;
       document.getElementById('pvOpen').addEventListener('click', () => { open = true; render(); box.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
       return;
     }

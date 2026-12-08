@@ -2,15 +2,16 @@
 {% set pro_shell = state != "signed_out" %}
 {% block title %}Batch processing – Omixa{% endblock %}
 {% block content %}
-{% if state != 'pro' %}<div class="page-head"><div><h1>Batch processing</h1>
-  <p class="hint">Clean several CSV, XLSX or XLS files in one go. Every file is cleaned and reported on its own.</p></div></div>{% endif %}
+{% if state != 'pro' %}<div class="dash-header"><h1>Batch processing</h1>
+  <p class="hint">Clean several CSV, XLSX or XLS files in one go. Every file is cleaned and reported on its own.</p></div>{% endif %}
 
 {% if state == 'pro' %}
 <div class="tool-page batch-page" id="batchApp" data-max-files="{{ limits.max_files }}" data-max-file-mb="{{ limits.max_file_mb }}" data-max-total-mb="{{ limits.max_total_mb }}">
   <section class="hero-wrap batch-hero">
-    <div class="hero-copy">
-      <h1>Clean several files at once</h1>
-      <p class="lead">Omixa checks every file first and shows you its score. You choose what happens, then clean them all together and download one ZIP.</p>
+    <div class="hero-copy" data-stagger>
+      <span class="badge badge-plan-pro">Pro</span>
+      <h1><span class="w">Clean</span> <span class="w">many</span> <span class="w">files,</span> <span class="w">your way</span></h1>
+      <p class="lead">Check every file first, choose exactly what happens to it, then clean the lot in one go.</p>
     </div>
 
     <div class="tool-card">
@@ -24,22 +25,22 @@
 
       {# 1. choose files #}
       <div id="batchSetup">
-        <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose CSV or Excel files">
-          <svg class="drop-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
-          <span class="drop-main"><span class="drop-btn">Choose files</span><span class="drop-or">or drag them here</span></span>
-          <p class="drop-help">Up to {{ limits.max_files }} files · {{ limits.max_file_mb }} MB each · {{ limits.max_total_mb }} MB in total</p>
+        <div class="drop dropzone" id="drop" role="button" tabindex="0" aria-label="Choose CSV or Excel files">
+          <span class="btn-upload">Choose files</span>
+          <p class="drop-or">or drop them here</p>
+          <p class="drop-sub">Up to {{ limits.max_files }} files · {{ limits.max_file_mb }} MB each · {{ limits.max_total_mb }} MB in total</p>
         </div>
         <input id="batchFiles" type="file" multiple accept=".csv,.xlsx,.xls" class="hidden" aria-label="Choose files to clean">
         <ul id="batchList" class="bfiles"></ul>
         <label class="rule"><input type="checkbox" id="optHeader" checked><span><strong>My first row is a header</strong><em>Untick if row 1 is already data.</em></span></label>
-        <div class="main-actions"><button class="btn btn-primary btn-lg" id="startBatch" type="button" disabled>Check my files</button></div>
+        <div class="main-actions"><button class="btn-main" id="startBatch" type="button" disabled>Check my files</button></div>
         <p class="hint" id="batchMsg" role="status"></p>
       </div>
 
       {# 2. review + choose #}
       <div id="batchReview" class="hidden">
         <div class="bsummary" id="bSummary"></div>
-        <ul class="bcards" id="bCards"></ul>
+        <ul class="bcards" id="bCards" data-stagger></ul>
 
         <details class="fold" open>
           <summary>What should Omixa do?</summary>
@@ -80,7 +81,7 @@
                 <select id="optMissing"><option value="leave">Leave it empty</option><option value="flag">Leave it, flag it in the report</option><option value="fill">Fill with a value I choose</option><option value="remove_rows">Delete the row</option></select></label>
               <label class="opt hidden" id="optFillWrap"><span>Fill with</span><input id="optFill" type="text" placeholder="e.g. Unknown or 0" maxlength="90"></label>
             </div>
-            <label class="rule"><input type="checkbox" id="optColumnNames"><span><strong>Standardize column names</strong><em>"Customer Name" → customer_name</em></span></label>
+            <label class="rule"><input type="checkbox" id="optColumnNames"><span><strong>Standardize column names</strong><em>"Customer Name" becomes customer_name</em></span></label>
             <div class="opt-grid hidden" id="profileWrap"><label class="opt"><span>Quality Profile <span class="badge badge-plan-pro">Pro</span></span>
               <select id="profileSelect"><option value="">None: general analysis</option></select></label></div>
             <p class="hint">Anything unclear is reported, never guessed. Use <strong>Customize</strong> on a file to decide about single values or leave a file out.</p>
@@ -88,8 +89,8 @@
         </details>
 
         <div class="main-actions">
-          <button class="btn btn-primary btn-lg" id="goBatch" type="button">Clean <span id="goCount">0</span> files</button>
-          <button class="btn btn-quiet" id="discardBtn" type="button">Start over</button>
+          <button class="btn-main" id="goBatch" type="button">Clean <span id="goCount">0</span> files</button>
+          <button class="btn btn-ghost" id="discardBtn" type="button">Start over</button>
         </div>
       </div>
 
@@ -101,7 +102,7 @@
         <ul id="batchFiles2" class="bcards"></ul>
         <p class="hint" id="batchSkipped"></p>
         <div class="cta-row">
-          <a class="btn btn-primary btn-lg hidden" id="dlAll" href="#">Download all (ZIP)</a>
+          <a class="btn-main hidden" id="dlAll" href="#">Download all (ZIP)</a>
           <button class="btn btn-secondary hidden" id="retryBtn" type="button">Retry failed files</button>
           <button class="btn btn-ghost" id="cancelBtn" type="button">Cancel waiting files</button>
           <button class="btn btn-ghost hidden" id="newBatch" type="button">Start another batch</button>

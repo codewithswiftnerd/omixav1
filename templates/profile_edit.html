@@ -1,9 +1,8 @@
 {% extends "base.html" %}
 {% set pro_shell = true %}
-{% block title %}Quality standard – Omixa{% endblock %}
-{% block section_title %}Quality standards{% endblock %}
+{% block title %}Quality Profile – Omixa{% endblock %}
 {% block content %}
-<div class="dash-header"><h1 id="pTitle">Quality standard</h1><p class="hint">Describe the standard a dataset must meet. Leave anything you do not need blank.</p></div>
+<div class="dash-header"><h1 id="pTitle">Quality Profile</h1><p class="hint">Describe the standard a dataset must meet. Leave anything you do not need blank.</p></div>
 <div id="pMsg" class="alert hidden" role="alert"></div>
 <form class="card" id="pForm" data-pid="{{ pid }}" novalidate>
   <div class="field"><label for="f_name">Profile name</label><input id="f_name" maxlength="80" placeholder="Research Dataset Standard"></div>
@@ -21,7 +20,7 @@
   <div class="field"><label>Allowed category values</label><div id="allowRows"></div><button type="button" class="btn btn-ghost btn-sm" id="addAllow">Add column</button></div>
   <label class="rule"><input type="checkbox" id="f_no_edge_whitespace" checked><span><strong>No stray spaces</strong><em>Flag cells with leading or trailing spaces.</em></span></label>
   <div class="field mt-md"><label for="f_min_quality_score">Minimum quality score</label><input id="f_min_quality_score" type="number" min="0" max="100" value="80"></div>
-  <div class="main-actions"><button class="btn btn-primary" type="submit" id="saveBtn">Save profile</button><a class="btn btn-quiet" href="/profiles">Cancel</a></div>
+  <div class="main-actions"><button class="btn btn-primary" type="submit" id="saveBtn">Save profile</button><a class="btn btn-ghost" href="/dashboard">Cancel</a></div>
 </form>
 {% endblock %}
 {% block scripts %}

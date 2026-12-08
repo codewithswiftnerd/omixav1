@@ -12,19 +12,19 @@
   const perFile = {};         // job_id -> { skip, value_actions, resolutions, leave_as_is }
 
   const RULES = [
-    ['column_names', 'Standardize column names', '"Customer Name" → customer_name', false],
+    ['column_names', 'Standardize column names', '"Customer Name" becomes customer_name', false],
     ['formatting', 'Fix formatting', 'Trim stray spaces', true],
     ['missing_token_normalization', 'Recognize blanks', '"N/A", "null", "-" count as missing', true],
     ['numeric_text_cleaning', 'Clean numbers', 'Strip $, commas and % from text', true],
-    ['gender_standardization', 'Standardize gender', 'M / MALE → male', true],
-    ['country_standardization', 'Standardize countries', 'NG / nigeria → Nigeria', true],
-    ['boolean_standardization', 'Standardize yes/no', 'Y / 1 / True → true', true],
-    ['currency_label_standardization', 'Standardize currency labels', 'naira, ₦ → NGN', true],
-    ['case_standardization', 'Fix capitalisation', 'DAVID OBI → David Obi', true],
+    ['gender_standardization', 'Standardize gender', 'M / MALE becomes male', true],
+    ['country_standardization', 'Standardize countries', 'NG / nigeria becomes Nigeria', true],
+    ['boolean_standardization', 'Standardize yes/no', 'Y / 1 / True becomes true', true],
+    ['currency_label_standardization', 'Standardize currency labels', 'naira, ₦ becomes NGN', true],
+    ['case_standardization', 'Fix capitalisation', 'DAVID OBI becomes David Obi', true],
     ['categorical_standardization', 'Merge categories', '"Male" / "MALE" / "male"', true],
     ['email_cleaning', 'Clean emails', 'Trim and lowercase', true],
     ['phone_cleaning', 'Clean phone numbers', 'Remove spaces, brackets, hyphens', true],
-    ['date_standardization', 'Standardize dates', 'Clear dates → YYYY-MM-DD', true],
+    ['date_standardization', 'Standardize dates', 'Clear dates becomes YYYY-MM-DD', true],
     ['duplicates', 'Remove duplicates', 'Keep the first occurrence', true],
     ['missing_values', 'Fill gaps with estimates', 'Median / "Unknown". Estimates, so off unless you choose it.', false],
   ];
@@ -298,7 +298,7 @@
       if (f.status === 'completed' && f.summary) {
         const s = f.summary;
         side = `<div class="score-badge small ${scoreCls(s.quality_after)}">${esc(s.quality_after)}</div>`;
-        meta = `<span class="chip">quality ${esc(s.quality_before)} → ${esc(s.quality_after)}</span><span class="chip">${esc(s.rows_in)} → ${esc(s.rows_out)} rows</span> <a href="${esc(f.download_url)}">Download</a>`;
+        meta = `<span class="chip">quality ${esc(s.quality_before)} to ${esc(s.quality_after)}</span><span class="chip">${esc(s.rows_in)} to ${esc(s.rows_out)} rows</span> <a href="${esc(f.download_url)}">Download</a>`;
       } else if (f.status === 'failed') meta = `<span class="chip bad">${esc(f.error || 'Could not process file')}</span>`;
       else if (f.status === 'processing' || f.status === 'queued') side = '<div class="bspin"></div>', meta = `<span class="chip">${LABEL[f.status]}</span>`;
       else meta = `<span class="chip">${LABEL[f.status] || esc(f.status)}</span>`;
