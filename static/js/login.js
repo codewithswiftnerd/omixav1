@@ -12,7 +12,7 @@ function say(text, kind) { msg.textContent = text; msg.className = 'hint login-m
 let cfg = null;
 try { cfg = JSON.parse(document.getElementById('fb-config').textContent); } catch (e) { cfg = null; }
 if (!cfg || !cfg.apiKey) {
-  say('Sign-in is not set up on this server yet (missing Firebase web config).', 'error');
+  say('Sign-in isn’t available right now. You can still clean files for free without an account.', 'error');
   document.querySelectorAll('#authForm input, #authForm button, #googleBtn').forEach(el => el.disabled = true);
 } else {
   const auth = getAuth(initializeApp(cfg));

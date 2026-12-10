@@ -152,7 +152,7 @@
     Array.prototype.forEach.call(words, function (w, i) { w.style.setProperty('--wi', i); });
   }
 
-  // ---------------------------------------------------------------- live demo: a messy sheet cleans itself
+  // ---------------------------------------------------------------- live demo: a messy sheet cleans itself (once)
   function initDemo() {
     var host = document.getElementById('liveDemo');
     if (!host) return;
@@ -259,7 +259,7 @@
       later(function () { rowEls[DUP_INDEX].classList.add('dup'); }, dur + 150);
       later(function () { rowEls[DUP_INDEX].classList.remove('dup'); rowEls[DUP_INDEX].classList.add('gone'); }, dur + 750);
       later(function () { setBadge('clean', 'Clean'); sum.textContent = summary(); }, dur + 1150);
-      later(function () { if (loop && visible && !document.hidden) play(); }, dur + 1150 + 4200);
+      later(function () { sum.textContent = summary() + ' \u00b7 click to watch again'; }, dur + 2600);
     }
 
     host.addEventListener('click', function () { if (!reduced()) { started = true; play(); } });
@@ -270,13 +270,11 @@
       new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
           visible = en.isIntersecting;
-          if (visible && !document.hidden) { if (!started) { started = true; later(play, 900); } else { play(); } }
-          else if (!visible) { stop(); }
+          // cleans itself once, the first time it is seen, then stays clean (a click replays it)
+          if (visible && !document.hidden && !started) { started = true; later(play, 900); }
         });
       }, { threshold: 0.35 }).observe(host);
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) stop(); else if (visible) play();
-      });
+
     } else {
       showClean();
     }
