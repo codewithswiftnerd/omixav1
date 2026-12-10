@@ -4,27 +4,82 @@
 {% block description %}Clean messy CSV and Excel files. Omixa finds duplicates and inconsistent formats, fixes what is safe, flags the rest, and reports data quality. Free, no account needed.{% endblock %}
 
 {% block page %}
+{# ---------- Opening splash (once per session; js/splash.js). Messy spreadsheet values tidy themselves
+     under a violet selection bar; the bar becomes the middle page of the Omixa mark; then the view dives
+     through the O into the page. ?splash=1 replays it. ---------- #}
+<script nonce="{{ csp_nonce }}">(function(){try{var f=/[?&]splash=(1|capture)/.test(location.search);if(f||!sessionStorage.getItem('omx-splash')){document.documentElement.classList.add('splash-on');}}catch(e){}})();</script>
+<div class="splash ms" id="omxSplash" aria-hidden="true">
+  <div class="ms-grid"></div>
+  <div class="ms-fx"><span class="ms-ref">B2</span><span class="ms-fxl">fx</span><span class="ms-val">LAGOS</span></div>
+  <span class="ms-bar"></span>
+
+  <div class="ms-g ms-g1">
+    <span class="ms-v" style="--x:-24vw;--y:-15vh;--r:-9deg;--fs:clamp(30px,7vw,64px);--w:500">lagos</span>
+    <span class="ms-v" style="--x:15vw;--y:-3vh;--r:5deg;--fs:clamp(44px,12vw,118px);--w:800;--ls:.1em">LAGOS&nbsp;</span>
+    <span class="ms-v" style="--x:-9vw;--y:15vh;--r:-3deg;--fs:clamp(36px,9vw,86px);--w:600;--st:italic">Lag.</span>
+    <span class="ms-clean">Lagos</span>
+  </div>
+
+  <div class="ms-g ms-g2">
+    <div class="ms-col">
+      <div class="ms-row" style="--x:-13vw;--r:-4deg"><span class="m">3rd March</span><span class="k">2024-03-03</span></div>
+      <div class="ms-row" style="--x:10vw;--r:3deg"><span class="m">03/03/24</span><span class="k">2024-03-03</span></div>
+      <div class="ms-row" style="--x:-4vw;--r:-2deg"><span class="m">2024-3-3</span><span class="k">2024-03-03</span></div>
+    </div>
+  </div>
+
+  <div class="ms-g ms-g3">
+    <div class="ms-col ms-dups">
+      <div class="ms-row ms-d1">Ada Obi</div>
+      <div class="ms-row ms-d2">Ada Obi</div>
+    </div>
+  </div>
+
+  <div class="ms-g ms-g4">
+    <h2 class="ms-say"><span class="a"><i>You</i> <i>bring</i> <i>the</i> <i>mess.</i></span><span class="b"><i>We</i> <span class="ms-u"><i>sort</i> <i>it.</i></span></span></h2>
+  </div>
+
+  <div class="ms-g ms-g5">
+    <div class="ms-brand">
+      <div class="ms-markbox">
+        <svg viewBox="215 195 630 675" aria-hidden="true">
+          <defs><filter id="msSh" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="6" dy="10" stdDeviation="7" flood-color="#0e0524" flood-opacity=".45"/></filter></defs>
+          <path class="ms-ly ms-ly1" filter="url(#msSh)" d="M315 212H758V852H315A80 80 0 0 1 235 772V292A80 80 0 0 1 315 212Z"/>
+          <path class="ms-ly ms-ly2" filter="url(#msSh)" d="M366 256H773V808H366A73 73 0 0 1 293 735V329A73 73 0 0 1 366 256Z"/>
+          <path class="ms-ly ms-ly3" filter="url(#msSh)" d="M457 302H785V762H457A70 70 0 0 1 387 692V372A70 70 0 0 1 457 302Z"/>
+          <g class="ms-o">
+            <path class="ms-ring" d="M650 348C779 348 822 393 822 530C822 667 779 712 650 712C521 712 478 667 478 530C478 393 521 348 650 348Z"/>
+            <path class="ms-eye" d="M657 432L706 525C706 592 688 636 655 636L605 540C605 474 624 432 657 432Z"/>
+          </g>
+        </svg>
+      </div>
+      <span class="ms-wordbox"><span class="ms-word">Omixa</span></span>
+    </div>
+  </div>
+
+  <button type="button" class="ms-skip">Skip intro</button>
+</div>
 <div class="tool-page" id="tool">
 
   {# ---------- Hero + upload ---------- #}
   <section class="hero-wrap kz-hero">
     <div class="hero-copy kz-hero-copy">
-      <p class="kz-eyebrow">Free · no account needed</p>
       <h1><span class="w">Clean</span> <span class="w">messy</span> <span class="w">CSV</span> <span class="w">and</span> <span class="w">Excel</span> <span class="w">files</span> <span class="w">you</span> <span class="w">can</span> <span class="w ">trust</span></h1>
-      <p class="lead">Omixa fixes duplicates, stray spaces and mixed formats in seconds, so you don't have to clean spreadsheets by hand. You get a tidy copy that's ready for analysis, and your original file is never changed.</p>
+      <p class="lead">“lagos”, “LAGOS ” and “Lag.” in one column. Dates in four different styles. The same person entered twice. Omixa sorts all of that out and hands you back a tidy copy, while your original stays exactly as it was.</p>
       <div class="kz-hero-cta">
         <a class="kz-btn kz-btn-lg" href="#uploadCard" id="heroUpload">Upload a file</a>
         <a class="kz-btn kz-btn-soft kz-btn-lg" href="#how-it-works">See how it works</a>
       </div>
-      <ul class="kz-ticks">
-        <li>CSV, XLSX and XLS</li>
-        <li>Original never changed</li>
-        <li>Files deleted after {{ ttl_minutes }} minutes</li>
-      </ul>
+      <p class="hero-small">Works with CSV, XLSX and XLS files. We delete your upload after {{ ttl_minutes }} minutes.</p>
     </div>
 
     {# Decorative preview: a small example sheet that cleans itself (built by js/interactive.js; example data, not the visitor's) #}
-    <div class="live-demo" id="liveDemo"></div>
+    <div class="hero-art" data-scene>
+      <svg data-depth="110" class="squiggle sq-hero" viewBox="0 0 220 160" aria-hidden="true"><path d="M8 40c40-30 90-20 80 30s-60 40-40 0 90-60 140 10"/></svg>
+      <span class="dots dots-h1" data-depth="70" aria-hidden="true"></span><span class="dots dots-h2" data-depth="-60" aria-hidden="true"></span>
+      <div class="live-demo" id="liveDemo"></div>
+      <img data-depth="-170" class="hero-card" src="{{ url_for('static', filename='img/showcase/live-form.webp') }}" alt="" width="640" height="618" aria-hidden="true">
+    </div>
 
     <div class="tool-card kz-quote-bar">
       <div class="kz-quote-head"><div><h2>Clean a file now</h2><p class="muted">Drop it in, see the score, download the fixed copy.</p></div></div>
@@ -254,30 +309,47 @@
     </div>
   </section>
 
+  {# ---------- Works with: stickers you can drag around; hover or tap one to read how Omixa uses it ---------- #}
+  <section class="ww" aria-labelledby="wwTitle">
+    <div class="ww-inner">
+      <div class="ww-head">
+        <h2 id="wwTitle">Plays nicely with what you already use</h2>
+        <p class="ww-hint">Tap one. Go on, you can drag them too.</p>
+      </div>
+      <div class="ww-desk" id="wwDesk" data-scene>
+        <button type="button" data-m="-70,-140,-30,.6,0" class="stk stk-1" style="--r:-6deg"><b>Google Forms</b><span>Connect a form and new answers clean themselves.</span></button>
+        <button type="button" data-m="50,-170,25,.6,.08" class="stk stk-2" style="--r:4deg"><b>KoboToolbox</b><span>Field data gets cleaned as it syncs in.</span></button>
+        <button type="button" data-m="-30,-120,-20,.6,.16" class="stk stk-3" style="--r:-3deg"><b>Excel</b><span>Drop in .xlsx or .xls. Your other sheets stay put.</span></button>
+        <button type="button" data-m="80,-150,30,.6,.24" class="stk stk-4" style="--r:7deg"><b>CSV</b><span>Upload it, check the score, download a clean copy.</span></button>
+        <button type="button" data-m="-60,-130,-25,.6,.32" class="stk stk-5" style="--r:-5deg"><b>SPSS</b><span>Export with value labels and a codebook.</span></button>
+        <button type="button" data-m="40,-160,22,.6,.4" class="stk stk-6" style="--r:3deg"><b>Stata</b><span>Export labelled data ready for your analysis.</span></button>
+      </div>
+    </div>
+  </section>
+
   {# ---------- Marketing (Kanzy-style sections) ---------- #}
   <div class="marketing">
 
     <section class="kz-sec kz-tint" id="how-it-works">
       <div class="kz-wrap">
         <div class="kz-sec-head kz-center-head" data-reveal>
-          <div><p class="kz-eyebrow">How it works</p>
-          <h2>Say goodbye to messy data in three steps</h2></div>
+          <div><h2>Drop a file in, get a clean one back</h2></div>
         </div>
-        <ol class="steps3 kz-flow" data-stagger>
-          <li class="step3">
+        <ol class="steps3 kz-flow" data-scene>
+          <li class="step3" data-m="0,140,0,.9,0">
             <span class="step3-num kz-flow-n" aria-hidden="true">1</span>
             <h3>Upload your file</h3>
-            <p>Choose a CSV or Excel file. Supported formats are CSV, XLSX and XLS.</p>
+            <p>Pick a CSV or Excel file from your phone or laptop.</p>
           </li>
-          <li class="step3">
+          <li class="step3" data-m="0,170,0,.9,.12">
             <span class="step3-num kz-flow-n" aria-hidden="true">2</span>
             <h3>Omixa checks it</h3>
-            <p>In seconds you see a quality score and exactly what's wrong, in plain language.</p>
+            <p>You get a score out of 100 and a plain list of what's off.</p>
           </li>
-          <li class="step3">
+          <li class="step3" data-m="0,200,0,.9,.24">
             <span class="step3-num kz-flow-n" aria-hidden="true">3</span>
             <h3>Download clean data</h3>
-            <p>One click cleans it. Download the fixed file and see what changed.</p>
+            <p>One tap cleans it. Download the tidy copy and see exactly what changed.</p>
           </li>
         </ol>
       </div>
@@ -289,17 +361,13 @@
 
 
     <section class="quality kz-sec kz-calm" id="quality">
-      <div class="quality-inner kz-wrap kz-split" data-stagger>
-        <div class="kz-split-copy">
-          <p class="kz-eyebrow">Professional quality</p>
-          <h2>Consistent, analysis-ready data</h2>
-          <p class="q-sub">Save hours of manual work. Omixa makes dates, phones, countries, emails and categories consistent across the whole file.</p>
-          <ul class="kz-cov-list">
-            <li><b>Safe fixes applied</b><span>Well-defined problems are fixed automatically.</span></li>
-            <li><b>Unclear values flagged</b><span>Anything ambiguous is left for you to decide.</span></li>
-          </ul>
+      <div class="quality-inner kz-wrap kz-split" data-scene>
+        <div class="kz-split-copy" data-m="-90,0,0,1,0">
+          <h2>One column, one way of writing things</h2>
+          <p class="q-sub">Pick a column type and see what Omixa does to it. Dates, phone numbers, countries, emails and answers like “M / male / MALE” all end up written the same way.</p>
+          <p class="q-sub">If a fix is obvious, Omixa makes it. If it isn't, it asks you instead of guessing.</p>
         </div>
-        <div class="kz-split-media">
+        <div class="kz-split-media" data-m="110,60,4,.92,.15" data-depth="-40">
           <p class="q-hint">Choose a category to see the before and after:</p>
           <div class="tabs" role="tablist" id="qTabs">
             <button class="tab active" role="tab" aria-selected="true" aria-controls="baCard" data-tab="dates">Dates</button>
@@ -317,60 +385,79 @@
       </div>
     </section>
 
-    <section class="kz-sec" id="pro" aria-labelledby="proTitle">
+    <section class="kz-sec kz-tint who" id="who" aria-labelledby="whoTitle">
       <div class="kz-wrap">
         <div class="kz-sec-head" data-reveal>
-          <div><p class="kz-eyebrow">Omixa Pro</p><h2 id="proTitle">From messy data to finished results</h2></div>
-          <a class="kz-more" href="/pricing">See plans</a>
+          <div><h2 id="whoTitle">Who we built it for</h2></div>
         </div>
-        <div class="px-groups" data-stagger>
-          <article class="px-group">
-            <span class="px-ico" aria-hidden="true">{{ icon("book") }}</span>
-            <h3>For students &amp; researchers</h3>
-            <ul>
-              <li><b>Thesis pack</b><span>Chapter 4 tables, charts and notes in Word.</span></li>
-              <li><b>SPSS &amp; Stata export</b><span>Labelled and coded, with a codebook.</span></li>
-              <li><b>Cleaning certificate</b><span>Proof your supervisor can check online.</span></li>
-            </ul>
-          </article>
-          <article class="px-group px-group-hero">
-            <span class="px-tag">Most loved</span>
-            <span class="px-ico" aria-hidden="true">{{ icon("forms") }}</span>
-            <h3>For surveys &amp; field teams</h3>
-            <ul>
-              <li><b>Google Forms &amp; KoboToolbox</b><span>New responses cleaned automatically, with an email summary.</span></li>
-              <li><b>Batches &amp; recipes</b><span>Clean {{ batch_files }} files at once, the same way every month.</span></li>
-              <li><b>Team plan</b><span>One plan for your NGO or research group.</span></li>
-            </ul>
-          </article>
-          <article class="px-group">
-            <span class="px-ico" aria-hidden="true">{{ icon("chat") }}</span>
-            <h3>Smarter everyday cleaning</h3>
-            <ul>
-              <li><b>Ask your data</b><span>“How many respondents are from Lagos?” Exact answers.</span></li>
-              <li><b>Nigeria-first cleaning</b><span>States, levels, +234 phones and naira, written one way.</span></li>
-              <li><b>Unlimited cleaning</b><span>No daily limit, bigger files, saved history.</span></li>
-            </ul>
-          </article>
+        <div class="notes" data-scene>
+          <article class="note note-y" data-m="300,160,32,.5,0" data-depth="-20"><span class="note-pin" aria-hidden="true"></span><h3>Final-year students</h3><p>Clean your questionnaire responses, then get Chapter 4 tables and a certificate your supervisor can check.</p></article>
+          <article class="note note-m" data-m="200,-90,-26,.5,.1" data-depth="-45"><span class="note-pin" aria-hidden="true"></span><h3>NGOs &amp; field teams</h3><p>KoboToolbox and Google Form responses are cleaned as they arrive, the same way every time.</p></article>
+          <article class="note note-p" data-m="110,180,24,.5,.2" data-depth="-10"><span class="note-pin" aria-hidden="true"></span><h3>Researchers &amp; analysts</h3><p>Same rules, same result, every file. Export straight to SPSS or Stata with a codebook.</p></article>
+          <article class="note note-l" data-m="40,-70,-20,.5,.3" data-depth="-35"><span class="note-pin" aria-hidden="true"></span><h3>Small businesses</h3><p>Tidy customer lists: names, +234 phone numbers and emails, all written one way.</p></article>
         </div>
-        <p class="px-free">Free: {{ free_cleans }} cleans a day, no account needed. Try every Pro feature on your own file in one tap after cleaning. <a href="/pricing">Compare plans</a></p>
       </div>
     </section>
 
-    <section class="kz-sec kz-tint" id="vs-chatgpt" aria-labelledby="vsTitle">
-      <div class="kz-wrap kz-faq-split">
-        <div data-reveal>
-          <p class="kz-eyebrow">Why not just use ChatGPT?</p>
-          <h2 class="m-title" id="vsTitle">Because you need to trust the result</h2>
-          <p class="muted">ChatGPT can clean a sheet, but you can't check what it did. Omixa is built for data you'll put your name on.</p>
+    <section class="kz-sec feat" id="pro" aria-label="Omixa Pro">
+      <div class="kz-wrap feat-row" data-scene>
+        <div class="feat-media feat-media-stack">
+          <svg data-depth="90" class="squiggle sq-a" viewBox="0 0 220 160" aria-hidden="true"><path d="M8 120c30-70 80-95 110-60s-10 70-40 40 20-90 80-80 50 50 50 50"/></svg>
+          <span class="dots dots-a" data-depth="55" aria-hidden="true"></span>
+          <img data-m="0,150,0,.92,0" data-depth="-50" class="shot shot-main" src="{{ url_for('static', filename='img/showcase/thesis.webp') }}" alt="Omixa thesis pack: Chapter 4 frequency tables built from a cleaned survey" width="640" height="1083" loading="lazy">
+          <img data-m="70,90,16,.5,.3" data-depth="-120" class="shot shot-float" src="{{ url_for('static', filename='img/showcase/certificate.webp') }}" alt="Omixa cleaning certificate with a verification code" width="560" height="659" loading="lazy">
         </div>
-        <div class="vs-table" data-reveal role="table" aria-label="Omixa compared with a chatbot">
-          <div class="vs-row vs-head" role="row"><span role="columnheader"></span><span role="columnheader">Chatbot</span><span role="columnheader">Omixa</span></div>
-          <div class="vs-row" role="row"><span role="cell">Never makes up a value</span><span class="vs-no" role="cell">Can guess</span><span class="vs-yes" role="cell">Never</span></div>
-          <div class="vs-row" role="row"><span role="cell">Shows every change it made</span><span class="vs-no" role="cell">No</span><span class="vs-yes" role="cell">Every cell</span></div>
-          <div class="vs-row" role="row"><span role="cell">Same file in, same result out</span><span class="vs-no" role="cell">Varies</span><span class="vs-yes" role="cell">Always</span></div>
-          <div class="vs-row" role="row"><span role="cell">Knows Nigerian states, +234 and naira</span><span class="vs-no" role="cell">Generic</span><span class="vs-yes" role="cell">Built in</span></div>
-          <div class="vs-row" role="row"><span role="cell">Your file deleted after use</span><span class="vs-no" role="cell">Kept in chat</span><span class="vs-yes" role="cell">Within 30 min</span></div>
+        <div class="feat-copy">
+                    <h2>Your Chapter 4, mostly done</h2>
+          <p data-m="0,40,0,1,.12">Once your survey is clean, Omixa builds the frequency tables, charts and notes for your results chapter in Word. You can take it to SPSS or Stata with a codebook, and show your supervisor a certificate of exactly what was cleaned.</p>
+          <a class="pill-btn" data-m="0,40,0,1,.25" href="/pricing">See Omixa Pro</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="kz-sec feat feat-band" aria-label="Live form cleaning">
+      <div class="kz-wrap feat-row feat-row-rev" data-scene>
+        <div class="feat-copy">
+                    <h2>Survey still running? It keeps itself clean</h2>
+          <p data-m="0,40,0,1,.12">Connect your Google Form or KoboToolbox form once. Every time new answers come in, Omixa cleans them, so there’s always a tidy copy waiting. Your form and its responses are left alone.</p>
+          <a class="pill-btn" data-m="0,40,0,1,.25" href="/connect">Connect a form</a>
+        </div>
+        <div class="feat-media">
+          <svg data-depth="90" class="squiggle sq-b" viewBox="0 0 220 160" aria-hidden="true"><path d="M10 30c40 10 60 60 30 90s-30-50 20-60 90 40 150 10"/></svg>
+          <span class="dots dots-b" data-depth="55" aria-hidden="true"></span>
+          <div class="phone-frame" data-m="0,240,0,1,0" data-depth="-60"><img src="{{ url_for('static', filename='img/showcase/review.webp') }}" alt="Omixa review screen on a phone: data health 75 and what was found" width="620" height="1230" loading="lazy"></div>
+          <img data-m="-150,50,-16,.6,.25" data-depth="-130" class="shot shot-side" src="{{ url_for('static', filename='img/showcase/live-form.webp') }}" alt="A connected Google Form in Omixa with its data health score" width="640" height="618" loading="lazy">
+        </div>
+      </div>
+    </section>
+
+    <section class="kz-sec feat" aria-label="Ask your data">
+      <div class="kz-wrap feat-row" data-scene>
+        <div class="feat-media">
+          <svg data-depth="90" class="squiggle sq-c" viewBox="0 0 220 160" aria-hidden="true"><path d="M200 140c-40-10-70-50-40-80s60 20 10 40-100-30-160-10"/></svg>
+          <span class="dots dots-c" data-depth="55" aria-hidden="true"></span>
+          <img data-m="0,150,0,.92,0" data-depth="-50" class="shot shot-main" src="{{ url_for('static', filename='img/showcase/ask.webp') }}" alt="Ask your data in Omixa: a plain-English question answered with an exact count" width="640" height="944" loading="lazy">
+        </div>
+        <div class="feat-copy">
+                    <h2>Just ask your data</h2>
+          <p data-m="0,40,0,1,.12">Type “How many respondents are from Lagos?” and get the real count from your cleaned file. Because the data is already tidy, “lagos” and “Lagos State” are counted together.</p>
+          <p class="feat-note" data-m="0,40,0,1,.3">Free: {{ free_cleans }} cleans a day, no account needed. Try every Pro feature on your own file after cleaning.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="kz-sec kz-tint" id="vs-ai" aria-labelledby="vsTitle">
+      <div class="kz-wrap vs2" data-scene>
+        <h2 id="vsTitle">“Can’t I just paste it into a chatbot?”</h2>
+        <div class="vs2-cols">
+          <div class="vs2-col" data-m="-90,30,-2,1,0">
+            <h3>A chatbot</h3>
+            <p>Might quietly change a value it wasn’t sure about. Can give a different answer if you ask twice. Doesn’t tell you every cell it touched, and your file sits in the chat history.</p>
+          </div>
+          <div class="vs2-col vs2-us" data-m="90,30,2,1,.12">
+            <h3>Omixa</h3>
+            <p>Never makes a value up. The same file always comes out the same way. You can see every change, cell by cell, and your upload is deleted within {{ ttl_minutes }} minutes.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -378,13 +465,13 @@
     <section class="kz-sec trust" aria-labelledby="whyTitle">
       <div class="kz-wrap">
         <div class="kz-sec-head" data-reveal>
-          <div><p class="kz-eyebrow">Why Omixa</p><h2 id="whyTitle">Built around trust in your data</h2></div>
+          <div><h2 id="whyTitle">Your data stays yours</h2></div>
           <a class="kz-more" href="/about">About Omixa</a>
         </div>
-        <div class="trust-grid kz-why-grid" data-stagger>
-          <div class="trust-item kz-why"><span class="kz-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/><path d="M4 4l16 16"/></svg></span><strong>No account for Free cleaning</strong><p>Upload and clean right away. An account is only needed for Omixa Pro.</p></div>
-          <div class="trust-item kz-why"><span class="kz-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span><strong>Temporary by design</strong><p>Uploaded files are deleted automatically, at most {{ ttl_minutes }} minutes after upload.</p></div>
-          <div class="trust-item kz-why"><span class="kz-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><strong>You stay in control</strong><p>Risky changes are never made silently. Anything unclear is left for you to decide.</p></div>
+        <div class="trust-grid kz-why-grid" data-scene>
+          <div class="trust-item kz-why" data-m="0,120,-3,.9,0"><span class="kz-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/><path d="M4 4l16 16"/></svg></span><strong>No account for Free cleaning</strong><p>Upload and clean right away. An account is only needed for Omixa Pro.</p></div>
+          <div class="trust-item kz-why" data-m="0,150,0,.9,.12"><span class="kz-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span><strong>Temporary by design</strong><p>Uploaded files are deleted automatically, at most {{ ttl_minutes }} minutes after upload.</p></div>
+          <div class="trust-item kz-why" data-m="0,180,3,.9,.24"><span class="kz-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><strong>You stay in control</strong><p>Risky changes are never made silently. Anything unclear is left for you to decide.</p></div>
         </div>
       </div>
     </section>
@@ -392,10 +479,10 @@
     <section class="kz-sec kz-tint guides" id="guides">
       <div class="kz-wrap">
         <div class="kz-sec-head" data-reveal>
-          <div><p class="kz-eyebrow">Guides</p><h2>Guides for common data problems</h2></div>
+          <div><h2>Stuck on something? Start here</h2></div>
         </div>
-        <ul class="guide-list">
-          {% for path, label in guide_nav %}<li><a href="{{ path }}">{{ label }}</a></li>{% endfor %}
+        <ul class="guide-list" data-scene>
+          {% for path, label in guide_nav %}<li data-m="{{ -70 if loop.index is odd else 70 }},0,0,1,{{ '%.2f'|format(loop.index0 * 0.06) }}"><a href="{{ path }}">{{ label }}</a></li>{% endfor %}
         </ul>
       </div>
     </section>
@@ -403,41 +490,28 @@
     <section class="kz-sec faq" id="faq">
       <div class="kz-wrap kz-faq-split">
         <div data-reveal>
-          <p class="kz-eyebrow">FAQ</p>
-          <h2 class="m-title">Frequently asked questions</h2>
+          <h2 class="m-title">Questions people ask us</h2>
           <p class="muted">Can't find what you need? <a href="/contact">Send us a message</a> and we'll reply by email.</p>
         </div>
-        <div class="faq-card" data-reveal>
-        <details class="faq-item"><summary>What files can I upload?</summary><p>CSV, XLSX and XLS files, up to {{ free_mb }} MB on Free and {{ pro_mb }} MB with Omixa Pro. Macro-enabled workbooks (.xlsm) and other formats are rejected. Files with more than {{ max_rows }} rows or {{ max_cells }} cells are not processed.</p></details>
-        <details class="faq-item"><summary>Do I need an account?</summary><p><strong>Free cleaning: no.</strong> Upload, clean, preview and download without signing up. <strong>Omixa Pro: yes.</strong> Pro features need an account because they are tied to your subscription: batch processing, Quality Profiles, saved processing history and professional (PDF) reports. These checks are made on our servers.</p></details>
-        <details class="faq-item"><summary>Can I clean several files at once?</summary><p>Yes, with Omixa Pro. Batch processing cleans up to {{ batch_files }} files per batch. Each file is cleaned, scored and reported separately, and one failed file does not stop the others. Free accounts clean one file at a time.</p></details>
-        <details class="faq-item"><summary>What does Omixa fix?</summary><p>Duplicate rows, inconsistent dates, phone numbers, emails, countries, gender and yes/no values, numbers stored as text and stray spaces. Column names are left as they are unless you choose "Standardize column names".</p></details>
-        <details class="faq-item"><summary>Will it change my data without asking?</summary><p>Only safe, well-defined fixes are applied by default. Filling gaps with estimates is off unless you turn it on, ID-like columns (account numbers, zip codes, phone numbers with leading zeros) are protected, and anything ambiguous is flagged for your review instead of guessed.</p></details>
-        <details class="faq-item"><summary>Can I review or undo the changes?</summary><p>Your original file is never modified: Omixa produces a separate cleaned copy. A before/after preview and a change log show every rule that ran and how many cells it changed, and you can re-run from your original with different rules.</p></details>
-        <details class="faq-item"><summary>What happens to my file?</summary><p>Your file is stored temporarily so it can be processed, and removed automatically at most {{ ttl_minutes }} minutes after upload. Pro batch results are kept for {{ batch_hours }} hours so you can download them, then deleted. Omixa keeps basic records (file name, size, row counts, quality scores, which rules ran) but not your cell contents. Pro history keeps quality figures and change summaries, never your rows or example values.</p></details>
-        <details class="faq-item"><summary>Does Omixa keep my Excel formatting?</summary><p>Partly. Omixa rebuilds the cleaned sheet and keeps values, other sheets, workbook properties, column widths, fonts, hidden columns and a frozen header row. It does not carry over formulas (you get the values), merged cells, hyperlinks, comments, conditional formatting, data validation, tables, row heights, fills or number formats. .xls files are returned as .xlsx.</p></details>
+        <div class="faq-card" data-scene>
+        <details class="faq-item" data-m="0,60,0,1,0.00"><summary>What files can I upload?</summary><p>CSV, XLSX and XLS files, up to {{ free_mb }} MB on Free and {{ pro_mb }} MB with Omixa Pro. Macro-enabled workbooks (.xlsm) and other formats are rejected. Files with more than {{ max_rows }} rows or {{ max_cells }} cells are not processed.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.07"><summary>Do I need an account?</summary><p><strong>Free cleaning: no.</strong> Upload, clean, preview and download without signing up. <strong>Omixa Pro: yes.</strong> Pro features need an account because they are tied to your subscription: batch processing, Quality Profiles, saved processing history and professional (PDF) reports. These checks are made on our servers.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.14"><summary>Can I clean several files at once?</summary><p>Yes, with Omixa Pro. Batch processing cleans up to {{ batch_files }} files per batch. Each file is cleaned, scored and reported separately, and one failed file does not stop the others. Free accounts clean one file at a time.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.21"><summary>What does Omixa fix?</summary><p>Duplicate rows, inconsistent dates, phone numbers, emails, countries, gender and yes/no values, numbers stored as text and stray spaces. Column names are left as they are unless you choose "Standardize column names".</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.28"><summary>Will it change my data without asking?</summary><p>Only safe, well-defined fixes are applied by default. Filling gaps with estimates is off unless you turn it on, ID-like columns (account numbers, zip codes, phone numbers with leading zeros) are protected, and anything ambiguous is flagged for your review instead of guessed.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.35"><summary>Can I review or undo the changes?</summary><p>Your original file is never modified: Omixa produces a separate cleaned copy. A before/after preview and a change log show every rule that ran and how many cells it changed, and you can re-run from your original with different rules.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.42"><summary>What happens to my file?</summary><p>Your file is stored temporarily so it can be processed, and removed automatically at most {{ ttl_minutes }} minutes after upload. Pro batch results are kept for {{ batch_hours }} hours so you can download them, then deleted. Omixa keeps basic records (file name, size, row counts, quality scores, which rules ran) but not your cell contents. Pro history keeps quality figures and change summaries, never your rows or example values.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.49"><summary>Does Omixa keep my Excel formatting?</summary><p>Partly. Omixa rebuilds the cleaned sheet and keeps values, other sheets, workbook properties, column widths, fonts, hidden columns and a frozen header row. It does not carry over formulas (you get the values), merged cells, hyperlinks, comments, conditional formatting, data validation, tables, row heights, fills or number formats. .xls files are returned as .xlsx.</p></details>
         </div>
       </div>
     </section>
 
-    <section class="kz-wrap cta" aria-label="Get started">
-      <div class="kz-cta-block" data-reveal>
-        <div>
-          <h2 class="m-title">Let's clean your data!</h2>
-          <p>Free for one file at a time. Batches, Quality Profiles and PDF reports come with Omixa Pro.</p>
-          <div class="kz-hero-cta kz-left">
-            <a class="kz-btn kz-btn-light kz-btn-lg" href="#tool" id="ctaTop">Upload file</a>
-            <a class="kz-btn kz-btn-ghost-light kz-btn-lg" href="/pricing">See Pro</a>
-          </div>
-        </div>
-        <div class="kz-cta-art" aria-hidden="true">
-          <div class="kz-mini-sheet">
-            <div class="kz-mini-row kz-mini-head"><span>Name</span><span>Phone</span><span>Score</span></div>
-            <div class="kz-mini-row"><span>Ada Obi</span><span>0803 123 4567</span><span class="kz-ok">98</span></div>
-            <div class="kz-mini-row"><span>Kofi Mensah</span><span>0722 555 019</span><span class="kz-ok">96</span></div>
-            <div class="kz-mini-row"><span>Lina Yusuf</span><span>0812 900 4411</span><span class="kz-ok">99</span></div>
-          </div>
-        </div>
+    <section class="close-cta" aria-label="Get started" data-scene>
+      <span class="geo geo-circle" data-depth="-160" aria-hidden="true"></span><span class="geo geo-tri" data-depth="140" aria-hidden="true"></span>
+      <div class="close-inner">
+        <h2>Stop cleaning spreadsheets by hand</h2>
+        <p data-m="0,30,0,1,.15">Your next file can be clean in seconds. Free to try, one file at a time.</p>
+        <a class="pill-btn pill-btn-violet" data-m="0,30,0,.85,.28" href="#tool" id="ctaTop">Clean a file</a>
       </div>
     </section>
   </div>
@@ -452,4 +526,6 @@
 <script src="{{ url_for('static', filename='js/clean.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pro-preview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/home.js') }}"></script>
+<script src="{{ url_for('static', filename='js/delight.js') }}"></script>
+<script src="{{ url_for('static', filename='js/splash.js') }}"></script>
 {% endblock %}

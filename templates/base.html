@@ -133,32 +133,37 @@
   </main>
 
   <footer class="site-footer kz-footer">
-    <div class="kz-foot">
-      <div class="kz-foot-brand">
-        <a class="brand brand-light" href="{{ url_for('pages.landing') }}">
-          <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="48" height="48">
-          <span>Omixa</span>
-        </a>
-        <p>Clean messy CSV and Excel files, see a quality score, and download a tidy copy. Your original file is never changed.</p>
-        {{ social_icons() }}
+    <div class="ft">
+      <div class="ft-top">
+        <div class="ft-brand">
+          <a class="brand brand-light" href="{{ url_for('pages.landing') }}">
+            <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="48" height="48">
+            <span>Omixa</span>
+          </a>
+          <p class="ft-desc">Clean messy CSV and Excel files, see a quality score and download a tidy copy. Your original file is never changed.</p>
+          <div class="ft-cta">
+            <a class="ft-btn" href="{{ url_for('workspace.index') }}">Clean a file</a>
+            {{ social_icons() }}
+          </div>
+        </div>
+        <nav class="ft-links" aria-label="Footer">
+          <div><h2>Product</h2><ul>
+            <li><a href="{{ url_for('workspace.index') }}">Clean a file</a></li>
+            <li><a href="/batch">Batch processing</a></li>
+            <li><a href="/pricing">Pricing</a></li>
+            <li><a href="/login">Sign in</a></li></ul></div>
+          <div><h2>Company</h2><ul>
+            <li><a href="/about">About Omixa</a></li>
+            <li><a href="/contact">Contact us</a></li>
+            <li><a href="/feedback">Send feedback</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li></ul></div>
+          <div class="ft-guides"><h2>Guides</h2><ul>{% for path, label in guide_nav %}<li><a href="{{ path }}">{{ label }}</a></li>{% endfor %}</ul></div>
+        </nav>
       </div>
-      <div><h2>Product</h2><ul>
-        <li><a href="{{ url_for('workspace.index') }}">Clean a file</a></li>
-        <li><a href="/batch">Batch processing</a></li>
-        <li><a href="/pricing">Pricing</a></li>
-        <li><a href="/login">Sign in</a></li></ul></div>
-      <div><h2>Guides</h2><ul>{% for path, label in guide_nav[:5] %}<li><a href="{{ path }}">{{ label }}</a></li>{% endfor %}</ul></div>
-      <div><h2>More guides</h2><ul>{% for path, label in guide_nav[5:] %}<li><a href="{{ path }}">{{ label }}</a></li>{% endfor %}</ul></div>
-      <div><h2>Company</h2><ul>
-        <li><a href="/about">About Omixa</a></li>
-        <li><a href="/contact">Contact us</a></li>
-        <li><a href="/feedback">Send feedback</a></li>
-        <li><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></li>
-        <li><a href="/privacy">Privacy Policy</a></li></ul></div>
-    </div>
-    <div class="kz-copy">
-      <p class="footer-copy">&copy; 2026 Omixa. Let's work messy data.</p>
-      <p>Trustworthy · Innovative · Professional</p>
+      <div class="ft-bottom">
+        <p class="footer-copy">&copy; 2026 Omixa. Let's work messy data.</p>
+        <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+      </div>
     </div>
   </footer>
 {% endif %}
