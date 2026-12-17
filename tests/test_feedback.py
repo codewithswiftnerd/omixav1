@@ -146,6 +146,6 @@ def test_admin_sees_feedback_and_can_filter(client):
     assert client.get("/admin/api/feedback?limit=abc").status_code == 400
 
 
-def test_dashboard_has_feedback_card(client):
+def test_dashboard_has_feedback_section(client):
     _login(client)
-    assert b'id="feedbackList"' in client.get("/admin/").data
+    assert b'"id": "feedback"' in client.get("/admin/").data

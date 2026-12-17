@@ -517,51 +517,54 @@ def recent_login_attempts(limit: int = 20, since: Optional[float] = None) -> lis
         return []
 
 
-def stats_summary(window_seconds: Optional[int] = None) -> dict:
-    """Aggregate figures for the admin dashboard's top-level cards.
-    window_seconds=None means "all time"."""
-    since = time.time() - window_seconds if window_seconds else 0
+def stats_summary(window_seconds: Optional[int] = None, since: Optional[float] = None,
+                  until: Optional[float] = None) -> dict:
+    """Aggregate figures for the admin dashboard's top-level cards, for [since, until).
+    window_seconds=None and no since means "all time"."""
+    if since is None:
+        since = time.time() - window_seconds if window_seconds else 0
+    until = until if until is not None else time.time() + 86400
     try:
         with _cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS n FROM jobs WHERE created_at >= ?", (since,))
+            cur.execute("SELECT COUNT(*) AS n FROM jobs WHERE created_at >= ? AND created_at < ?", (since, until))
             total_jobs = cur.fetchone()["n"]
 
             cur.execute(
-                "SELECT COUNT(DISTINCT session_hash) AS n FROM jobs WHERE created_at >= ?", (since,)
+                "SELECT COUNT(DISTINCT session_hash) AS n FROM jobs WHERE created_at >= ? AND created_at < ?", (since, until)
             )
             distinct_sessions = cur.fetchone()["n"]
 
             cur.execute(
-                "SELECT status, COUNT(*) AS n FROM jobs WHERE created_at >= ? GROUP BY status",
-                (since,),
+                "SELECT status, COUNT(*) AS n FROM jobs WHERE created_at >= ? AND created_at < ? GROUP BY status",
+                (since, until),
             )
             by_status = {r["status"]: r["n"] for r in cur.fetchall()}
 
             cur.execute(
-                "SELECT original_ext, COUNT(*) AS n FROM jobs WHERE created_at >= ? "
+                "SELECT original_ext, COUNT(*) AS n FROM jobs WHERE created_at >= ? AND created_at < ? "
                 "AND original_ext IS NOT NULL GROUP BY original_ext",
-                (since,),
+                (since, until),
             )
             by_format = {r["original_ext"]: r["n"] for r in cur.fetchall()}
 
             cur.execute(
-                "SELECT AVG(processing_ms) AS avg_ms FROM jobs WHERE created_at >= ? "
+                "SELECT AVG(processing_ms) AS avg_ms FROM jobs WHERE created_at >= ? AND created_at < ? "
                 "AND processing_ms IS NOT NULL",
-                (since,),
+                (since, until),
             )
             avg_ms = cur.fetchone()["avg_ms"]
 
             cur.execute(
                 "SELECT AVG(quality_score_before) AS b, AVG(quality_score_after) AS a "
-                "FROM jobs WHERE created_at >= ? AND quality_score_after IS NOT NULL",
-                (since,),
+                "FROM jobs WHERE created_at >= ? AND created_at < ? AND quality_score_after IS NOT NULL",
+                (since, until),
             )
             row = cur.fetchone()
             avg_before, avg_after = row["b"], row["a"]
 
             cur.execute(
-                "SELECT rules_applied FROM jobs WHERE created_at >= ? AND rules_applied IS NOT NULL",
-                (since,),
+                "SELECT rules_applied FROM jobs WHERE created_at >= ? AND created_at < ? AND rules_applied IS NOT NULL",
+                (since, until),
             )
             rule_counts: dict[str, int] = {}
             for r in cur.fetchall():
@@ -572,8 +575,8 @@ def stats_summary(window_seconds: Optional[int] = None) -> dict:
                     continue
 
             cur.execute(
-                "SELECT issues_before FROM jobs WHERE created_at >= ? AND issues_before IS NOT NULL",
-                (since,),
+                "SELECT issues_before FROM jobs WHERE created_at >= ? AND created_at < ? AND issues_before IS NOT NULL",
+                (since, until),
             )
             issue_counts: dict[str, int] = {}
             for r in cur.fetchall():
@@ -584,7 +587,7 @@ def stats_summary(window_seconds: Optional[int] = None) -> dict:
                     continue
 
             cur.execute(
-                "SELECT COUNT(*) AS n FROM error_log WHERE ts >= ?", (since,)
+                "SELECT COUNT(*) AS n FROM error_log WHERE ts >= ? AND ts < ?", (since, until)
             )
             error_count = cur.fetchone()["n"]
 
@@ -1149,3 +1152,104 @@ def feedback_summary() -> dict:
     if out["count"]:
         out["average"] = round(sum(int(k) * v for k, v in out["distribution"].items()) / out["count"], 2)
     return out
+
+
+# --------------------------------------------------------------------
+# Admin dashboard (routes/admin.py, accounts/admin_users.py). Metadata only, never file contents.
+# --------------------------------------------------------------------
+
+def job_points(since: float, until: float, limit: int = 200000) -> list[dict]:
+    """created_at + status (+ rows) of jobs in [since, until), for the dashboard's trend charts."""
+    try:
+        with _cursor() as cur:
+            cur.execute("SELECT created_at, status, rows_in FROM jobs WHERE created_at >= ? AND created_at < ? "
+                        "ORDER BY created_at LIMIT ?", (since, until, limit))
+            return [dict(r) for r in cur.fetchall()]
+    except _DB_ERRORS:
+        logger.exception("db: job_points failed")
+        return []
+
+
+def batch_count(since: float, until: float) -> int:
+    try:
+        with _cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM batches WHERE created_at >= ? AND created_at < ?", (since, until))
+            return cur.fetchone()["n"]
+    except _DB_ERRORS:
+        logger.exception("db: batch_count failed")
+        return 0
+
+
+def jobs_for_owner(uid: str, limit: int = 20) -> tuple[list[dict], dict]:
+    """A signed-in user's recent jobs (metadata only) plus counts by status."""
+    try:
+        with _cursor() as cur:
+            cur.execute("SELECT job_id, created_at, original_ext, original_filename, file_size_bytes, status, rows_in, "
+                        "quality_score_before, quality_score_after, processing_ms FROM jobs WHERE owner_uid = ? "
+                        "ORDER BY created_at DESC LIMIT ?", (uid, limit))
+            rows = [dict(r) for r in cur.fetchall()]
+            cur.execute("SELECT status, COUNT(*) AS n FROM jobs WHERE owner_uid = ? GROUP BY status", (uid,))
+            counts = {r["status"]: r["n"] for r in cur.fetchall()}
+        return rows, counts
+    except _DB_ERRORS:
+        logger.exception("db: jobs_for_owner failed")
+        return [], {}
+
+
+def usage_totals(principal: str) -> dict:
+    try:
+        with _cursor() as cur:
+            cur.execute("SELECT COALESCE(SUM(jobs),0) AS jobs, COALESCE(SUM(rows_processed),0) AS rows_processed, "
+                        "COALESCE(SUM(bytes_uploaded),0) AS bytes_uploaded, MAX(day) AS last_day "
+                        "FROM usage_daily WHERE principal = ?", (principal,))
+            r = cur.fetchone()
+            return dict(r) if r else {}
+    except _DB_ERRORS:
+        logger.exception("db: usage_totals failed")
+        return {}
+
+
+def list_audit(limit: int = 50, offset: int = 0, action: Optional[str] = None,
+               target: Optional[str] = None, actor_prefix: Optional[str] = None) -> tuple[list[dict], int]:
+    where, params = [], []
+    if action:
+        where.append("action LIKE ?")
+        params.append(action.rstrip("*") + "%")
+    if target:
+        where.append("target = ?")
+        params.append(target)
+    if actor_prefix:
+        where.append("actor LIKE ?")
+        params.append(actor_prefix + "%")
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
+    try:
+        with _cursor() as cur:
+            cur.execute(f"SELECT COUNT(*) AS n FROM audit_log {clause}", params)
+            total = cur.fetchone()["n"]
+            cur.execute(f"SELECT id, ts, actor, action, target, meta FROM audit_log {clause} ORDER BY ts DESC LIMIT ? OFFSET ?",
+                        params + [limit, offset])
+            rows = []
+            for r in cur.fetchall():
+                d = dict(r)
+                try:
+                    d["meta"] = json.loads(d.get("meta") or "{}")
+                except ValueError:
+                    d["meta"] = {}
+                rows.append(d)
+        return rows, total
+    except _DB_ERRORS:
+        logger.exception("db: list_audit failed")
+        return [], 0
+
+
+def forget_user_metadata(uid: str) -> None:
+    """Account deletion: drop what ties operational metadata to this person. Job rows stay (they are anonymous
+    counts for the stats) but lose their owner; bonus credits, usage and referral links are removed."""
+    try:
+        with _cursor() as cur:
+            cur.execute("UPDATE jobs SET owner_uid = NULL WHERE owner_uid = ?", (uid,))
+            cur.execute("DELETE FROM credit_bonus WHERE uid = ?", (uid,))
+            cur.execute("DELETE FROM usage_daily WHERE principal = ?", (uid,))
+            cur.execute("DELETE FROM referrals WHERE referred_uid = ? OR referrer_uid = ?", (uid, uid))
+    except _DB_ERRORS:
+        logger.exception("db: forget_user_metadata failed")

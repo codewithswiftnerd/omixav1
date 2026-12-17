@@ -98,13 +98,19 @@ def attempt_admin_login(username: str, password: str) -> bool:
     (a naive short-circuit here would leak whether a guessed username
     is the real one via response timing)."""
     configured_user = Config.ADMIN_USERNAME
+    configured_plain = Config.ADMIN_PASSWORD
     configured_hash = Config.ADMIN_PASSWORD_HASH
 
-    if not configured_user or not configured_hash:
+    if not configured_user or not (configured_plain or configured_hash):
         return False  # admin login is unreachable until both are set, not "open"
 
-    username_ok = bool(username) and hmac.compare_digest(username, configured_user)
-    password_ok = bool(password) and check_password_hash(configured_hash, password)
+    username = (username or "").strip()
+    username_ok = bool(username) and hmac.compare_digest(username.encode(), configured_user.encode())
+    if configured_plain:
+        # constant-time compare of the plain password (OMIXA_ADMIN_PASSWORD wins over the hash when set)
+        password_ok = bool(password) and hmac.compare_digest(password.encode(), configured_plain.encode())
+    else:
+        password_ok = bool(password) and check_password_hash(configured_hash, password)
 
     if not (username_ok and password_ok):
         return False

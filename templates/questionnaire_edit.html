@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% set pro_shell = true %}
+{% block title %}Edit questionnaire – Omixa{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='css/qnr.css') }}">{% endblock %}
+{% block content %}
+<div class="qe" id="qe" data-qid="{{ qid }}">
+  <a class="qn-back" href="/questionnaires">All questionnaires</a>
+  <div class="qe-top">
+    <div class="qe-titlebar">
+      <input id="qeTitle" class="qe-title" aria-label="Questionnaire title" maxlength="200" placeholder="Untitled questionnaire" autocomplete="off">
+      <span class="qn-pill" id="qeStatus"></span>
+    </div>
+    <div class="qe-actions">
+      <span class="qe-saved" id="qeSaved" aria-live="polite"></span>
+      <a class="kz-btn kz-btn-soft kz-btn-sm" id="qePreview" target="_blank" rel="noopener">Preview</a>
+      <button type="button" class="kz-btn kz-btn-sm" id="qePublish">Publish</button>
+    </div>
+  </div>
+  <div class="qe-tabs" role="tablist" aria-label="Questionnaire">
+    <button type="button" role="tab" id="t-questions" aria-controls="p-questions" aria-selected="true">Questions</button>
+    <button type="button" role="tab" id="t-settings" aria-controls="p-settings" aria-selected="false">Settings</button>
+    <button type="button" role="tab" id="t-share" aria-controls="p-share" aria-selected="false">Share</button>
+    <button type="button" role="tab" id="t-responses" aria-controls="p-responses" aria-selected="false">Responses <span id="qeCount"></span></button>
+  </div>
+  <div id="qeMsg" class="alert hidden" role="status"></div>
+
+  <section id="p-questions" role="tabpanel" aria-labelledby="t-questions">
+    <div class="qe-intro">
+      <label for="qeDesc" class="qe-label">What respondents read first</label>
+      <textarea id="qeDesc" class="qe-input" rows="2" maxlength="3000" placeholder="Say who you are, what this is for and roughly how long it takes."></textarea>
+    </div>
+    <ol class="qe-list" id="qeList"></ol>
+    <div class="qe-add">
+      <button type="button" class="qe-add-btn" id="qeAddBtn" aria-expanded="false" aria-controls="qeTypes">Add a question</button>
+      <div class="qe-types" id="qeTypes" hidden></div>
+    </div>
+  </section>
+
+  <section id="p-settings" role="tabpanel" aria-labelledby="t-settings" hidden>
+    <div class="qe-panel">
+      <div class="qe-field">
+        <label for="sThanks" class="qe-label">Message after someone sends their answers</label>
+        <textarea id="sThanks" class="qe-input" rows="2" maxlength="1000" data-s="thank_you"></textarea>
+      </div>
+      <div class="qe-row2">
+        <div class="qe-field">
+          <label for="sClose" class="qe-label">Stop accepting responses on</label>
+          <input id="sClose" class="qe-input" type="datetime-local" data-s="close_at">
+          <p class="hint">Leave empty to keep it open until you close it.</p>
+        </div>
+        <div class="qe-field">
+          <label for="sMax" class="qe-label">Stop after this many responses</label>
+          <input id="sMax" class="qe-input" type="number" min="1" step="1" inputmode="numeric" data-s="max_responses" placeholder="No limit">
+        </div>
+      </div>
+      <label class="qe-check"><input type="checkbox" data-s="one_per_device"><span>One response per phone or computer<small>Stops the same device answering twice. People can still use another device.</small></span></label>
+      <label class="qe-check"><input type="checkbox" data-s="show_progress"><span>Show a progress bar<small>Respondents see how far along they are.</small></span></label>
+      <div class="qe-field">
+        <span class="qe-label" id="sAccentLabel">Form colour</span>
+        <div class="qe-swatches" role="radiogroup" aria-labelledby="sAccentLabel" id="sAccent"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="p-share" role="tabpanel" aria-labelledby="t-share" hidden><div id="qeShare"></div></section>
+  <section id="p-responses" role="tabpanel" aria-labelledby="t-responses" hidden><div id="qeResp"></div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/qnr-edit.js') }}"></script>{% endblock %}

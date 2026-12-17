@@ -32,6 +32,15 @@ store.upsert_user("amaka", {"email": "amaka@getomixa.demo", "name": NAMES["amaka
                             "subscription_status": "active", "subscription_start": time.time(),
                             "subscription_expires": time.time() + 30 * 86400, "created_at": time.time()})
 
+# A few practice accounts so the admin dashboard has something to list (local demo only).
+PRACTICE_PEOPLE = [("chidi", "Chidi Okafor", 2, "free"), ("zainab", "Zainab Musa", 5, "pro_annual"), ("lena", "Lena Hartmann", 9, "free"),
+                   ("arjun", "Arjun Mehta", 14, "free"), ("grace", "Grace Eze", 21, "pro_monthly"), ("tunde", "Tunde Bello", 27, "free")]
+for uid, name, days, plan in PRACTICE_PEOPLE:
+    store.upsert_user(uid, {"email": f"{uid}@getomixa.demo", "name": name, "plan": plan, "provider": "google.com", "email_verified": True,
+                            "subscription_status": "active" if plan != "free" else None,
+                            "subscription_expires": time.time() + 200 * 86400 if plan != "free" else None,
+                            "created_at": time.time() - days * 86400, "last_seen": time.time() - days * 3600})
+
 from app import create_app  # noqa: E402
 
 app = create_app()

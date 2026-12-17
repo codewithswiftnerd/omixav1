@@ -1,24 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Admin login, Omixa{% endblock %}
+{% block title %}Admin sign-in, Omixa{% endblock %}
 {% block content %}
-<div class="container-narrow" >
+<div class="container-narrow adm-login">
   <div class="card">
-    <div class="card-title-row"><h2>Admin login</h2></div>
-    {% if error %}
-      <div class="alert alert-error">{{ error }}</div>
-    {% endif %}
-    <form method="post" action="{{ url_for('admin.login_submit') }}" autocomplete="off">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="field">
-        <label for="username">Username</label>
-        <input type="text" id="username" name="username" required autofocus>
-      </div>
-      <div class="field">
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" required>
-      </div>
-      <button type="submit" class="btn btn-primary btn-block">Sign in</button>
-    </form>
+    <h2>Admin sign-in</h2>
+    {% if note %}<div class="alert alert-info">{{ note }}</div>{% endif %}
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    <p class="muted">Team members sign in with their normal Omixa account. Your role decides what you can see.</p>
+    <a class="btn btn-primary btn-block" href="/login?next=/admin/">Sign in with your Omixa account</a>
+
+    <details class="adm-operator"{% if error %} open{% endif %}>
+      <summary>Operator login (emergency access)</summary>
+      <form method="post" action="{{ url_for('admin.login_submit') }}" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn btn-secondary btn-block">Sign in as operator</button>
+      </form>
+    </details>
   </div>
 </div>
 {% endblock %}

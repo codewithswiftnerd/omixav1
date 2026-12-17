@@ -87,9 +87,9 @@ def create_app():
     os.makedirs(Config.TEMP_DIR, exist_ok=True)
     metadata_db.init_db()
 
-    if not Config.ADMIN_USERNAME or not Config.ADMIN_PASSWORD_HASH:
+    if not Config.ADMIN_USERNAME or not (Config.ADMIN_PASSWORD or Config.ADMIN_PASSWORD_HASH):
         logger.warning(
-            "OMIXA_ADMIN_USERNAME / OMIXA_ADMIN_PASSWORD_HASH not set — "
+            "OMIXA_ADMIN_USERNAME / OMIXA_ADMIN_PASSWORD (or _HASH) not set — "
             "the /admin dashboard is unreachable (login always fails "
             "closed) until both are configured."
         )
@@ -124,6 +124,10 @@ def create_app():
     from routes.team import team_bp, team_pages_bp
     app.register_blueprint(team_bp, url_prefix="/api/team")
     app.register_blueprint(team_pages_bp)
+    from routes.questionnaires import form_api, qnr_api, qnr_pages
+    app.register_blueprint(qnr_api, url_prefix="/api/questionnaires")
+    app.register_blueprint(form_api, url_prefix="/api/f")
+    app.register_blueprint(qnr_pages)
 
     # Page blueprints (server-rendered HTML)
     app.register_blueprint(pages_bp)
@@ -252,7 +256,10 @@ def create_app():
 
         response.headers["X-Request-ID"] = getattr(g, "request_id", "-")
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
+        # Public questionnaires (/f/<id>) may be embedded on other sites; everything else refuses framing.
+        embeddable = request.path.startswith("/f/")
+        if not embeddable:
+            response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
 
@@ -282,7 +289,7 @@ def create_app():
             "object-src 'none'; "
             "base-uri 'self'; "
             "form-action 'self'; "
-            "frame-ancestors 'none'"
+            + ("frame-ancestors *" if embeddable else "frame-ancestors 'none'")
         )
 
         if Config.FORCE_HTTPS:

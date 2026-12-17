@@ -1,138 +1,71 @@
-{% extends "base.html" %}
-{% block title %}Admin dashboard, Omixa{% endblock %}
-{% block content %}
-<div class="ad">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Omixa admin</title>
+<meta name="theme-color" content="#0e0524">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+</head>
+<body class="adm-body">
+<div class="adm" id="adm" data-csrf="{{ csrf_token }}">
 
-<header class="ad-hero">
-  <div>
-    <p class="ad-eyebrow">Omixa admin</p>
-    <h1 id="adGreeting">Command center</h1>
-    <p class="ad-sub">How Omixa is doing. Activity data only, never the contents of anyone's files.</p>
-  </div>
-  <div class="ad-tools">
-    <label class="ad-period"><span class="sr-only">Period</span>
-      <select id="windowSelect" aria-label="Period">
-        <option value="24h">Last 24 hours</option>
-        <option value="7d">Last 7 days</option>
-        <option value="30d">Last 30 days</option>
-        <option value="all" selected>All time</option>
-      </select>
-    </label>
-    <button id="purgeBtn" class="ad-btn" type="button">Purge expired jobs</button>
-    <form method="post" action="{{ url_for('admin.logout') }}" class="inline-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="ad-btn ad-btn-ghost">Log out</button>
+  <aside class="adm-side" id="admSide" aria-label="Admin sections">
+    <a class="adm-brand" href="/admin/">
+      <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="32" height="32">
+      <span>Omixa <small>admin</small></span>
+    </a>
+    <nav class="adm-nav" id="admNav">
+      {% for s in me.sections %}<a href="#{{ s.id }}" data-section="{{ s.id }}">{{ s.label }}</a>{% endfor %}
+    </nav>
+    <div class="adm-me">
+      <b>{{ me.name }}</b>
+      <span>{{ me.role_label }}{% if me.kind == 'operator' %} (operator login){% endif %}</span>
+      <div class="adm-me-links">
+        <a href="/">Open the site</a>
+        <form method="post" action="{{ url_for('admin.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+  <div class="adm-scrim" id="admScrim" hidden></div>
+
+  <main class="adm-main" id="admMain">
+    <header class="adm-top">
+      <button class="adm-menu" id="admMenu" type="button" aria-label="Open menu" aria-controls="admSide" aria-expanded="false"><span></span><span></span><span></span></button>
+      <h1 id="admTitle">Overview</h1>
+      <div class="adm-top-tools" id="admTools"></div>
+    </header>
+    <div class="adm-view" id="admView" aria-live="polite"></div>
+  </main>
+
+  <aside class="adm-drawer" id="admDrawer" aria-label="Account details" hidden>
+    <button class="adm-drawer-close" id="admDrawerClose" type="button" aria-label="Close">&times;</button>
+    <div id="admDrawerBody"></div>
+  </aside>
+
+  <dialog class="adm-dialog" id="admDialog">
+    <form method="dialog" id="admDialogForm">
+      <h3 id="admDialogTitle"></h3>
+      <div id="admDialogBody"></div>
+      <p class="adm-dialog-err" id="admDialogErr" hidden></p>
+      <div class="adm-dialog-actions">
+        <button type="button" class="adm-btn adm-btn-ghost" id="admDialogCancel">Cancel</button>
+        <button type="submit" class="adm-btn" id="admDialogOk">Confirm</button>
+      </div>
     </form>
-  </div>
-</header>
-
-<section class="ad-kpis" aria-label="Key numbers">
-  <article class="ad-kpi">
-    <span class="ad-kpi-label">Files cleaned</span>
-    <b id="statTotalJobs">&ndash;</b>
-    <span class="ad-kpi-foot"><span id="statSessions">&ndash;</span> visitors</span>
-  </article>
-  <article class="ad-kpi">
-    <span class="ad-kpi-label">Success rate</span>
-    <b id="statSuccessRate">&ndash;</b>
-    <span class="ad-kpi-foot">Average <span id="statAvgTime">&ndash;</span> per file</span>
-  </article>
-  <article class="ad-kpi">
-    <span class="ad-kpi-label">Registered users</span>
-    <b id="statUsers">&ndash;</b>
-    <span class="ad-kpi-foot"><span id="statProUsers">&ndash;</span> on Pro</span>
-  </article>
-  <article class="ad-kpi ad-kpi-hero">
-    <span class="ad-kpi-label">Average data health</span>
-    <b><span id="statQualityBefore">&ndash;</span><small>to</small><span id="statQualityAfter">&ndash;</span></b>
-    <div class="ad-health" aria-hidden="true"><i id="healthBefore"></i><i id="healthAfter"></i></div>
-  </article>
-</section>
-
-<section class="ad-strip" aria-label="More numbers">
-  <div><b id="statNewUsers7">&ndash;</b><span>New users, 7 days</span></div>
-  <div><b id="statNewUsers30">&ndash;</b><span>New users, 30 days</span></div>
-  <div><b id="statFailures">&ndash;</b><span>Failed jobs</span></div>
-  <div><b id="statErrors">&ndash;</b><span>System errors</span></div>
-</section>
-
-<section class="ad-grid">
-  <article class="ad-card">
-    <h2>What people's data gets wrong</h2>
-    <div id="issueBreakdown" class="ad-bars">Loading&hellip;</div>
-  </article>
-  <article class="ad-card">
-    <h2>Most-used cleaning rules</h2>
-    <div id="ruleBreakdown" class="ad-bars">Loading&hellip;</div>
-  </article>
-</section>
-
-<section class="ad-grid ad-grid-wide">
-  <article class="ad-card">
-    <div class="ad-card-head">
-      <h2>Feedback</h2>
-      <select id="feedbackFilter" aria-label="Filter feedback by rating">
-        <option value="">All ratings</option>
-        <option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option>
-        <option value="2">2 stars</option><option value="1">1 star</option>
-      </select>
-    </div>
-    <div class="ad-fb-sum"><b id="fbAvg">&ndash;</b><div><span class="ad-stars" id="fbStars"></span><p class="hint" id="feedbackSummary">Loading&hellip;</p></div></div>
-    <div id="feedbackList" class="ad-fb-list"></div>
-  </article>
-  <article class="ad-card">
-    <h2>Uploads by format</h2>
-    <div id="formatBreakdown" class="ad-formats">Loading&hellip;</div>
-  </article>
-</section>
-
-<article class="ad-card">
-  <div class="ad-card-head">
-    <h2>Recent jobs</h2>
-    <div class="ad-filters">
-      <input type="search" id="jobSearch" placeholder="Search job or file name">
-      <select id="statusFilter" aria-label="Status">
-        <option value="">Any status</option>
-        <option value="uploaded">Uploaded</option>
-        <option value="processed">Processed</option>
-        <option value="downloaded">Downloaded</option>
-        <option value="failed">Failed</option>
-        <option value="expired">Expired</option>
-      </select>
-      <select id="formatFilter" aria-label="Format">
-        <option value="">Any format</option>
-        <option value="csv">CSV</option>
-        <option value="xlsx">XLSX</option>
-        <option value="xls">XLS</option>
-      </select>
-    </div>
-  </div>
-  <div class="ad-table">
-  <table>
-    <thead>
-      <tr><th>File</th><th>Status</th><th>Rows</th><th>Data health</th><th>When</th></tr>
-    </thead>
-    <tbody id="jobsTableBody"></tbody>
-  </table>
-  </div>
-  <div id="jobsEmpty" class="ad-empty" style="display:none;">No jobs match.</div>
-</article>
-
-<section class="ad-grid">
-  <article class="ad-card">
-    <h2>System errors</h2>
-    <div id="errorsList">Loading&hellip;</div>
-  </article>
-  <article class="ad-card">
-    <h2>Admin sign-ins</h2>
-    <div id="loginsList">Loading&hellip;</div>
-  </article>
-</section>
-
+  </dialog>
+  <div class="adm-toast" id="admToast" role="status" hidden></div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script nonce="{{ csp_nonce }}">window.OMIXA_ADMIN_CSRF = {{ csrf_token | tojson }};</script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/admin.js') }}"></script>
-{% endblock %}
+<script nonce="{{ csp_nonce }}">window.OMX_ADMIN = {{ me | tojson }}; window.OMIXA_ADMIN_CSRF = "{{ csrf_token }}";</script>
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+</body>
+</html>

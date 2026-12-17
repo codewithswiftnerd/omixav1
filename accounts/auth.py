@@ -19,6 +19,10 @@ from config import Config
 
 _verifier: Optional[Callable[[str], dict]] = None
 
+BLOCKED_STATUSES = ("suspended", "banned")
+BLOCKED_MESSAGE = {"error": f"This account has been suspended. If you think this is a mistake, contact {Config.SUPPORT_EMAIL}.",
+                   "account_blocked": True}
+
 
 def set_verifier_for_tests(fn):
     global _verifier
@@ -58,6 +62,8 @@ def sign_in(token: str):
         return None, (jsonify({"error": "Please verify your email address before signing in."}), 403)
     uid, now = claims["uid"], time.time()
     existing = store.get_user(uid)
+    if existing and (existing.get("account_status") or "active") in BLOCKED_STATUSES:
+        return None, (jsonify(BLOCKED_MESSAGE), 403)
     fields = {"email": claims.get("email"), "name": claims.get("name"), "last_seen": now,
               "provider": claims.get("provider")}
     if "email_verified" in claims:
@@ -134,4 +140,8 @@ def current_user_record():
         session.pop("uid", None)
         session.pop("ep", None)
         return None, (jsonify({"error": "Please sign in.", "auth_required": True}), 401)
+    if (user.get("account_status") or "active") in BLOCKED_STATUSES:   # suspended or banned from the admin dashboard
+        session.pop("uid", None)
+        session.pop("ep", None)
+        return None, (jsonify(BLOCKED_MESSAGE), 403)
     return user, None

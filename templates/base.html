@@ -60,6 +60,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h11v13H8z"/><path d="M5 4h11"/><path d="M5 4v13"/></svg>Batch processing</a>
         <a class="kz-nav-item{% if here == '/connect' %} active{% endif %}" href="/connect"{% if here == '/connect' %} aria-current="page"{% endif %}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Google Forms &amp; Kobo</a>
+        <a class="kz-nav-item{% if here.startswith('/questionnaires') %} active{% endif %}" href="/questionnaires"{% if here.startswith('/questionnaires') %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><circle cx="8.5" cy="9" r="1"/><path d="M11 9h5"/><circle cx="8.5" cy="13" r="1"/><path d="M11 13h5"/><path d="M8 17h8"/></svg>Questionnaires</a>
         <a class="kz-nav-item{% if here.startswith('/profiles') %} active{% endif %}" href="/profiles/new"{% if here.startswith('/profiles') %} aria-current="page"{% endif %}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Quality Profiles</a>
         <a class="kz-nav-item{% if here.startswith('/sessions') %} active{% endif %}" href="/dashboard#historyCard"{% if here.startswith('/sessions') %} aria-current="page"{% endif %}>

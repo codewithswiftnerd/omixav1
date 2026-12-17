@@ -144,8 +144,24 @@ class Config:
     # Single operator account. With either unset, /admin fails closed
     # rather than falling open.
     #   python -c "from werkzeug.security import generate_password_hash as g; print(g('your-password'))"
-    ADMIN_USERNAME = os.environ.get("OMIXA_ADMIN_USERNAME")
-    ADMIN_PASSWORD_HASH = os.environ.get("OMIXA_ADMIN_PASSWORD_HASH")
+    ADMIN_USERNAME = (os.environ.get("OMIXA_ADMIN_USERNAME") or "").strip() or None
+    ADMIN_PASSWORD_HASH = (os.environ.get("OMIXA_ADMIN_PASSWORD_HASH") or "").strip() or None
+    # Simpler alternative to the hash: the admin password itself, kept as a secret variable on the host.
+    # When set it is used instead of OMIXA_ADMIN_PASSWORD_HASH (so an old hash left behind can't block it).
+    # Only leading/trailing line breaks are removed, so a password may still start or end with a space.
+    ADMIN_PASSWORD = (os.environ.get("OMIXA_ADMIN_PASSWORD") or "").strip("\r\n") or None
+    # Staff access (accounts/staff.py). These Omixa accounts are always Super Admin, signing in with their normal
+    # Omixa login (verified email required). Comma-separated, e.g. "you@gmail.com, cofounder@gmail.com".
+    # Other staff are given roles from the admin dashboard by a Super Admin.
+    SUPER_ADMIN_EMAILS = tuple(e.strip().lower() for e in os.environ.get("OMIXA_SUPER_ADMIN_EMAILS", "").split(",") if e.strip())
+
+    # Questionnaires (Omixa's own form builder). Free accounts get a few forms with a response cap; Pro is
+    # effectively unlimited. All overridable from the environment.
+    QNR_FREE_MAX_FORMS = int(os.environ.get("OMIXA_QNR_FREE_MAX_FORMS", "3"))
+    QNR_FREE_MAX_RESPONSES = int(os.environ.get("OMIXA_QNR_FREE_MAX_RESPONSES", "100"))
+    QNR_PRO_MAX_FORMS = int(os.environ.get("OMIXA_QNR_PRO_MAX_FORMS", "200"))
+    QNR_PRO_MAX_RESPONSES = int(os.environ.get("OMIXA_QNR_PRO_MAX_RESPONSES", "50000"))
+    QNR_SUBMITS_PER_10_MIN = int(os.environ.get("OMIXA_QNR_SUBMITS_PER_10_MIN", "30"))   # per respondent address
 
     # Number of reverse proxies in front of the app whose X-Forwarded-For entry
     # may be trusted (Railway/Render/Heroku add exactly one). 0 = trust nothing

@@ -67,6 +67,71 @@ class MemoryStore:
         with self._lock:
             return [(u, dict(d)) for u, docs in self.__dict__.setdefault("docs", {}).get(kind, {}).items() for d in docs.values()]
 
+    # questionnaire links (public id -> owner) and responses. Responses live under the owner's questionnaire;
+    # the counter lives on the link so saving the questionnaire never overwrites it.
+    def put_form_link(self, public_id, uid, qid):
+        with self._lock:
+            links = self.__dict__.setdefault("form_links", {})
+            old = links.get(public_id) or {}
+            links[public_id] = {"public_id": public_id, "uid": uid, "qid": qid, "created_at": old.get("created_at", time.time()),
+                                "response_count": old.get("response_count", 0), "last_response_at": old.get("last_response_at")}
+
+    def get_form_link(self, public_id):
+        with self._lock:
+            d = self.__dict__.setdefault("form_links", {}).get(public_id)
+        return dict(d) if d else None
+
+    def get_form_links(self, public_ids):
+        with self._lock:
+            links = self.__dict__.setdefault("form_links", {})
+            return {p: dict(links[p]) for p in public_ids if p in links}
+
+    def delete_form_link(self, public_id):
+        with self._lock:
+            self.__dict__.setdefault("form_links", {}).pop(public_id, None)
+
+    def _resp_bucket(self, uid, qid):
+        return self.__dict__.setdefault("responses", {}).setdefault((uid, qid), {})
+
+    def add_response(self, uid, qid, public_id, data):
+        rid = uuid.uuid4().hex[:20]
+        doc = dict(data, id=rid)
+        with self._lock:
+            self._resp_bucket(uid, qid)[rid] = doc
+            link = self.__dict__.setdefault("form_links", {}).get(public_id)
+            if link:
+                link["response_count"] = link.get("response_count", 0) + 1
+                link["last_response_at"] = doc.get("submitted_at")
+        return dict(doc)
+
+    def list_responses(self, uid, qid, limit=50, offset=0):
+        with self._lock:
+            docs = sorted(self._resp_bucket(uid, qid).values(), key=lambda d: -(d.get("submitted_at") or 0))
+        return [dict(d) for d in docs[offset:offset + limit]]
+
+    def all_responses(self, uid, qid, limit=50000):
+        with self._lock:
+            docs = sorted(self._resp_bucket(uid, qid).values(), key=lambda d: d.get("submitted_at") or 0)
+        return [dict(d) for d in docs[:limit]]
+
+    def delete_response(self, uid, qid, public_id, rid):
+        with self._lock:
+            gone = self._resp_bucket(uid, qid).pop(rid, None) is not None
+            link = self.__dict__.setdefault("form_links", {}).get(public_id)
+            if gone and link:
+                link["response_count"] = max(0, link.get("response_count", 0) - 1)
+        return gone
+
+    def delete_all_responses(self, uid, qid, public_id):
+        with self._lock:
+            n = len(self._resp_bucket(uid, qid))
+            self.__dict__["responses"][(uid, qid)] = {}
+            link = self.__dict__.setdefault("form_links", {}).get(public_id)
+            if link:
+                link["response_count"] = 0
+                link["last_response_at"] = None
+        return n
+
     # users
     def get_user(self, uid):
         with self._lock:
@@ -95,6 +160,46 @@ class MemoryStore:
         with self._lock:
             users = list(self.users.values())
         return _stats(users, now)
+
+    # --- admin (accounts/admin_users.py): whole-collection reads and account removal -------------------------
+    def list_users(self, limit=20000):
+        with self._lock:
+            return [copy.deepcopy(u) for u in list(self.users.values())[:limit]]
+
+    def list_payments(self, uid=None, since=None, until=None, limit=5000):
+        with self._lock:
+            items = [dict(copy.deepcopy(p), reference=ref) for ref, p in self.payments.items()]
+        out = []
+        for p in items:
+            ts = p.get("paid_at") or p.get("processed_at") or 0
+            if uid and p.get("uid") != uid:
+                continue
+            if since is not None and ts < since:
+                continue
+            if until is not None and ts >= until:
+                continue
+            out.append(p)
+        return sorted(out, key=lambda p: -(p.get("paid_at") or p.get("processed_at") or 0))[:limit]
+
+    def set_sign_in_disabled(self, uid, disabled):
+        """Mirror of Firebase Auth's disabled flag (nothing to do for the in-memory store)."""
+        return True
+
+    def delete_user_everything(self, uid):
+        """Removes the account record and every per-user document. Payments are kept (financial records)."""
+        with self._lock:
+            existed = self.users.pop(uid, None) is not None
+            self.profiles.pop(uid, None)
+            self.sessions.pop(uid, None)
+            for kind in self.__dict__.setdefault("docs", {}).values():
+                kind.pop(uid, None)
+            links = self.__dict__.setdefault("form_links", {})
+            for pid in [p for p, d in links.items() if d.get("uid") == uid]:
+                links.pop(pid, None)
+            resp = self.__dict__.setdefault("responses", {})
+            for key in [k for k in resp if k[0] == uid]:
+                resp.pop(key, None)
+        return existed
 
     # profiles
     def list_profiles(self, uid):
@@ -291,6 +396,62 @@ class FirestoreStore:
             "by_plan": {"pro_monthly": monthly, "pro_annual": annual},
         }
 
+    # --- admin (accounts/admin_users.py) -------------------------------------------------------------------
+    def list_users(self, limit=20000):
+        """Every account record (admin listing). Omixa's user count is small enough to read whole; the caller caches."""
+        return [d.to_dict() for d in self.db.collection("users").limit(limit).stream()]
+
+    def list_payments(self, uid=None, since=None, until=None, limit=5000):
+        """Processed payments, newest first. One where-clause at a time (no composite index needed); the rest in Python."""
+        q = self.db.collection("payments")
+        if uid:
+            q = q.where("uid", "==", uid)
+        elif since is not None:
+            q = q.where("paid_at", ">=", since)
+        out = []
+        for d in q.limit(limit).stream():
+            p = d.to_dict() or {}
+            p["reference"] = d.id
+            ts = p.get("paid_at") or p.get("processed_at") or 0
+            if since is not None and ts < since:
+                continue
+            if until is not None and ts >= until:
+                continue
+            out.append(p)
+        return sorted(out, key=lambda p: -(p.get("paid_at") or p.get("processed_at") or 0))
+
+    def set_sign_in_disabled(self, uid, disabled):
+        """Firebase Auth's own switch: a disabled user cannot get a new sign-in token at all."""
+        try:
+            from firebase_admin import auth as fb_auth
+            fb_auth.update_user(uid, disabled=bool(disabled))
+            if disabled:
+                fb_auth.revoke_refresh_tokens(uid)
+            return True
+        except Exception:
+            logger.exception("could not change Firebase Auth disabled flag")
+            return False
+
+    def delete_user_everything(self, uid):
+        """Deletes the account record, all its sub-collections and the Firebase Auth user. Payments are kept."""
+        ref = self._user(uid)
+        existed = ref.get().exists
+        for q in self._docs("questionnaires", uid).limit(1000).stream():
+            pid = (q.to_dict() or {}).get("public_id")
+            if pid:
+                self.delete_all_responses(uid, q.id, pid)
+                self.delete_form_link(pid)
+        for sub in ref.collections():
+            for d in sub.limit(2000).stream():
+                d.reference.delete()
+        ref.delete()
+        try:
+            from firebase_admin import auth as fb_auth
+            fb_auth.delete_user(uid)
+        except Exception:
+            logger.warning("Firebase Auth user could not be deleted (may already be gone)")
+        return existed
+
     # generic per-user documents (recipes, connections)
     def _docs(self, kind, uid):
         return self._user(uid).collection(kind)
@@ -321,6 +482,79 @@ class FirestoreStore:
 
     def all_docs(self, kind):
         return [(d.to_dict().get("uid"), d.to_dict()) for d in self.db.collection_group(kind).limit(5000).stream()]
+
+    # questionnaires: public links (top-level, holds the response counter) and responses (under the questionnaire)
+    def _links(self):
+        return self.db.collection("form_links")
+
+    def _responses(self, uid, qid):
+        return self._docs("questionnaires", uid).document(qid).collection("responses")
+
+    def put_form_link(self, public_id, uid, qid):
+        ref = self._links().document(public_id)
+        if ref.get().exists:
+            ref.set({"uid": uid, "qid": qid}, merge=True)
+        else:
+            ref.set({"public_id": public_id, "uid": uid, "qid": qid, "created_at": time.time(),
+                     "response_count": 0, "last_response_at": None})
+
+    def get_form_link(self, public_id):
+        d = self._links().document(public_id).get()
+        return d.to_dict() if d.exists else None
+
+    def get_form_links(self, public_ids):
+        refs = [self._links().document(p) for p in public_ids]
+        out = {}
+        for d in (self.db.get_all(refs) if refs else []):
+            if d.exists:
+                out[d.id] = d.to_dict()
+        return out
+
+    def delete_form_link(self, public_id):
+        self._links().document(public_id).delete()
+
+    def add_response(self, uid, qid, public_id, data):
+        rid = uuid.uuid4().hex[:20]
+        doc = dict(data, id=rid)
+        batch = self.db.batch()
+        batch.set(self._responses(uid, qid).document(rid), doc)
+        batch.set(self._links().document(public_id), {"response_count": self._firestore.Increment(1),
+                                                     "last_response_at": doc.get("submitted_at")}, merge=True)
+        batch.commit()
+        return doc
+
+    def list_responses(self, uid, qid, limit=50, offset=0):
+        q = self._responses(uid, qid).order_by("submitted_at", direction="DESCENDING").offset(offset).limit(limit)
+        return [d.to_dict() for d in q.stream()]
+
+    def all_responses(self, uid, qid, limit=50000):
+        q = self._responses(uid, qid).order_by("submitted_at").limit(limit)
+        return [d.to_dict() for d in q.stream()]
+
+    def delete_response(self, uid, qid, public_id, rid):
+        ref = self._responses(uid, qid).document(rid)
+        if not ref.get().exists:
+            return False
+        batch = self.db.batch()
+        batch.delete(ref)
+        batch.set(self._links().document(public_id), {"response_count": self._firestore.Increment(-1)}, merge=True)
+        batch.commit()
+        return True
+
+    def delete_all_responses(self, uid, qid, public_id):
+        n = 0
+        col = self._responses(uid, qid)
+        while True:
+            docs = list(col.limit(400).stream())
+            if not docs:
+                break
+            batch = self.db.batch()
+            for d in docs:
+                batch.delete(d.reference)
+            batch.commit()
+            n += len(docs)
+        self._links().document(public_id).set({"response_count": 0, "last_response_at": None}, merge=True)
+        return n
 
     def _profiles(self, uid):
         return self._user(uid).collection("qualityProfiles")
