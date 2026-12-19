@@ -1226,6 +1226,8 @@ body.has-file .kz-quote-head { display: none; }   /* the counter pill is gone, s
 .pv-locked:not(.is-open) li span { color: var(--omixa-violet-dark); }
 .pv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 .pv-unlock { width: 100%; }
+.pv-spss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 18px; margin-bottom: 12px; border: 1px solid var(--omixa-violet-light); border-radius: 14px; background: var(--white); font-size: .95rem; }
+.pv-spss-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .pv-ask { display: flex; gap: 8px; }
 .pv-ask input, .pv-ask select { flex: 1; min-width: 0; }
 .pv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2049,3 +2051,47 @@ html.intro-reveal .tool-page { animation: inReveal .8s cubic-bezier(.2, .8, .2, 
   .tk-cta { left: 16px; right: auto; bottom: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-panel, .tk-bar i { animation: none !important; } .tk-tab { transition: none; } }
+
+/* in-app notices (plan changes) */
+.omx-notices:empty { display: none; }
+.omx-notices { display: grid; gap: 10px; margin-bottom: 18px; }
+.omx-notice { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 14px 16px; border-radius: 14px; background: var(--white); border: 1px solid var(--omixa-violet-light); border-left: 4px solid var(--omixa-indigo); }
+.omx-notice b { display: block; margin-bottom: 4px; }
+.omx-notice p { margin: 0 0 4px; font-size: .93rem; }
+.omx-notice-when { color: var(--text-muted); }
+.omx-notice-when a { color: var(--omixa-indigo); font-weight: 700; }
+.omx-notice-x { flex: none; border: 0; background: var(--omixa-tint); color: var(--omixa-indigo); font: inherit; font-weight: 700; font-size: .88rem; padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.pv-rs-select { width: auto; min-width: 180px; padding: 6px 10px; }
+
+/* dashboard: Omixa at a glance (Forms, Data, Research, Academy) */
+.omx-pillars { margin: 18px 0 6px; }
+.omx-pillars-h { font-size: 1.1rem; margin: 0 0 10px; }
+.omx-pillars-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.omx-pillar { display: grid; gap: 4px; padding: 14px 16px; border-radius: 14px; background: var(--white); border: 1px solid var(--border); color: inherit; text-decoration: none; }
+.omx-pillar:hover { border-color: var(--omixa-violet); }
+.omx-pillar span { color: var(--text-secondary); font-size: .9rem; }
+
+/* home: from questionnaire to Chapter 4 */
+.jr .tk-rule i { white-space: nowrap; }
+.jr-read { margin: 10px 0 4px; font-size: .95rem; line-height: 1.5; color: var(--omixa-ink); }
+.jr .tk-row em { min-width: 3.6em; text-align: right; }
+
+/* home: universities */
+.uni-wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+.uni-copy h2 { margin: 0 0 12px; }
+.uni-copy p { margin: 0 0 12px; line-height: 1.6; max-width: 34em; }
+.uni-copy .kz-btn { margin-top: 6px; }
+.uni-points { display: grid; gap: 12px; }
+.uni-points div { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--omixa-tint); }
+.uni-points b { font-size: 1.04rem; color: var(--omixa-ink); }
+.uni-points span { color: var(--gray-600); line-height: 1.5; }
+@media (max-width: 860px) { .uni-wrap { grid-template-columns: 1fr; gap: 20px; } }
+.jr .tk-cta { position: static; display: inline-flex; margin-top: 18px; }
+.pay-note { max-width: 1200px; margin: 18px auto 0; padding: 14px 18px; }
+.pay-note p { margin: 0; }
+.pricing-extra { max-width: 1200px; margin: 18px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.pricing-extra .price-card { padding: 20px; }
+.price-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Anything marked hidden stays hidden, whatever display a class gives it. */
+[hidden] { display: none !important; }

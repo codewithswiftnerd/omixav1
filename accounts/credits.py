@@ -112,15 +112,25 @@ def _job_charged(job_id: str) -> bool:
 
 
 # ------------------------------------------------------------------ public API
-def limit_for(plan: str) -> int:
-    return Config.CREDITS_PRO_FAIR_USE_PER_DAY if plan == "pro" else Config.CREDITS_FREE_PER_DAY
+def limit_for(plan: str, uid: Optional[str] = None) -> int:
+    """Daily cleans for a plan, as set in the admin dashboard (accounts/plan_settings), with any grace an
+    account has from a past reduction (accounts/transitions)."""
+    from accounts import features
+    user = None
+    if uid and plan == "free":
+        try:
+            from accounts.store import get_store
+            user = get_store().get_user(uid)
+        except Exception:
+            user = None
+    return features.tier_limit("data.cleans_per_day", plan, user)
 
 
 def status(uid: Optional[str], session_hash: Optional[str], is_pro: bool) -> dict:
     plan = "pro" if is_pro else "free"     # one free tier, signed in or not
     day = today()
     used = _used(principal_for(uid, session_hash), day)
-    limit = limit_for(plan)
+    limit = limit_for(plan, uid)
     bonus = bonus_balance(uid) if plan == "free" else 0
     left = max(0, limit - used)
     return {
@@ -151,6 +161,13 @@ def charge(job_id: str, uid: Optional[str], session_hash: Optional[str], is_pro:
         _add_used(ipp, day)
     if source == "daily":
         _add_used(principal, day)
+    if uid:   # monthly count per account, shown to the person's institution as a number only
+        try:
+            from accounts import features
+            from accounts.store import get_store
+            get_store().incr_usage(uid, f"data_cleans_{features.month_key()}")
+        except Exception:
+            pass
     with db._cursor() as cur:
         cur.execute("INSERT INTO credit_jobs (job_id, principal, day, source, created_at) VALUES (?, ?, ?, ?, ?) "
                     "ON CONFLICT(job_id) DO NOTHING", (job_id, principal, day, source, time.time()))

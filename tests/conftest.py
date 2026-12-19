@@ -61,3 +61,16 @@ def make_csv(rows=None):
 
 def admin_password():
     return TEST_ADMIN_PASSWORD
+
+
+@pytest.fixture(autouse=True)
+def _subscriptions_on_for_older_tests(monkeypatch, request):
+    """Auto-renew is off by default in production; the subscription tests written before the naira passes still
+    test that flow, so it is on for them. tests/test_passes_and_packages.py checks the default."""
+    from config import Config
+    from accounts import prices
+    if "test_passes_and_packages" not in request.node.nodeid:
+        monkeypatch.setattr(Config, "SUBSCRIPTIONS_ON", True)
+    prices.clear_cache()
+    yield
+    prices.clear_cache()

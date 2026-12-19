@@ -37,6 +37,11 @@ def ensure_session() -> None:
     if "sid" not in session:
         session["sid"] = secrets.token_urlsafe(32)
         session.permanent = True
+    elif session.get("uid"):
+        import time
+        now = int(time.time())
+        if now - int(session.get("ts") or 0) > 3600:     # keep active people signed in (one cookie write an hour)
+            session["ts"] = now
 
 
 def session_id() -> str | None:

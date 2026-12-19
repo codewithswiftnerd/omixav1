@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Check an Omixa Academy certificate{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/inst.css') }}">{% endblock %}
+{% block content %}
+<section class="in-join" id="certBox" data-id="{{ cert_id }}">
+  <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="56" height="56">
+  <h1 id="certTitle">Checking certificate {{ cert_id }}…</h1>
+  <p id="certText"></p>
+  <div id="certActions"></div>
+</section>
+<script src="{{ url_for('static', filename='js/academy-cert.js') }}" defer></script>
+{% endblock %}

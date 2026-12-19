@@ -57,8 +57,10 @@ def test_pro_downloads_are_gated(env):
     app, _ = env
     c = app.test_client()
     job = _cleaned(c)
-    for path in ("thesis.docx", "codebook.xlsx", "export.dta", "spss.zip"):
+    for path in ("thesis.docx", "codebook.xlsx", "export.dta"):
         assert c.get(f"/api/pro/{job}/{path}").status_code == 402
+    for path in ("spss.zip", "spss.sav"):                     # basic SPSS stays free
+        assert c.get(f"/api/pro/{job}/{path}").status_code == 200
     assert c.post(f"/api/pro/{job}/certificate").status_code == 402
 
 

@@ -32,7 +32,10 @@
 
   function render() {
     const qs = data.questionnaires, lim = data.limits;
-    usage.textContent = lim.is_pro ? '' : `${qs.length} of ${lim.max_forms} questionnaires on the Free plan, up to ${lim.max_responses} responses each.`;
+    const resets = new Date(lim.resets_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+    usage.innerHTML = `<span>${lim.live_now} of ${lim.max_live} live at once</span>
+      <span>${(lim.responses_this_month || 0).toLocaleString()} of ${lim.responses_per_month.toLocaleString()} responses this month, resets ${esc(resets)}</span>
+      ${lim.is_pro ? '' : '<span>Drafts don’t count. <a href="/pricing">Pro</a> raises these limits.</span>'}`;
     if (!qs.length) {
       list.innerHTML = `<section class="qn-empty">
         <h2>No questionnaires yet</h2>
@@ -65,11 +68,7 @@
     const r = await api('/api/questionnaires/', { method: 'POST', body: {} });
     btns.forEach((b) => { b.disabled = false; });
     if (r.status === 401) { Omixa.goLogin(); return; }
-    if (!r.ok) {
-      msg(r.json.error || 'Could not create a questionnaire.', 'error');
-      if (r.json.upgrade_required) document.getElementById('qnMsg').insertAdjacentHTML('beforeend', ' <a href="/pricing">See Pro</a>');
-      return;
-    }
+    if (!r.ok) { msg(r.json.error || 'Could not create a questionnaire.', 'error'); return; }
     location.href = '/questionnaires/' + r.json.questionnaire.id;
   }
 

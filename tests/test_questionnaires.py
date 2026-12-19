@@ -13,8 +13,8 @@ from questionnaires import model
 
 @pytest.fixture
 def env(monkeypatch):
-    monkeypatch.setattr(Config, "QNR_FREE_MAX_FORMS", 2)
-    monkeypatch.setattr(Config, "QNR_FREE_MAX_RESPONSES", 3)
+    monkeypatch.setattr(Config, "QNR_FREE_MAX_LIVE", 1)
+    monkeypatch.setattr(Config, "QNR_FREE_RESPONSES_PER_MONTH", 3)
     store = store_mod.MemoryStore()
     store_mod.set_store_for_tests(store)
     auth_mod.set_verifier_for_tests(lambda t: {"uid": t, "email": f"{t}@example.com", "name": t.title(), "email_verified": True})
@@ -116,19 +116,64 @@ def test_other_people_cannot_see_or_change_it(env):
     assert app.test_client().get("/api/questionnaires/").status_code == 401
 
 
-def test_free_limits_on_forms_and_responses(env):
-    app, _ = env
+def test_free_limits_live_forms_and_monthly_responses(env):
+    app, store = env
     c = _user(app, "ada")
     q = _built(c)
-    _built(c, "Second")
-    r = c.post("/api/questionnaires/", json={})
+    q2 = _built(c, "Second")
+    assert c.post("/api/questionnaires/", json={}).status_code == 201          # drafts are not limited
+    assert c.post(f"/api/questionnaires/{q['id']}/status", json={"status": "live"}).status_code == 200
+    r = c.post(f"/api/questionnaires/{q2['id']}/status", json={"status": "live"})   # only 1 live at once here
     assert r.status_code == 402 and r.get_json()["upgrade_required"]
-    c.post(f"/api/questionnaires/{q['id']}/status", json={"status": "live"})
     pub = app.test_client()
     for _ in range(3):
         assert pub.post(f"/api/f/{q['public_id']}/responses", json={"answers": {q["questions"][0]["id"]: "A"}}).status_code == 201
     r = pub.post(f"/api/f/{q['public_id']}/responses", json={"answers": {q["questions"][0]["id"]: "A"}})
     assert r.status_code == 409 and r.get_json()["closed"]
+    lim = c.get(f"/api/questionnaires/{q['id']}").get_json()["limits"]
+    assert lim["responses_this_month"] == 3 and lim["responses_per_month"] == 3 and lim["resets_at"] > time.time()
+    # closing the first frees a live slot; the monthly count is per account, not per form
+    c.post(f"/api/questionnaires/{q['id']}/status", json={"status": "closed"})
+    assert c.post(f"/api/questionnaires/{q2['id']}/status", json={"status": "live"}).status_code == 200
+    assert pub.post(f"/api/f/{q2['public_id']}/responses", json={"answers": {q2["questions"][0]["id"]: "A"}}).status_code == 409
+    # next month the count starts again
+    from questionnaires import service
+    monkey_key = service.usage_key
+    try:
+        service.usage_key = lambda now=None: "qnr_responses_2999-01"
+        assert pub.post(f"/api/f/{q2['public_id']}/responses", json={"answers": {q2["questions"][0]["id"]: "A"}}).status_code == 201
+    finally:
+        service.usage_key = monkey_key
+
+
+def test_hide_branding_is_pro_only(env):
+    app, store = env
+    c = _user(app, "ada")
+    q = _built(c)
+    r = c.put(f"/api/questionnaires/{q['id']}", json={"title": "S", "questions": q["questions"], "settings": {"hide_branding": True}})
+    assert r.get_json()["questionnaire"]["settings"]["hide_branding"] is False
+    c.post(f"/api/questionnaires/{q['id']}/status", json={"status": "live"})
+    assert b"Made with Omixa" in app.test_client().get(f"/f/{q['public_id']}").data
+    store.upsert_user("ada", {"pilot_until": time.time() + 86400})
+    r = c.put(f"/api/questionnaires/{q['id']}", json={"title": "S", "questions": q["questions"], "settings": {"hide_branding": True}})
+    assert r.get_json()["questionnaire"]["settings"]["hide_branding"] is True
+    assert b"Made with Omixa" not in app.test_client().get(f"/f/{q['public_id']}").data
+
+
+def test_responses_go_to_omixa_data(env):
+    app, _ = env
+    c = _user(app, "ada")
+    q = _built(c)
+    assert c.post(f"/api/questionnaires/{q['id']}/to-data").status_code == 400      # nothing to clean yet
+    c.post(f"/api/questionnaires/{q['id']}/status", json={"status": "live"})
+    app.test_client().post(f"/api/f/{q['public_id']}/responses", json={"answers": {q["questions"][0]["id"]: "Ngozi"}})
+    r = c.post(f"/api/questionnaires/{q['id']}/to-data")
+    assert r.status_code == 201, r.get_json()
+    j = r.get_json()
+    assert j["rows"] == 1 and j["url"].startswith(f"/?job={j['job_id']}")
+    rep = c.get(f"/api/report/{j['job_id']}")
+    assert rep.status_code == 200, rep.get_json()
+    assert app.test_client().post(f"/api/questionnaires/{q['id']}/to-data").status_code == 401
 
 
 def test_close_one_per_device_honeypot_and_delete(env):
@@ -153,6 +198,19 @@ def test_close_one_per_device_honeypot_and_delete(env):
     assert c.delete(f"/api/questionnaires/{q['id']}").status_code == 200
     assert store.get_form_link(q["public_id"]) is None and store.all_responses("ada", q["id"]) == []
     assert app.test_client().get(f"/f/{q['public_id']}").status_code == 404
+
+
+def test_malformed_answers_are_refused_not_crashing(env, monkeypatch):
+    monkeypatch.setattr(Config, "QNR_FREE_RESPONSES_PER_MONTH", 100000)
+    app, _ = env
+    c = _user(app, "ada")
+    q = _built(c)
+    c.post(f"/api/questionnaires/{q['id']}/status", json={"status": "live"})
+    pub = app.test_client()
+    for qi in (1, 2, 4, 5):                       # single choice, multi choice, likert, number
+        for bad in ({"x": 1}, [{"a": 1}], ["a"], 5, None, "nope", {"selected": [{"x": 1}]}):
+            r = pub.post(f"/api/f/{q['public_id']}/responses", json={"answers": {q["questions"][qi]["id"]: bad, q["questions"][0]["id"]: "A"}})
+            assert r.status_code in (201, 400), (qi, bad, r.status_code)
 
 
 def test_answer_validation_edges():

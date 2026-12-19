@@ -45,8 +45,8 @@
   }
   const date = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
   const bytes = (b) => b == null ? '–' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
-  const PLAN = { free: 'Free', pro_monthly: 'Pro monthly', pro_annual: 'Pro yearly', pro_team: 'Team', pro_team_member: 'Team member' };
-  const ROLE = { super_admin: 'Super Admin', admin: 'Administrator', support: 'Support', finance: 'Finance' };
+  const PLAN = { free: 'Free', pro_monthly: 'Pro monthly', pro_annual: 'Pro yearly', pro_team: 'Team', pro_team_member: 'Team member', pro_pilot: 'Free Pro', pro_institution: 'Institution seat', pro_pass: 'Pro pass' };
+  const ROLE = { super_admin: 'Super Admin', admin: 'Administrator', support: 'Support', finance: 'Finance', specialist: 'Research specialist' };
 
   async function api(path, opts) {
     opts = opts || {};
@@ -118,7 +118,7 @@
   const legend = (...items) => h('div', { class: 'adm-legend' }, items.map(([name, cls]) => h('span', {}, h('i', { class: cls || '' }), name)));
 
   // ---------------------------------------------------------------- navigation
-  const SECTIONS = { overview: renderOverview, users: renderUsers, jobs: renderJobs, feedback: renderFeedback, system: renderSystem, staff: renderStaff, audit: renderAudit };
+  const SECTIONS = { overview: renderOverview, users: renderUsers, jobs: renderJobs, feedback: renderFeedback, system: renderSystem, staff: renderStaff, audit: renderAudit, plans: renderPlans, institutions: renderInstitutions, research: renderResearch, academy: renderAcademy };
   const allowed = (ME.sections || []).map((s) => s.id);
   function go() {
     let id = (location.hash || '').slice(1);
@@ -256,6 +256,8 @@
         fact('Signs in with', ({ 'google.com': 'Google', password: 'Email and password' }[u.provider]) || u.provider || '–'),
         fact('Plan ends', u.is_pro ? date(u.expires) : '–'), fact('Renews', u.is_pro ? (u.renews ? 'Yes' : 'No') : '–'),
         fact('Last payment', u.last_payment_at ? date(u.last_payment_at) : '–'),
+        u.pilot_until && u.pilot_until * 1000 > Date.now() ? fact('Free Pro until', date(u.pilot_until) + (u.pilot_note ? ` (${u.pilot_note})` : '')) : null,
+        ...Object.entries(u.grace || {}).map(([k, g]) => fact('Keeps old terms: ' + k.split(':')[1], g.until === null ? 'for good' : 'until ' + date(g.until))),
         fact('Account id', u.uid))];
     if (u.status !== 'active' && u.status_reason) sec.push(h('p', { class: 'adm-note', text: `Reason: ${u.status_reason}` }));
     sec.push(h('div', { class: 'adm-prof-sec' }, h('h3', {}, 'Usage'), h('dl', { class: 'adm-facts' },
@@ -277,6 +279,11 @@
       if (can(u.status === 'banned' ? 'users.ban' : 'users.suspend')) acts.append(h('button', { class: 'adm-btn', type: 'button', onclick: () => statusDialog(u, 'active') }, 'Restore account'));
       if (u.status === 'suspended' && can('users.ban')) acts.append(h('button', { class: 'adm-btn adm-btn-ghost', type: 'button', onclick: () => statusDialog(u, 'banned') }, 'Ban'));
     }
+    if (can('plans.manage') && Object.keys(u.grace || {}).length) acts.append(h('button', { class: 'adm-btn adm-btn-ghost', type: 'button', onclick: () => graceDialog(u) }, 'Extend old terms'));
+    if (can('users.grant') && u.status === 'active') {
+      const onPilot = u.pilot_until && u.pilot_until * 1000 > Date.now();
+      acts.append(h('button', { class: 'adm-btn adm-btn-ghost', type: 'button', onclick: () => pilotDialog(u, onPilot) }, onPilot ? 'Change free Pro' : 'Give free Pro'));
+    }
     if (can('users.delete')) acts.append(h('button', { class: 'adm-btn adm-btn-danger', type: 'button', onclick: () => deleteDialog(u) }, 'Delete account'));
     if (acts.children.length) sec.push(h('div', { class: 'adm-prof-sec' }, h('h3', {}, 'Actions'), acts));
     dBody.replaceChildren(...sec);
@@ -290,6 +297,30 @@
     }[to];
     confirmBox({ title: copy[0], body: [h('p', { text: copy[1] }), to === 'active' ? null : h('label', {}, 'Reason', reason)].filter(Boolean), ok: copy[2], danger: to !== 'active',
       onConfirm: async () => { await api(`/admin/api/users/${encodeURIComponent(u.uid)}/status`, { body: { status: to, reason: reason.value } }); toast('Done.'); openUser(u.uid); refreshList(); } });
+  }
+  function graceDialog(u) {
+    const key = h('select', { class: 'adm-select' }, Object.keys(u.grace).map((k) => h('option', { value: k }, k.split(':')[1])));
+    const until = h('input', { class: 'adm-input', type: 'date' });
+    const forever = h('input', { type: 'checkbox' });
+    confirmBox({ title: 'Extend old terms', ok: 'Save', body: [h('p', { text: `${u.email} keeps what they had before a plan change for longer.` }),
+      h('label', {}, 'Which change', key), h('label', {}, 'Until', until), h('label', { class: 'is-check' }, forever, 'For good')],
+      onConfirm: async () => { await api(`/admin/api/users/${encodeURIComponent(u.uid)}/grace`, { body: { key: key.value, until: forever.checked ? 'forever' : until.value } }); toast('Saved.'); openUser(u.uid); } });
+  }
+  const GRANT_KINDS = [['pilot', 'Pilot (for example the UniPort pilot)'], ['make_good', 'Making up for a problem'], ['partner', 'Partner'], ['staff', 'Omixa staff']];
+  function pilotDialog(u, onPilot) {
+    const d = new Date(Date.now() + 90 * 864e5);
+    const until = h('input', { class: 'adm-input', type: 'date', value: (onPilot ? new Date(u.pilot_until * 1000) : d).toISOString().slice(0, 10) });
+    const kind = h('select', { class: 'adm-select' }, GRANT_KINDS.map(([k, v]) => h('option', { value: k, selected: (u.pilot_kind || 'pilot') === k }, v)));
+    const note = h('input', { class: 'adm-input', type: 'text', maxlength: '120', value: u.pilot_note || '', placeholder: 'For example: UniPort pilot, Biochemistry' });
+    const end = h('input', { type: 'checkbox' });
+    confirmBox({ title: onPilot ? 'Change free Pro' : 'Give free Pro', ok: 'Save',
+      body: [h('p', { text: `${u.email} gets everything in Pro until the date you choose, at no cost. It ends by itself and nothing is charged. A paid plan they have carries on underneath.` }),
+        h('label', {}, 'Why', kind), h('label', {}, 'Until', until), h('label', {}, 'Note (shown in the audit log)', note),
+        onPilot ? h('label', { class: 'is-check' }, end, 'End free Pro now') : null].filter(Boolean),
+      onConfirm: async () => {
+        await api(`/admin/api/users/${encodeURIComponent(u.uid)}/pilot`, { body: { until: end.checked ? null : until.value, note: note.value, kind: kind.value } });
+        toast(end.checked ? 'Free Pro ended.' : 'Free Pro saved.'); openUser(u.uid); refreshList();
+      } });
   }
   function deleteDialog(u) {
     const typed = h('input', { class: 'adm-input', type: 'email', autocomplete: 'off', placeholder: u.email });
@@ -358,11 +389,358 @@
 
   // ---------------------------------------------------------------- system
   function renderSystem() {
-    const errs = h('div', {}, loading()), logins = h('div', {}, loading());
+    const errs = h('div', {}, loading()), logins = h('div', {}, loading()), store = h('div', {}, loading());
+    view.append(card('File storage for research and Academy', store));
+    const flag = new URLSearchParams(location.search).get('storage');
+    api('/admin/api/storage').then((d) => {
+      const parts = [];
+      if (flag === 'connected') parts.push(h('p', { class: 'adm-note', text: 'Google Drive is connected. New research and Academy files are saved there.' }));
+      if (flag === 'error') parts.push(h('p', { class: 'adm-dialog-err', text: 'Google Drive didn’t connect. Try again, and allow access when Google asks.' }));
+      if (flag === 'no_google') parts.push(h('p', { class: 'adm-dialog-err', text: 'Set OMIXA_GOOGLE_CLIENT_ID and OMIXA_GOOGLE_CLIENT_SECRET on Railway first (the same Google sign-in used for Google Forms).' }));
+      if (d.connected) {
+        const u = d.usage || {};
+        parts.push(h('ul', { class: 'adm-list is-wrap' },
+          h('li', {}, h('span', { text: 'Saved in' }), h('span', { text: `Google Drive (${d.email || 'connected account'}), folder “Omixa storage (do not delete)”` })),
+          u.limit ? h('li', {}, h('span', { text: 'Space used' }), h('span', { text: `${(u.used / 1e9).toFixed(2)} GB of ${(u.limit / 1e9).toFixed(0)} GB (shared with Gmail and Photos)` })) : null,
+          h('li', {}, h('span', { text: 'Connected' }), h('span', { text: date(d.connected_at) }))),
+          d.problem ? h('p', { class: 'adm-dialog-err', text: d.problem }) : null,
+          d.can_manage ? h('div', { class: 'adm-row-end' }, h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => confirmBox({ title: 'Disconnect Google Drive?', danger: true, ok: 'Disconnect',
+            body: h('p', { text: 'Files already in Drive stay there but Omixa can’t open them until you connect the same Google account again. New files go to the server’s disk, which Railway wipes on each deploy.' }),
+            onConfirm: async () => { await api('/admin/api/storage/disconnect', { body: {} }); toast('Disconnected.'); go(); } }) }, 'Disconnect')) : null);
+      } else {
+        parts.push(h('p', { class: 'adm-note', text: d.default_backend === 's3' ? 'Files are saved in S3.' : 'Files are saved on the server’s disk. Railway wipes it on every deploy, so research datasets, deliverables and course files would be lost. Connect Google Drive to keep them, free.' }),
+          h('p', { text: 'Omixa only gets access to the files it creates, in one folder. It can’t see anything else in the Drive. Use the Google account you want to own these files.' }),
+          d.can_manage ? h('div', { class: 'adm-row-end' }, h('a', { class: 'adm-btn', href: '/admin/storage/google/start' }, 'Connect Google Drive')) : h('p', { text: 'Ask a Super Admin to connect it.' }));
+      }
+      store.replaceChildren(...parts.filter(Boolean));
+    }).catch((e) => store.replaceChildren(errorBox(e)));
     view.append(h('div', { class: 'adm-grid' }, h('div', { class: 'adm-span-7' }, card('Recent errors', errs)), h('div', { class: 'adm-span-5' }, card('Operator sign-in attempts', logins))));
     api('/admin/api/errors').then((d) => errs.replaceChildren(d.errors.length ? h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Where'), h('th', {}, 'What'))),
       h('tbody', {}, d.errors.map((e) => h('tr', {}, h('td', { text: when(e.ts) }), h('td', { text: e.route || '–' }), h('td', {}, e.error_type || '', h('small', { text: e.message || '' }))))))) : empty('No errors recorded. Nice.'))).catch((e) => errs.replaceChildren(errorBox(e)));
     api('/admin/api/logins').then((d) => logins.replaceChildren(d.attempts.length ? h('ul', { class: 'adm-list' }, d.attempts.map((a) => h('li', {}, h('span', { text: a.success ? 'Signed in' : 'Wrong password' }), h('span', { text: when(a.ts) })))) : empty('No attempts recorded.'))).catch((e) => logins.replaceChildren(errorBox(e)));
+  }
+
+  // ---------------------------------------------------------------- plans and limits
+  const isoDay = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
+  function renderPlans() {
+    const body = h('div', { class: 'adm-view' }, loading()); view.append(body);
+    function load() {
+      api('/admin/api/plans').then((d) => {
+        const S = d.settings, manage = d.can_manage, parts = [];
+        // limits
+        const inputs = {};
+        const rows = S.limits.map((l) => {
+          const f = h('input', { class: 'adm-input adm-num', type: 'number', min: l.free, step: 1, value: l.free, disabled: !manage, 'aria-label': `${l.label}, Free` });
+          const p = h('input', { class: 'adm-input adm-num', type: 'number', min: 1, step: 1, value: l.pro, disabled: !manage, 'aria-label': `${l.label}, Pro` });
+          inputs[l.name] = { f, p, l };
+          return h('tr', {}, h('td', {}, l.label, h('small', { text: l.changed ? `Changed. Default: ${num(l.free_default)} Free, ${num(l.pro_default)} Pro` : `Default (${l.unit})` })), h('td', {}, f), h('td', {}, p));
+        });
+        const msg = h('p', { class: 'adm-dialog-err', hidden: true });
+        parts.push(card('Limits',
+          h('p', { class: 'adm-note', text: 'Raising a limit takes effect within a minute. Lowering a Free limit takes away something people have, so it goes through a plan change with 30 days’ notice (below).' }),
+          h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Free'), h('th', {}, 'Pro'))), h('tbody', {}, rows))),
+          manage ? h('div', { class: 'adm-row-end' }, msg, h('button', { class: 'adm-btn', type: 'button', onclick: async (e) => {
+            const limits = {};
+            for (const [k, v] of Object.entries(inputs)) {
+              const fv = parseInt(v.f.value, 10), pv = parseInt(v.p.value, 10);
+              if (fv !== v.l.free || pv !== v.l.pro) limits[k] = { free: fv, pro: pv };
+            }
+            if (!Object.keys(limits).length) return toast('Nothing changed.');
+            e.target.disabled = true; msg.hidden = true;
+            try { await api('/admin/api/plans', { body: { limits } }); toast('Limits saved.'); load(); }
+            catch (ex) { msg.textContent = ex.message; msg.hidden = false; e.target.disabled = false; }
+          } }, 'Save limits')) : null));
+        // prices (naira, one-off): loaded separately so a pricing error never hides the limits
+        const priceBody = h('div', {}, loading()); const priceCard = card('Prices (naira)', priceBody);
+        parts.push(priceCard);
+        api('/admin/api/prices').then((pd) => {
+          const pin = {};
+          const groups = [['Passes (paid once, never renew)', /^pass/], ['Expert help packages (0 = not offered)', /^pkg\./], ['Team and auto-renew', /^(team|subscriptions)/]];
+          const blocks = groups.map(([title, re]) => h('div', { class: 'adm-price-group' }, h('h4', { text: title }),
+            h('div', { class: 'adm-price-grid' }, pd.prices.filter((p) => re.test(p.name)).map((p) => {
+              const inp = h('input', { class: 'adm-input adm-num', type: 'number', min: 0, step: 1, value: p.value, disabled: !pd.can_manage, 'aria-label': p.label });
+              pin[p.name] = { inp, p };
+              return h('label', { class: 'adm-price' }, h('span', { text: p.label }), inp, p.changed || !p.name.endsWith('.price') ? null : h('small', { text: 'Example price: set yours before launch' }));
+            }))));
+          const pmsg = h('p', { class: 'adm-dialog-err', hidden: true });
+          priceBody.replaceChildren(
+            h('p', { class: 'adm-note', text: 'What people pay, in naira, through Paystack. New prices apply to the next checkout; nobody already paid is affected.' }),
+            ...blocks,
+            pd.can_manage ? h('div', { class: 'adm-row-end' }, pmsg, h('button', { class: 'adm-btn', type: 'button', onclick: async (e) => {
+              const out = {};
+              for (const [k, v] of Object.entries(pin)) { const n = parseInt(v.inp.value, 10); if (n !== v.p.value) out[k] = n; }
+              if (!Object.keys(out).length) return toast('Nothing changed.');
+              e.target.disabled = true; pmsg.hidden = true;
+              try { await api('/admin/api/prices', { body: { prices: out } }); toast('Prices saved.'); load(); }
+              catch (ex) { pmsg.textContent = ex.message; pmsg.hidden = false; e.target.disabled = false; }
+            } }, 'Save prices')) : null);
+        }).catch((ex) => { priceBody.replaceChildren(h('p', { class: 'adm-note', text: ex.message })); });
+        // features
+        parts.push(card('What Free includes',
+          h('ul', { class: 'adm-list is-wrap' }, S.features.map((f) => h('li', {}, h('span', { text: f.label }),
+            h('span', { class: 'adm-inline' }, h('span', { class: 'adm-tag ' + (f.free ? 'is-good' : 'is-pro'), text: f.free ? 'Free' : 'Pro only' }),
+              manage && !f.free ? h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => confirmBox({ title: `Make “${f.label}” free?`, ok: 'Make it free',
+                body: h('p', { text: 'Everyone on Free gets it straight away. Taking it back later needs 30 days’ notice.' }),
+                onConfirm: async () => { await api('/admin/api/plans', { body: { features: { [f.name]: true } } }); toast('Now free.'); load(); } }) }, 'Make free') : null)))),
+          h('p', { class: 'adm-note', text: 'Always free, and can’t be changed: ' + S.protected.map((p) => p.label.toLowerCase()).join('; ') + '.' })));
+        // transitions
+        const tr = d.transitions;
+        const tRows = tr.map((t) => h('tr', {},
+          h('td', {}, t.title, h('small', { text: t.kind === 'feature' ? (S.features.find((f) => f.name === t.feature) || {}).label + ' moves to Pro' : `${(S.limits.find((l) => l.name === t.limit) || {}).label}: Free from ${num(t.old_free_limit)} to ${num(t.new_free_limit)}` })),
+          h('td', {}, date(t.announced_at), h('small', { text: 'takes effect ' + date(t.effective_at) })),
+          h('td', {}, h('span', { class: 'adm-tag ' + (t.state === 'cancelled' ? '' : t.state === 'in effect' ? 'is-warn' : 'is-good'), text: t.state })),
+          h('td', {}, `${num(t.affected)} kept on old terms`, h('small', { text: t.grace_until === null ? 'for good' : t.grace_until > t.effective_at ? 'until ' + date(t.grace_until) : 'until it takes effect' })),
+          h('td', {}, h('span', { class: 'adm-inline' },
+            h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => peopleDialog(t) }, 'People'),
+            manage && t.state === 'announced' ? h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => confirmBox({ title: 'Cancel this change?', danger: true, ok: 'Cancel the change',
+              body: h('p', { text: 'Nothing will change for anyone. People who were told get a note saying so.' }),
+              onConfirm: async () => { await api(`/admin/api/plans/transitions/${t.id}/cancel`, { body: {} }); toast('Cancelled.'); load(); } }) }, 'Cancel') : null))));
+        parts.push(card('Plan changes',
+          h('p', { class: 'adm-note', text: `The only way to take something away from Free. People get at least ${d.notice_days} days’ notice by email and in the app. Anyone who already used it keeps the old terms until the grace date you choose. Their data is never touched.` }),
+          manage ? h('div', { class: 'adm-row-end' }, h('button', { class: 'adm-btn', type: 'button', onclick: () => changeDialog(S, d.notice_days, load) }, 'Announce a change')) : null,
+          tRows.length ? h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Change'), h('th', {}, 'Announced'), h('th', {}, 'State'), h('th', {}, 'Existing users'), h('th', {}, ''))), h('tbody', {}, tRows))) : empty('No plan changes yet.')));
+        body.replaceChildren(...parts);
+      }).catch((e) => body.replaceChildren(errorBox(e, load)));
+    }
+    load();
+  }
+  function changeDialog(S, noticeDays, after) {
+    const freeFeatures = S.features.filter((f) => f.free);
+    const what = h('select', { class: 'adm-select' },
+      h('optgroup', { label: 'Move a free feature to Pro' }, freeFeatures.map((f) => h('option', { value: 'feature:' + f.name }, f.label))),
+      h('optgroup', { label: 'Lower a Free limit' }, S.limits.map((l) => h('option', { value: 'limit:' + l.name }, `${l.label} (now ${num(l.free)})`))));
+    const newLimit = h('input', { class: 'adm-input', type: 'number', min: 1, step: 1 });
+    const limitRow = h('label', { hidden: true }, 'New Free limit', newLimit);
+    what.onchange = () => { limitRow.hidden = !what.value.startsWith('limit:'); };
+    const minDay = isoDay(Date.now() / 1000 + noticeDays * 86400 + 86400);
+    const eff = h('input', { class: 'adm-input', type: 'date', min: minDay, value: minDay });
+    const grace = h('select', { class: 'adm-select' }, h('option', { value: 'same' }, 'Until it takes effect'), h('option', { value: 'date' }, 'Until a later date'), h('option', { value: 'forever' }, 'For good (never take it away from them)'));
+    const graceDate = h('input', { class: 'adm-input', type: 'date', min: minDay });
+    const graceRow = h('label', { hidden: true }, 'Keep the old terms until', graceDate);
+    grace.onchange = () => { graceRow.hidden = grace.value !== 'date'; };
+    const title = h('input', { class: 'adm-input', type: 'text', maxlength: 120, placeholder: 'For example: Free live forms go from 10 to 5' });
+    const message = h('textarea', { class: 'adm-input', rows: 4, maxlength: 1200, placeholder: 'What changes, why, and what people can do. Plain words.' });
+    const count = h('p', { class: 'adm-note', text: 'Check who is affected before you announce.' });
+    const args = () => {
+      const [kind, name] = what.value.split(':');
+      return { kind, feature: kind === 'feature' ? name : null, limit: kind === 'limit' ? name : null, new_free_limit: kind === 'limit' ? parseInt(newLimit.value, 10) : null,
+        effective: eff.value, grace: grace.value, grace_date: graceDate.value, title: title.value, message: message.value };
+    };
+    const check = h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: async () => {
+      try { const p = await api('/admin/api/plans/transitions/preview', { body: args() }); count.textContent = p.affected === 1 ? '1 account already uses this. It will be emailed and kept on the old terms.' : `${num(p.affected)} accounts already use this. They will be emailed and kept on the old terms.`; }
+      catch (ex) { count.textContent = ex.message; }
+    } }, 'Check who is affected');
+    confirmBox({ title: 'Announce a plan change', ok: 'Announce and email people',
+      body: [h('label', {}, 'What changes', what), limitRow, h('label', {}, 'Takes effect on', eff), h('label', {}, 'People who already use it keep the old terms', grace), graceRow,
+        h('label', {}, 'Title', title), h('label', {}, 'Message (goes in the email and the app)', message), h('div', { class: 'adm-inline' }, check), count],
+      onConfirm: async () => { const r = await api('/admin/api/plans/transitions', { body: args() }); toast(r.transition.affected === 1 ? 'Announced. 1 person told.' : `Announced. ${num(r.transition.affected)} people told.`); after(); } });
+  }
+  function peopleDialog(t) {
+    const list = h('div', {}, loading());
+    confirmBox({ title: t.title, ok: 'Close', body: [list], onConfirm: async () => {} });
+    api(`/admin/api/plans/transitions/${t.id}/people`).then((d) => list.replaceChildren(d.people.length ? h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', {}, 'Old terms until'), h('th', {}, 'Told'))),
+      h('tbody', {}, d.people.map((p) => h('tr', {}, h('td', { text: p.email || p.uid }), h('td', { text: p.grace_until === null ? 'For good' : date(p.grace_until) }),
+        h('td', {}, p.emailed ? 'Email sent' : 'In the app only', h('small', { text: p.read_at ? 'Read ' + when(p.read_at) : 'Not read yet' }))))))) : empty('Nobody had used it before the announcement.')))
+      .catch((e) => list.replaceChildren(errorBox(e)));
+  }
+
+  // ---------------------------------------------------------------- institutions
+  const INST_STATUS = { pilot: 'Pilot', active: 'Active (paid)', suspended: 'Paused', ended: 'Ended' };
+  function renderInstitutions() {
+    const body = h('div', { class: 'adm-view' }, loading()); view.append(body);
+    function load() {
+      api('/admin/api/institutions').then((d) => {
+        const rows = d.institutions.map((i) => h('tr', { class: 'is-click', tabindex: 0, onclick: () => instDialog(i.id, d.can_manage, load) },
+          h('td', {}, i.name, h('small', { text: (i.email_domains || []).join(', ') || i.short_name })),
+          h('td', {}, h('span', { class: 'adm-tag ' + (i.status === 'active' || i.status === 'pilot' ? 'is-good' : 'is-bad'), text: INST_STATUS[i.status] })),
+          h('td', { class: 'adm-num', text: `${num(i.seats_used)} of ${num(i.seats)}` }),
+          h('td', { class: 'adm-num', text: num(i.members) }),
+          h('td', { text: date(i.until) })));
+        body.replaceChildren(card(null,
+          d.can_manage ? h('div', { class: 'adm-row-end' }, h('button', { class: 'adm-btn', type: 'button', onclick: () => newInstDialog(load) }, 'Add an institution')) : null,
+          rows.length ? h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Institution'), h('th', {}, 'Status'), h('th', {}, 'Pro seats used'), h('th', {}, 'Members'), h('th', {}, 'Until'))), h('tbody', {}, rows)))
+            : empty('No institutions yet. Add the University of Port Harcourt to start the pilot.')));
+      }).catch((e) => body.replaceChildren(errorBox(e, load)));
+    }
+    load();
+  }
+  function newInstDialog(after) {
+    const name = h('input', { class: 'adm-input', type: 'text', value: 'University of Port Harcourt' });
+    const short = h('input', { class: 'adm-input', type: 'text', value: 'UniPort', maxlength: 20 });
+    const doms = h('input', { class: 'adm-input', type: 'text', placeholder: 'uniport.edu.ng' });
+    const status = h('select', { class: 'adm-select' }, h('option', { value: 'pilot' }, 'Pilot (free)'), h('option', { value: 'active' }, 'Active (paid)'));
+    const seats = h('input', { class: 'adm-input', type: 'number', min: 1, value: 100 });
+    const until = h('input', { class: 'adm-input', type: 'date', value: isoDay(Date.now() / 1000 + 84 * 86400) });
+    const contact = h('input', { class: 'adm-input', type: 'text', placeholder: 'Name, title, phone or email of your contact there' });
+    confirmBox({ title: 'Add an institution', ok: 'Add', body: [h('label', {}, 'Full name', name), h('label', {}, 'Short name', short), h('label', {}, 'Email domains (optional)', doms),
+      h('label', {}, 'Start as', status), h('label', {}, 'Pro seats', seats), h('label', {}, 'Until', until), h('label', {}, 'Contact', contact)],
+      onConfirm: async () => { await api('/admin/api/institutions', { body: { name: name.value, short_name: short.value, domains: doms.value, status: status.value, seats: parseInt(seats.value, 10), until: until.value, contact: contact.value } }); toast('Institution added.'); after(); } });
+  }
+  function instDialog(iid, manage, after) {
+    const box = h('div', {}, loading());
+    confirmBox({ title: 'Institution', ok: 'Close', body: [box], onConfirm: async () => {} });
+    api(`/admin/api/institutions/${iid}`).then((d) => {
+      const i = d.institution;
+      document.getElementById('admDialogTitle').textContent = i.name;
+      const parts = [h('ul', { class: 'adm-list is-wrap' },
+        h('li', {}, h('span', { text: 'Status' }), h('span', { text: INST_STATUS[i.status] + (d.paid_up ? '' : ' (no Pro for members now)') })),
+        h('li', {}, h('span', { text: 'Pro seats' }), h('span', { text: `${num(d.seats_used)} used of ${num(i.seats)}` })),
+        h('li', {}, h('span', { text: 'Members' }), h('span', { text: num(d.members) })),
+        h('li', {}, h('span', { text: 'Until' }), h('span', { text: date(i.until) })),
+        h('li', {}, h('span', { text: 'Institution admins' }), h('span', { text: d.admins.map((a) => a.email).join(', ') || 'None yet' })),
+        h('li', {}, h('span', { text: 'Contact' }), h('span', { text: i.contact || '–' })))];
+      if (manage) {
+        const status = h('select', { class: 'adm-select' }, Object.entries(INST_STATUS).map(([k, v]) => h('option', { value: k, selected: k === i.status }, v)));
+        const seats = h('input', { class: 'adm-input', type: 'number', min: 1, value: i.seats });
+        const until = h('input', { class: 'adm-input', type: 'date', value: isoDay(i.until) });
+        const err = h('p', { class: 'adm-dialog-err', hidden: true });
+        const run = async (fn, ok) => { err.hidden = true; try { await fn(); toast(ok); after(); instDialogReload(); } catch (ex) { err.textContent = ex.message; err.hidden = false; } };
+        const instDialogReload = () => { dlg.close(); instDialog(iid, manage, after); };
+        const adminEmail = h('input', { class: 'adm-input', type: 'email', placeholder: 'Their Omixa account email' });
+        const amount = h('input', { class: 'adm-input', type: 'number', min: 1, placeholder: 'Amount (NGN)' });
+        const ref = h('input', { class: 'adm-input', type: 'text', placeholder: 'Invoice or transfer reference' });
+        const to = h('input', { class: 'adm-input', type: 'date', value: isoDay((i.until || Date.now() / 1000) + 365 * 86400) });
+        parts.push(h('h3', { class: 'adm-sub' }, 'Plan'), h('label', {}, 'Status', status), h('label', {}, 'Pro seats', seats), h('label', {}, 'Until', until),
+          h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => run(() => api(`/admin/api/institutions/${iid}`, { body: { status: status.value, seats: parseInt(seats.value, 10), until: until.value } }), 'Saved.') }, 'Save plan'),
+          h('h3', { class: 'adm-sub' }, 'Appoint an institution admin'), h('label', {}, 'Email', adminEmail),
+          h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => run(() => api(`/admin/api/institutions/${iid}/admin`, { body: { email: adminEmail.value } }), 'Admin added.') }, 'Make admin'),
+          h('h3', { class: 'adm-sub' }, 'Record a payment'), h('label', {}, 'Amount', amount), h('label', {}, 'Reference', ref), h('label', {}, 'Paid up until', to),
+          h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => run(() => api(`/admin/api/institutions/${iid}/payments`, { body: { amount: parseFloat(amount.value), currency: 'NGN', reference: ref.value, period_to: to.value } }), 'Payment recorded.') }, 'Record payment'), err);
+      }
+      if (d.payments.length) parts.push(h('h3', { class: 'adm-sub' }, 'Payments'), h('ul', { class: 'adm-list' }, d.payments.map((p) => h('li', {}, h('span', { text: `${money(p.amount, p.currency)} · ${p.reference}` }), h('span', { text: 'to ' + date(p.period_to) })))));
+      box.replaceChildren(...parts);
+    }).catch((e) => box.replaceChildren(errorBox(e)));
+  }
+
+  // ---------------------------------------------------------------- research help (people, not automated tools)
+  const rf = { status: '' };
+  function renderResearch() {
+    const list = h('div', {});
+    view.append(card(null, list));
+    function load() {
+      list.replaceChildren(loading());
+      api('/admin/api/research' + (rf.status ? '?status=' + rf.status : '')).then((d) => {
+        tools.replaceChildren(select('Show', [['', 'Everything']].concat(Object.entries(d.statuses)), rf.status, (v) => { rf.status = v; load(); }));
+        const rows = d.requests.map((r) => h('tr', { class: 'is-click', tabindex: 0, onclick: () => researchDialog(r.id, d, load) },
+          h('td', {}, d.services[r.service], h('small', { text: r.owner_email || '' })),
+          h('td', {}, h('span', { class: 'adm-tag ' + (['completed'].includes(r.status) ? 'is-good' : ['declined', 'cancelled', 'refunded'].includes(r.status) ? 'is-bad' : ['submitted', 'paid', 'revision'].includes(r.status) ? 'is-warn' : ''), text: r.status_label })),
+          h('td', { class: 'adm-num', text: r.quote ? money(r.quote.amount, 'NGN') : '–' }),
+          h('td', { text: r.specialist ? ((d.specialists.find((s) => s.uid === r.specialist) || {}).name || (r.specialist === d.me ? 'You' : 'Assigned')) : '–' }),
+          h('td', { text: r.deadline ? date(r.deadline) : '–' }),
+          h('td', { text: when(r.updated_at) })));
+        list.replaceChildren(rows.length ? h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Request'), h('th', {}, 'Status'), h('th', {}, 'Quote'), h('th', {}, 'Specialist'), h('th', {}, 'Client deadline'), h('th', {}, 'Updated'))), h('tbody', {}, rows)))
+          : empty(d.can_manage ? 'No requests yet.' : 'Nothing is assigned to you yet.'));
+      }).catch((e) => list.replaceChildren(errorBox(e, load)));
+    }
+    load();
+  }
+  function researchDialog(rid, L, after) {
+    const box = h('div', {}, loading());
+    confirmBox({ title: 'Research request', ok: 'Close', body: [box], onConfirm: async () => {} });
+    api(`/admin/api/research/${rid}`).then((d) => {
+      const r = d.request;
+      document.getElementById('admDialogTitle').textContent = `${L.services[r.service]} · ${L.statuses[r.status]}`;
+      const err = h('p', { class: 'adm-dialog-err', hidden: true });
+      const act = async (action, body, ok) => { err.hidden = true; try { await api(`/admin/api/research/${rid}/${action}`, { body: body || {} }); toast(ok); after(); dlg.close(); researchDialog(rid, L, after); } catch (ex) { err.textContent = ex.message; err.hidden = false; } };
+      const mine = r.specialist && r.specialist === L.me;
+      const parts = [
+        h('ul', { class: 'adm-list is-wrap' },
+          h('li', {}, h('span', { text: 'Client' }), h('span', { text: r.owner_email || '–' })),
+          h('li', {}, h('span', { text: 'Project' }), h('span', { text: `${r.project.title || ''} (${r.project.level || ''}${r.project.field ? ', ' + r.project.field : ''})` })),
+          h('li', {}, h('span', { text: 'Deadline' }), h('span', { text: r.deadline ? date(r.deadline) : 'None given' })),
+          r.payment ? h('li', {}, h('span', { text: 'Paid' }), h('span', { text: `${money(r.payment.amount, 'NGN')} · ${r.payment.reference}` })) : null),
+        h('h3', { class: 'adm-sub' }, 'What they need'), h('p', { class: 'adm-pre', text: r.details }),
+        r.project.summary ? h('details', {}, h('summary', {}, 'Project summary'), h('p', { class: 'adm-pre', text: r.project.summary })) : null];
+      if (r.datasets.length) parts.push(h('h3', { class: 'adm-sub' }, 'Data the client shared'), h('ul', { class: 'adm-list' }, r.datasets.map((ds) => h('li', {},
+        h('span', { text: `${ds.name} · ${num(ds.rows)} rows` }), mine ? h('a', { class: 'adm-btn adm-btn-ghost adm-btn-sm', href: `/admin/api/research/${rid}/datasets/${ds.id}` }, 'Download') : h('span', { text: 'Assigned specialist only' })))));
+      if (r.files.length) parts.push(h('h3', { class: 'adm-sub' }, 'Files'), h('ul', { class: 'adm-list' }, r.files.map((f) => h('li', {},
+        h('a', { href: `/admin/api/research/${rid}/files/${f.id}` }, f.name), h('span', { text: f.kind === 'deliverable' ? 'Deliverable' : 'From the client' })))));
+      if (L.can_manage && ['submitted', 'quoted'].includes(r.status)) {
+        const amount = h('input', { class: 'adm-input', type: 'number', min: 1000, step: 500, value: r.quote ? r.quote.amount : '' });
+        const days = h('input', { class: 'adm-input', type: 'number', min: 1, max: 120, value: r.quote ? r.quote.days : 7 });
+        const note = h('textarea', { class: 'adm-input', rows: 3, maxlength: 1500, placeholder: 'What’s included' }, r.quote ? r.quote.note : '');
+        const reason = h('input', { class: 'adm-input', type: 'text', placeholder: 'Why we can’t take it on' });
+        parts.push(h('h3', { class: 'adm-sub' }, r.quote ? 'Change the quote' : 'Send a quote'), h('label', {}, 'Price (₦)', amount), h('label', {}, 'Days after payment', days), h('label', {}, 'What’s included', note),
+          h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => act('quote', { amount: parseFloat(amount.value), days: parseInt(days.value, 10), note: note.value }, 'Quote sent.') }, 'Send quote'),
+          h('h3', { class: 'adm-sub' }, 'Or decline'), h('label', {}, 'Reason (the client sees this)', reason),
+          h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => act('decline', { reason: reason.value }, 'Declined.') }, 'Decline'));
+      }
+      if (L.can_manage && ['paid', 'assigned', 'in_progress', 'revision'].includes(r.status)) {
+        const who = h('select', { class: 'adm-select' }, h('option', { value: '' }, 'Choose a specialist'), L.specialists.map((s) => h('option', { value: s.uid, selected: s.uid === r.specialist }, `${s.name || ''} ${s.email}`)));
+        parts.push(h('h3', { class: 'adm-sub' }, 'Specialist'), h('label', {}, 'Assign to', who),
+          h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => act('assign', { specialist: who.value }, 'Assigned.') }, 'Assign'));
+      }
+      if (mine && ['assigned', 'revision'].includes(r.status)) parts.push(h('h3', { class: 'adm-sub' }, 'Your work'), h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => act('start', {}, 'Started.') }, r.status === 'revision' ? 'Start the changes' : 'Start work'));
+      if (mine && r.status === 'in_progress') {
+        const file = h('input', { type: 'file' });
+        const note = h('textarea', { class: 'adm-input', rows: 3, placeholder: 'A note for the client (optional)' });
+        parts.push(h('h3', { class: 'adm-sub' }, 'Deliver'), h('label', {}, 'Add a deliverable', file),
+          h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: async () => {
+            if (!file.files[0]) return; const fd = new FormData(); fd.append('file', file.files[0]);
+            const res = await fetch(`/admin/api/research/${rid}/files`, { method: 'POST', body: fd, credentials: 'include', headers: { 'X-CSRF-Token': CSRF } });
+            const j = await res.json().catch(() => ({})); if (!res.ok) { err.textContent = j.error || 'Upload failed.'; err.hidden = false; return; }
+            toast('Added.'); dlg.close(); researchDialog(rid, L, after); } }, 'Upload'),
+          h('label', {}, 'Note', note), h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => act('deliver', { note: note.value }, 'Delivered to the client.') }, 'Deliver to the client'));
+      }
+      if (L.can_manage && r.payment && !['refunded', 'submitted', 'quoted'].includes(r.status)) {
+        const ref = h('input', { class: 'adm-input', type: 'text', placeholder: 'Paystack refund reference' });
+        const amt = h('input', { class: 'adm-input', type: 'number', value: r.payment.amount });
+        parts.push(h('details', {}, h('summary', {}, 'Record a refund'), h('p', { class: 'adm-note', text: 'Make the refund in Paystack first, then record it here.' }), h('label', {}, 'Reference', ref), h('label', {}, 'Amount (₦)', amt),
+          h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => act('refund', { reference: ref.value, amount: parseFloat(amt.value) }, 'Refund recorded.') }, 'Record refund')));
+      }
+      parts.push(err, h('details', {}, h('summary', {}, 'History'), h('ul', { class: 'adm-list' }, (r.history || []).map((x) => h('li', {}, h('span', { text: x.what }), h('span', { text: when(x.at) }))))));
+      box.replaceChildren(...parts.filter(Boolean));
+    }).catch((e) => box.replaceChildren(errorBox(e)));
+  }
+
+  // ---------------------------------------------------------------- academy
+  const AC_STATUS = { draft: 'Draft', review: 'Waiting for review', published: 'Live', archived: 'Archived' };
+  function renderAcademy() {
+    const body = h('div', { class: 'adm-view' }, loading()); view.append(body);
+    function load() {
+      api('/admin/api/academy').then((d) => {
+        const m = d.can_manage, parts = [];
+        const catName = Object.fromEntries(d.categories.map((c) => [c.id, c.name]));
+        const review = d.courses.filter((c) => c.status === 'review');
+        const total = d.courses.reduce((a, c) => a + (c.revenue || 0), 0);
+        parts.push(h('div', { class: 'adm-kpis' }, [['Live courses', d.courses.filter((c) => c.status === 'published').length], ['Waiting for review', review.length],
+          ['Learners', d.courses.reduce((a, c) => a + c.learners, 0)], ['Completed', d.courses.reduce((a, c) => a + c.completed, 0)], ['Course sales', money(total, 'NGN')]]
+          .map(([k, v]) => h('div', { class: 'adm-kpi' }, h('span', { text: k }), h('b', { text: typeof v === 'number' ? num(v) : v })))));
+        const rows = d.courses.map((c) => h('tr', {},
+          h('td', {}, h('a', { href: `/academy/learn/${c.id}`, target: '_blank', rel: 'noopener' }, c.title), h('small', { text: `${catName[c.category] || 'No category'} · ${(c.instructor_emails || []).join(', ')}` })),
+          h('td', {}, h('span', { class: 'adm-tag ' + (c.status === 'published' ? 'is-good' : c.status === 'review' ? 'is-warn' : ''), text: AC_STATUS[c.status] })),
+          h('td', { class: 'adm-num', text: c.price ? money(c.price, 'NGN') : 'Free' }),
+          h('td', { class: 'adm-num', text: `${num(c.learners)} / ${num(c.completed)}` }),
+          h('td', { class: 'adm-num', text: money(c.revenue, 'NGN') }),
+          h('td', {}, m ? h('span', { class: 'adm-inline' },
+            c.status !== 'published' ? h('button', { class: 'adm-btn adm-btn-sm', type: 'button', onclick: () => setStatus(c, 'published') }, 'Publish') : null,
+            c.status === 'review' ? h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => {
+              const note = h('textarea', { class: 'adm-input', rows: 4, placeholder: 'What the instructor should change' });
+              confirmBox({ title: 'Send back to the instructor', ok: 'Send back', body: [note], onConfirm: async () => { await api(`/admin/api/academy/courses/${c.id}/status`, { body: { status: 'draft', note: note.value } }); toast('Sent back.'); load(); } });
+            } }, 'Ask for changes') : null,
+            c.status === 'published' ? h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => setStatus(c, 'archived') }, 'Archive') : null,
+            h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: () => {
+              const email = h('input', { class: 'adm-input', type: 'email', placeholder: 'Their Omixa account email' });
+              confirmBox({ title: `Enrol someone in “${c.title}”`, ok: 'Enrol', body: [h('p', { text: 'For scholarships, partners, or making up for a problem. No payment is taken.' }), email],
+                onConfirm: async () => { await api(`/admin/api/academy/courses/${c.id}/enroll`, { body: { email: email.value } }); toast('Enrolled.'); load(); } });
+            } }, 'Enrol someone')) : null)));
+        async function setStatus(c, status) { try { await api(`/admin/api/academy/courses/${c.id}/status`, { body: { status } }); toast(status === 'published' ? 'Live.' : 'Archived.'); load(); } catch (ex) { toast(ex.message); } }
+        parts.push(card('Courses', rows.length ? h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Course'), h('th', {}, 'Status'), h('th', {}, 'Price'), h('th', {}, 'Learners / completed'), h('th', {}, 'Sales'), h('th', {}, ''))), h('tbody', {}, rows)))
+          : empty('No courses yet. Add an instructor, and they can start building.')));
+        const catIn = h('input', { class: 'adm-input', type: 'text', placeholder: 'For example: Research methods' });
+        const insIn = h('input', { class: 'adm-input', type: 'email', placeholder: 'Their Omixa account email' });
+        const catList = h('ul', { class: 'adm-list' }, d.categories.map((c) => h('li', {}, h('span', { text: c.name }),
+          m ? h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: async () => { try { await api('/admin/api/academy/categories', { body: { remove: c.id } }); load(); } catch (ex) { toast(ex.message); } } }, 'Remove') : null)));
+        const catForm = m ? h('form', { class: 'adm-filters', onsubmit: async (e) => { e.preventDefault(); try { await api('/admin/api/academy/categories', { body: { name: catIn.value } }); load(); } catch (ex) { toast(ex.message); } } }, catIn, h('button', { class: 'adm-btn', type: 'submit' }, 'Add')) : null;
+        const insList = h('ul', { class: 'adm-list' }, d.instructors.map((i) => h('li', {}, h('span', { text: `${i.name || ''} ${i.email}` }),
+          m ? h('button', { class: 'adm-btn adm-btn-ghost adm-btn-sm', type: 'button', onclick: async () => { await api('/admin/api/academy/instructors', { body: { email: i.email, on: false } }); load(); } }, 'Remove') : null)));
+        const insForm = m ? h('form', { class: 'adm-filters', onsubmit: async (e) => { e.preventDefault(); try { await api('/admin/api/academy/instructors', { body: { email: insIn.value, on: true } }); toast('They can now build courses at /academy/teach.'); load(); } catch (ex) { toast(ex.message); } } }, insIn, h('button', { class: 'adm-btn', type: 'submit' }, 'Make instructor')) : null;
+        parts.push(h('div', { class: 'adm-grid' }, h('div', { class: 'adm-span-6' }, card('Categories', catList, catForm)), h('div', { class: 'adm-span-6' }, card('Instructors', insList, insForm))));
+        body.replaceChildren(...parts);
+      }).catch((e) => body.replaceChildren(errorBox(e, load)));
+    }
+    load();
   }
 
   // ---------------------------------------------------------------- staff
@@ -399,20 +777,21 @@
   async function setRole(email, role, after) { try { await api('/admin/api/staff', { body: { email, role } }); toast('Role updated.'); } catch (e) { toast(e.message); } after(); }
 
   // ---------------------------------------------------------------- audit
-  const ACTIONS = { 'user.viewed': 'Opened an account', 'user.suspended': 'Suspended an account', 'user.banned': 'Banned an account', 'user.restored': 'Restored an account', 'user.deleted': 'Deleted an account',
-    'users.exported': 'Exported accounts', 'staff.role_changed': 'Changed a staff role', 'admin.login': 'Operator signed in', 'jobs.purged': 'Purged expired files', 'payment.granted': 'Payment gave Pro' };
+  const ACTIONS = { 'user.viewed': 'Opened an account', 'user.suspended': 'Suspended an account', 'user.banned': 'Banned an account', 'user.restored': 'Restored an account', 'user.deleted': 'Deleted an account', 'user.pilot_granted': 'Gave free Pro', 'user.pilot_removed': 'Ended free Pro', 'payment.old_subscription_closed': 'Closed the old plan after a switch', 'payment.old_subscription_pending': 'Old plan not closed yet (will retry)',
+    'users.exported': 'Exported accounts', 'staff.role_changed': 'Changed a staff role', 'admin.login': 'Operator signed in', 'jobs.purged': 'Purged expired files', 'payment.granted': 'Payment gave Pro',
+    'plan.settings_changed': 'Changed plan limits', 'inst.created': 'Added an institution', 'academy.course_published': 'Published a course', 'academy.course_draft': 'Sent a course back', 'academy.course_archived': 'Archived a course', 'academy.instructor_added': 'Made someone an instructor', 'academy.instructor_removed': 'Removed an instructor', 'academy.paid': 'Course bought', 'academy.enrolled': 'Enrolled in a course', 'academy.completed': 'Completed a course', 'academy.staff_enrolled': 'Enrolled someone in a course', 'academy.category_added': 'Added a course category', 'storage.drive_connected': 'Connected Google Drive storage', 'storage.drive_disconnected': 'Disconnected Google Drive storage', 'research.requested': 'Asked for research help', 'research.quoted': 'Quoted a research request', 'research.declined': 'Declined a research request', 'research.paid': 'Research request paid', 'research.assigned': 'Assigned a specialist', 'research.delivered': 'Delivered research work', 'research.refunded': 'Recorded a research refund', 'research.file_opened': 'Opened a research file', 'research.dataset_opened': 'Opened data shared by a client', 'research.payment_mismatch': 'Research payment amount didn’t match', 'inst.updated': 'Changed an institution', 'inst.payment_recorded': 'Recorded an institution payment', 'inst.member_joined': 'Someone joined an institution', 'inst.role_changed': 'Changed an institution role', 'inst.member_removed': 'Removed someone from an institution', 'inst.member_left': 'Someone left an institution', 'inst.invite_created': 'Made an institution invite', 'inst.member_updated': 'Changed an institution member', 'inst.unit_added': 'Added a faculty or department', 'inst.unit_removed': 'Removed a faculty or department', 'plan.transition_created': 'Announced a plan change', 'plan.transition_cancelled': 'Cancelled a plan change', 'user.grace_extended': 'Extended old terms for an account' };
   function auditTable(rows, compact) {
     if (!rows.length) return null;
     return h('div', { class: 'adm-table-wrap' }, h('table', { class: 'adm-table' },
       h('thead', {}, h('tr', {}, h('th', {}, 'When'), compact ? null : h('th', {}, 'Who'), h('th', {}, 'What'), h('th', { class: 'adm-hide-sm' }, 'Details'))),
       h('tbody', {}, rows.map((r) => h('tr', {}, h('td', { text: when(r.ts) }), compact ? null : h('td', { text: r.actor_label || r.actor || '–' }),
         h('td', {}, ACTIONS[r.action] || r.action, r.target_label ? h('small', { text: r.target_label }) : null),
-        h('td', { class: 'adm-hide-sm' }, h('small', { text: Object.entries(r.meta || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${v}`).join(' · ') })))))));
+        h('td', { class: 'adm-hide-sm' }, h('small', { text: Object.entries(r.meta || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') })))))));
   }
   const af = { action: '', offset: 0, limit: 50 };
   function renderAudit() {
     const list = h('div', {});
-    tools.append(select('Show', [['', 'Everything'], ['user.', 'Account actions'], ['staff.', 'Staff changes'], ['users.exported', 'Exports'], ['admin.', 'Operator sign-ins'], ['payment.', 'Payments'], ['jobs.', 'File clean-up']], af.action, (v) => { af.action = v; af.offset = 0; load(); }));
+    tools.append(select('Show', [['', 'Everything'], ['user.', 'Account actions'], ['staff.', 'Staff changes'], ['users.exported', 'Exports'], ['admin.', 'Operator sign-ins'], ['payment.', 'Payments'], ['plan.', 'Plan changes'], ['inst.', 'Institutions'], ['research.', 'Research help'], ['academy.', 'Academy'], ['storage.', 'File storage'], ['jobs.', 'File clean-up']], af.action, (v) => { af.action = v; af.offset = 0; load(); }));
     view.append(card(null, list));
     function load() {
       list.replaceChildren(loading());

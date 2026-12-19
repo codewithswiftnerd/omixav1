@@ -35,7 +35,8 @@
 .qn-empty { padding: 32px 24px; background: var(--white); border: 1px dashed var(--gray-200); border-radius: var(--radius-lg); }
 .qn-empty h2 { margin: 0 0 6px; }
 .qn-empty p { margin: 0 0 16px; color: var(--text-secondary); max-width: 56ch; }
-.qn-usage { margin-top: 14px; color: var(--text-muted); font-size: .88rem; }
+.qn-usage { margin-top: 14px; color: var(--text-muted); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.qn-usage a { color: var(--omixa-indigo); font-weight: 700; }
 @media (max-width: 640px) {
   .qn-item { grid-template-columns: 1fr auto; }
   .qn-item-actions { grid-column: 1 / -1; justify-content: flex-start; gap: 16px; }
@@ -112,6 +113,7 @@ textarea.qe-input { resize: vertical; min-height: 44px; }
   font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer; transition: background .15s, border-color .15s; }
 .qe-add-btn:hover, .qe-add-btn[aria-expanded="true"] { background: var(--omixa-tint); border-color: var(--omixa-violet); }
 .qe-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
+.qe-types[hidden] { display: none; }
 .qe-type { display: grid; gap: 2px; text-align: left; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--white); font: inherit; cursor: pointer;
   color: var(--text-primary); transition: border-color .12s, background .12s; }
 .qe-type:hover, .qe-type:focus-visible { border-color: var(--omixa-violet); background: var(--omixa-tint); }
@@ -167,6 +169,12 @@ textarea.qe-input { resize: vertical; min-height: 44px; }
 .qe-qr img { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--white); flex: none; }
 .qe-code { font-size: .85rem; color: var(--text-secondary); margin-bottom: 6px; }
 /* responses */
+.qe-todata { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; border-color: var(--omixa-violet-light); background: var(--omixa-tint); }
+.qe-todata > div { display: grid; gap: 2px; flex: 1 1 300px; }
+.qe-todata-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qe-rs-select { width: auto; min-width: 180px; padding: 6px 10px; }
+.qe-check.is-locked { opacity: .75; cursor: default; }
+.qe-check small a { color: var(--omixa-indigo); font-weight: 700; }
 .qe-resp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .qe-resp-head h2 { margin: 0; }
 .qe-resp-head .hint { margin: 2px 0 0; }

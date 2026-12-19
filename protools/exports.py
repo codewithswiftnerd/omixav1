@@ -1,4 +1,5 @@
-"""Codebook (data dictionary) and statistics-software exports (Omixa Pro).
+"""Codebook (data dictionary) and statistics-software exports. SPSS (.sav and the syntax bundle) is free;
+Stata and the full codebook come with Omixa Pro (accounts/features.py).
 
   codebook_rows / codebook_xlsx  every column: short variable name, original question, type, codes and labels,
                                  range, answered / skipped
@@ -115,6 +116,26 @@ def stata_dta(df: pd.DataFrame) -> bytes:
     buf = io.BytesIO()
     coded.to_stata(buf, write_index=False, variable_labels=var_labels, value_labels=value_labels, version=118)
     return buf.getvalue()
+
+
+def spss_sav(df: pd.DataFrame, dataset_name: str) -> bytes:
+    """A real SPSS .sav file (free): coded answers with value labels, question text as variable labels,
+    measurement levels set. Uses the same writer as Omixa Forms (questionnaires/spss.py)."""
+    from questionnaires import spss
+    coded, p = coded_frame(df)
+    rows = coded.astype(object).where(coded.notna(), None).to_dict("records")
+    vs = []
+    for it in p:
+        var = it["var"]
+        get = (lambda var: lambda r: r.get(var))(var)
+        if it["kind"] in ("categorical", "likert") and it["codes"]:
+            vs.append(spss.Var(var, it["label"], fmt=(spss.FMT_F, 3, 0), labels={int(c): str(lab) for lab, c in it["codes"].items()},
+                               measure=spss.ORDINAL if it["kind"] == "likert" else spss.NOMINAL, value=get))
+        elif it["kind"] == "numeric":
+            vs.append(spss.Var(var, it["label"], fmt=(spss.FMT_F, 12, 2), measure=spss.SCALE, value=get))
+        else:
+            vs.append(spss.Var(var, it["label"], width=spss.MAX_STR, value=lambda r, get=get: get(r) or None))
+    return spss.write_variables(dataset_name, vs, rows)
 
 
 def _sps_quote(s: str) -> str:

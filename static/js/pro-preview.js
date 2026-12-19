@@ -60,12 +60,13 @@ window.OmixaPreview = (function () {
 
   function exportCard(cb, pro) {
     return `<article class="pv-card">
-      <header>${ico("chart")}<div><h3>Codebook, SPSS &amp; Stata</h3><p>Every column labelled and coded, ready to analyse.</p></div></header>
+      <header>${ico("chart")}<div><h3>SPSS, Stata &amp; codebook</h3><p>Every column labelled and coded, ready to analyse. The SPSS file is free.</p></div></header>
       ${table(cb.columns.slice(0, 4), cb.rows.map(r => r.slice(0, 4)), pro ? '' : 'pv-fade')}
       <p class="pv-note">${esc(cb.total)} columns described.</p>
-      <div class="pv-actions">${pro ? `<a class="kz-btn kz-btn-sm" href="${base()}/api/pro/${job}/spss.zip">SPSS</a>
-        <a class="kz-btn kz-btn-sm" href="${base()}/api/pro/${job}/export.dta">Stata</a>
-        <a class="kz-btn kz-btn-soft kz-btn-sm" href="${base()}/api/pro/${job}/codebook.xlsx">Codebook</a>` : lock()}</div>
+      <div class="pv-actions"><a class="kz-btn kz-btn-sm" href="${base()}/api/pro/${job}/spss.sav">SPSS file (.sav)</a>
+        <a class="kz-btn kz-btn-soft kz-btn-sm" href="${base()}/api/pro/${job}/spss.zip">SPSS syntax</a>
+        ${pro ? `<a class="kz-btn kz-btn-sm" href="${base()}/api/pro/${job}/export.dta">Stata</a>
+        <a class="kz-btn kz-btn-soft kz-btn-sm" href="${base()}/api/pro/${job}/codebook.xlsx">Full codebook</a>` : lock('Stata and the full codebook with Pro')}</div>
     </article>`;
   }
 
@@ -88,9 +89,14 @@ window.OmixaPreview = (function () {
     if (!box || !data) return;
     const pro = data.is_pro;
     if (!open) {
-      box.innerHTML = `<button type="button" class="pv-open" id="pvOpen">
-        <span><b>See what Pro gives you for this file</b><em>Thesis tables, ask-your-data, certificate, SPSS export. One tap, no sign-up.</em></span></button>`;
+      box.innerHTML = `<div class="pv-spss"><span><b>Analysing in SPSS?</b> Download this cleaned file with labels and codes already set. Free.</span>
+        <span class="pv-spss-btns"><a class="kz-btn kz-btn-sm" href="${base()}/api/pro/${job}/spss.sav">SPSS file (.sav)</a>
+        <a class="kz-btn kz-btn-soft kz-btn-sm" href="${base()}/api/pro/${job}/spss.zip">SPSS syntax</a>
+        <button type="button" class="kz-btn kz-btn-soft kz-btn-sm" id="pvToResearch">Add to a research project</button></span></div>
+        <button type="button" class="pv-open" id="pvOpen">
+        <span><b>See what Pro gives you for this file</b><em>Chapter 4 tables, ask your data, a certificate, Stata and the full codebook. One tap, no sign-up.</em></span></button>`;
       document.getElementById('pvOpen').addEventListener('click', () => { open = true; render(); box.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      document.getElementById('pvToResearch').addEventListener('click', toResearch);
       return;
     }
     box.innerHTML = `<div class="pv-head"><p class="kz-eyebrow">${pro ? 'Your Pro toolkit' : 'Pro preview'}</p>
@@ -152,6 +158,37 @@ window.OmixaPreview = (function () {
       try { await OmixaTool.rerun({ leave_as_is: Array.from(new Set(prev.concat([col]))) }); }
       catch (err) { btn.disabled = false; btn.textContent = 'Put back'; }
     });
+  }
+
+  // Omixa Data -> Omixa Research: keep a copy of this cleaned file in a research project (cleaning jobs are temporary).
+  async function toResearch(e) {
+    const btn = e.currentTarget;
+    const r = await fetch(`${base()}/api/research/`, { credentials: 'include' });
+    if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/research'); return; }
+    const d = await r.json().catch(() => ({ mine: [] }));
+    const wrap = btn.parentElement;
+    const sel = document.createElement('select');
+    sel.className = 'qe-input pv-rs-select';
+    sel.innerHTML = (d.mine || []).map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('') + '<option value="__new">New project…</option>';
+    const go = document.createElement('button');
+    go.type = 'button'; go.className = 'kz-btn kz-btn-sm'; go.textContent = 'Add';
+    go.addEventListener('click', async () => {
+      go.disabled = true;
+      let pid = sel.value;
+      if (pid === '__new') {
+        const t = prompt('Project title', 'My research project');
+        if (!t) { go.disabled = false; return; }
+        const c = await fetch(`${base()}/api/research/`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t }) });
+        const cj = await c.json().catch(() => ({}));
+        if (!c.ok) { alert(cj.error || 'Could not create the project.'); go.disabled = false; return; }
+        pid = cj.project.id;
+      }
+      const a = await fetch(`${base()}/api/research/${pid}/datasets`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job }) });
+      const aj = await a.json().catch(() => ({}));
+      if (!a.ok) { alert(aj.error || 'Could not add it.'); go.disabled = false; return; }
+      wrap.innerHTML = `<a class="kz-btn kz-btn-sm" href="/research/${esc(pid)}?tab=data">Added. Open the project</a>`;
+    });
+    btn.replaceWith(sel, go);
   }
 
   async function show(jobId, summary, body) {

@@ -228,6 +228,7 @@ def clean_settings(raw) -> dict:
         "one_per_device": bool(raw.get("one_per_device")),
         "show_progress": raw.get("show_progress") is not False,
         "accent": raw.get("accent") if raw.get("accent") in ACCENTS else "violet",
+        "hide_branding": bool(raw.get("hide_branding")),
     }
 
 
@@ -320,14 +321,14 @@ def _check(q: dict, v):
             if not other:
                 raise ValueError("Please type your other answer.")
             return {"other": other}
-        if v not in ids:
+        if not isinstance(v, str) or v not in ids:
             raise ValueError("Please choose one of the options.")
         return v
     if t == "multi_choice":
         if not isinstance(v, dict):
             v = {"selected": v}
         sel = v.get("selected") or []
-        if not isinstance(sel, list) or any(x not in ids for x in sel):
+        if not isinstance(sel, list) or any(not isinstance(x, str) or x not in ids for x in sel):
             raise ValueError("Please choose from the options.")
         sel = list(dict.fromkeys(sel))
         other = _s(v.get("other"), OPTION_LEN) if q.get("other") else ""

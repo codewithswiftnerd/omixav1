@@ -30,7 +30,7 @@ def get_team():
         return jsonify({"role": "member", "team": {"name": t.get("name"), "owner_email": t.get("owner_email"),
                                                    "members": len(t.get("members") or []) + 1, "seats": t.get("seats")}})
     return jsonify({"role": "none", "can_create": bool(teams.owner_active(store, uid)), "seats": Config.TEAM_SEATS,
-                    "price_usd": Config.PRICE_USD_TEAM, "plan_available": bool(Config.PAYSTACK_PLAN_TEAM)})
+                    "price_usd": Config.PRICE_USD_TEAM, "price_ngn": _team_ngn(), "plan_available": bool(Config.PAYSTACK_PLAN_TEAM)})
 
 
 def _run(fn, *args):
@@ -76,3 +76,8 @@ def leave():
 @team_pages_bp.get("/team")
 def team_page():
     return render_template("team.html")
+
+
+def _team_ngn() -> int:
+    from accounts import prices
+    return prices.get("team.price")

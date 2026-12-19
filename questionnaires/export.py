@@ -50,22 +50,25 @@ def _cell(q, row_id, answers):
     return model.answer_label(q, v)
 
 
-def rows(doc: dict, responses: list[dict], use_vars: bool = False):
+def rows(doc: dict, responses: list[dict], use_vars: bool = False, meta: bool = True):
     cols = columns(doc["questions"], use_vars)
-    yield ["Response", "Submitted (UTC)", "Time taken (seconds)", "Device"] + [c[0] for c in cols]
+    head = ["Response", "Submitted (UTC)", "Time taken (seconds)", "Device"] if meta else []
+    yield head + [c[0] for c in cols]
     for n, r in enumerate(responses, 1):
-        ts = datetime.fromtimestamp(r.get("submitted_at") or 0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         ans = r.get("answers") or {}
-        yield [n, ts, r.get("duration_s") if r.get("duration_s") is not None else "", r.get("device") or ""] + \
-              [_safe(_cell(q, row_id, ans)) for _, q, row_id in cols]
+        front = []
+        if meta:
+            ts = datetime.fromtimestamp(r.get("submitted_at") or 0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            front = [n, ts, r.get("duration_s") if r.get("duration_s") is not None else "", r.get("device") or ""]
+        yield front + [_safe(_cell(q, row_id, ans)) for _, q, row_id in cols]
 
 
-def to_csv(doc, responses, use_vars=False) -> bytes:
+def to_csv(doc, responses, use_vars=False, meta=True, bom=True) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf)
-    for row in rows(doc, responses, use_vars):
+    for row in rows(doc, responses, use_vars, meta):
         w.writerow(row)
-    return ("\ufeff" + buf.getvalue()).encode("utf-8")      # BOM so Excel reads accents and naira signs correctly
+    return (("\ufeff" if bom else "") + buf.getvalue()).encode("utf-8")      # BOM so Excel reads accents and naira signs
 
 
 def to_xlsx(doc, responses, use_vars=False) -> bytes:

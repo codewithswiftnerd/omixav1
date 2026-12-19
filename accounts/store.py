@@ -67,6 +67,48 @@ class MemoryStore:
         with self._lock:
             return [(u, dict(d)) for u, docs in self.__dict__.setdefault("docs", {}).get(kind, {}).items() for d in docs.values()]
 
+    # shared records (settings, plan transitions, institutions, courses, research projects).
+    # coll -> id -> record. Every record carries id, created_at, updated_at.
+    def rec_get(self, coll, rid):
+        with self._lock:
+            r = self.__dict__.setdefault("recs", {}).get(coll, {}).get(rid)
+        return copy.deepcopy(r) if r else None
+
+    def rec_put(self, coll, rid, data, merge=False):
+        now = time.time()
+        rid = rid or uuid.uuid4().hex[:16]
+        with self._lock:
+            bucket = self.__dict__.setdefault("recs", {}).setdefault(coll, {})
+            old = bucket.get(rid) or {}
+            doc = {**old, **copy.deepcopy(data)} if merge else copy.deepcopy(data)
+            doc.update(id=rid, created_at=old.get("created_at", now), updated_at=now)
+            bucket[rid] = doc
+        return copy.deepcopy(doc)
+
+    def rec_delete(self, coll, rid):
+        with self._lock:
+            return self.__dict__.setdefault("recs", {}).get(coll, {}).pop(rid, None) is not None
+
+    def rec_find(self, coll, where=None, limit=1000):
+        """Records whose fields equal every value in `where` (newest first)."""
+        where = where or {}
+        with self._lock:
+            rows = [copy.deepcopy(r) for r in self.__dict__.setdefault("recs", {}).get(coll, {}).values()
+                    if all(r.get(k) == v for k, v in where.items())]
+        rows.sort(key=lambda r: -r.get("created_at", 0))
+        return rows[:limit]
+
+    # monthly usage counters (e.g. questionnaire responses per owner per month)
+    def incr_usage(self, uid, key, n=1):
+        with self._lock:
+            u = self.__dict__.setdefault("usage", {})
+            u[(uid, key)] = u.get((uid, key), 0) + n
+            return u[(uid, key)]
+
+    def get_usage(self, uid, key):
+        with self._lock:
+            return self.__dict__.setdefault("usage", {}).get((uid, key), 0)
+
     # questionnaire links (public id -> owner) and responses. Responses live under the owner's questionnaire;
     # the counter lives on the link so saving the questionnaire never overwrites it.
     def put_form_link(self, public_id, uid, qid):
@@ -482,6 +524,44 @@ class FirestoreStore:
 
     def all_docs(self, kind):
         return [(d.to_dict().get("uid"), d.to_dict()) for d in self.db.collection_group(kind).limit(5000).stream()]
+
+    def rec_get(self, coll, rid):
+        d = self.db.collection(coll).document(rid).get()
+        return d.to_dict() if d.exists else None
+
+    def rec_put(self, coll, rid, data, merge=False):
+        now = time.time()
+        rid = rid or uuid.uuid4().hex[:16]
+        ref = self.db.collection(coll).document(rid)
+        old = ref.get()
+        old = old.to_dict() if old.exists else {}
+        doc = {**old, **data} if merge else dict(data)
+        doc.update(id=rid, created_at=old.get("created_at", now), updated_at=now)
+        ref.set(doc)
+        return doc
+
+    def rec_delete(self, coll, rid):
+        ref = self.db.collection(coll).document(rid)
+        if not ref.get().exists:
+            return False
+        ref.delete()
+        return True
+
+    def rec_find(self, coll, where=None, limit=1000):
+        q = self.db.collection(coll)
+        for k, v in (where or {}).items():          # equality filters only: no composite index needed
+            q = q.where(k, "==", v)
+        rows = [d.to_dict() for d in q.limit(limit).stream()]
+        rows.sort(key=lambda r: -r.get("created_at", 0))
+        return rows
+
+    def incr_usage(self, uid, key, n=1):
+        self.db.collection("users").document(uid).collection("usage").document(key).set(
+            {"count": self._firestore.Increment(n), "updated_at": time.time()}, merge=True)
+
+    def get_usage(self, uid, key):
+        d = self.db.collection("users").document(uid).collection("usage").document(key).get()
+        return int((d.to_dict() or {}).get("count") or 0) if d.exists else 0
 
     # questionnaires: public links (top-level, holds the response counter) and responses (under the questionnaire)
     def _links(self):

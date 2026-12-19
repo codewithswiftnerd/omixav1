@@ -135,6 +135,7 @@
 .adm-dialog h3 { margin: 0; font-size: 1.15rem; }
 .adm-dialog p { margin: 0; color: var(--text-secondary); line-height: 1.5; }
 .adm-dialog label { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; }
+.adm-dialog label + label, .adm-dialog p + label { margin-top: 12px; }
 .adm-dialog label.is-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 500; }
 .adm-dialog textarea { min-height: 70px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; resize: vertical; }
 .adm-dialog-err { color: var(--danger-ink); font-size: .9rem; }
@@ -173,3 +174,22 @@
   .adm-filters label .adm-input { flex: 1 1 120px; }
 }
 @media (prefers-reduced-motion: reduce) { .adm-side { transition: none; } .adm-loading::after, .adm-skeleton { animation: none; } }
+
+/* plans and limits */
+.adm-card .adm-note + .adm-table-wrap, .adm-card .adm-note + .adm-row-end, .adm-card .adm-note + .adm-list { margin-top: 12px; }
+.adm-list + .adm-note, .adm-table-wrap + .adm-row-end { margin-top: 12px; }
+.adm-row-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 12px; }
+.adm-row-end .adm-dialog-err { margin: 0; }
+.adm-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adm-btn-sm { padding: 6px 12px; font-size: .85rem; }
+input.adm-input.adm-num { width: 120px; }
+.adm-dialog textarea.adm-input { resize: vertical; font: inherit; }
+.adm-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+.adm-dialog h3.adm-sub { margin: 18px 0 8px; font-size: .95rem; }
+.adm-dialog .adm-btn-sm { margin-top: 8px; }
+.adm-pre { white-space: pre-wrap; margin: 0; }
+.adm-price-group { margin-top: 14px; }
+.adm-price-group h4 { margin: 0 0 8px; font-size: .95rem; }
+.adm-price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.adm-price { display: grid; gap: 4px; font-size: .88rem; }
+.adm-price small { color: var(--text-secondary); font-size: .78rem; }

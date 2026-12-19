@@ -1,9 +1,7 @@
-/* Home page "Everything else in Omixa Pro": a tab list. Plays through the features by itself while it is on
+/* Home page tab lists ("From questionnaire to Chapter 4", "Everything else in Omixa Pro"). Plays through the features by itself while it is on
    screen (a thin bar under the current one shows the time left) and stops for good once the visitor picks one.
    Arrow keys move between tabs. */
-(function () {
-  var body = document.querySelector('[data-tk]');
-  if (!body) return;
+[].forEach.call(document.querySelectorAll('[data-tk]'), function (body) {
   var tabs = [].slice.call(body.querySelectorAll('.tk-tab'));
   var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var DUR = 5200, timer = null, auto = !reduced, visible = false, idx = 0;
@@ -48,4 +46,4 @@
       visible = entries[0].isIntersecting; schedule();
     }, { threshold: 0.35 }).observe(body);
   }
-})();
+});

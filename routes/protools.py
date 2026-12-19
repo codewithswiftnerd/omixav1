@@ -64,6 +64,24 @@ def _load(job_id):
         return None, (jsonify({"error": str(exc)}), 409)
 
 
+def _feature_gate(feature: str):
+    """For features that are free today: allowed unless a plan change has moved them to Pro (after 30 days'
+    notice) and this account has no grace. Records first use, which decides grace if that ever happens."""
+    from accounts import features
+    uid = auth.current_uid()
+    user = None
+    if uid:
+        try:
+            user = get_store().get_user(uid)
+        except Exception:
+            user = None
+    if not features.can(user, feature):
+        return jsonify({"error": "This now comes with Omixa Pro.", "upgrade_required": True}), 402
+    if user:
+        features.use(user, feature)
+    return None
+
+
 def _pro_gate():
     if not _is_pro():
         return jsonify({"error": "This comes with Omixa Pro.", "upgrade_required": True}), 402
@@ -97,7 +115,7 @@ def preview(job_id):
         "certificate": {"rows_in": job.get("rows_in"), "rows_out": job.get("rows_out"),
                         "score_before": plain.get("before"), "score_after": plain.get("after"),
                         "fixed": [x.get("text") for x in plain.get("fixed", [])][:4]},
-        "exports": {"formats": ["SPSS (.sps + data)", "Stata (.dta)", "Codebook (.xlsx)"]},
+        "exports": {"free": ["SPSS (.sav)", "SPSS syntax (.sps + data)"], "pro": ["Stata (.dta)", "Codebook (.xlsx)"]},
     })
 
 
@@ -142,12 +160,26 @@ def stata(job_id):
     return _download(exports.stata_dta(df), f"{_stem(job_id)}.dta", "application/x-stata-dta")
 
 
-@protools_bp.get("/<job_id>/spss.zip")
-def spss(job_id):
+@protools_bp.get("/<job_id>/spss.sav")
+def spss_file(job_id):
+    """Free: a ready SPSS file with labels (accounts/features.py, "data.spss")."""
     df, err = _load(job_id)
     if err:
         return err
-    gate = _pro_gate()
+    gate = _feature_gate("data.spss")
+    if gate:
+        return gate
+    return _download(exports.spss_sav(df, metadata_db.get_job_filename(job_id) or "dataset"),
+                     f"{_stem(job_id)}.sav", "application/x-spss-sav")
+
+
+@protools_bp.get("/<job_id>/spss.zip")
+def spss(job_id):
+    """Free: SPSS syntax file plus coded data, for people who prefer to run the import themselves."""
+    df, err = _load(job_id)
+    if err:
+        return err
+    gate = _feature_gate("data.spss")
     if gate:
         return gate
     return _download(exports.spss_bundle(df, metadata_db.get_job_filename(job_id) or "dataset"),

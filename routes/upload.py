@@ -40,7 +40,7 @@ def _too_big(limit, is_pro):
     mb = limit // (1024 * 1024)
     msg = f"This file is over the {mb} MB limit for your plan."
     if not is_pro:
-        msg += f" Omixa Pro raises it to {Config.PRO_MAX_UPLOAD_MB} MB."
+        msg += f" Omixa Pro raises it to {max_upload_bytes(True) // (1024 * 1024)} MB."
     return jsonify({"error": msg, "upgrade_required": not is_pro}), 402 if not is_pro else 413
 
 
@@ -51,6 +51,42 @@ def _stream_size(file) -> int:
     size = stream.tell()
     stream.seek(pos)
     return size
+
+
+def job_from_bytes(data: bytes, ext: str, display_name: str, uid: str | None) -> str | None:
+    """Stores a file Omixa generated itself (e.g. questionnaire responses) as a fresh upload owned by this
+    browser session, exactly like a normal upload, so the cleaner, credits and Pro tools treat it the same.
+    Returns the job id, or None if it could not be stored."""
+    owner_hash = current_session_hash()
+    if object_storage.is_remote():
+        import io
+        job_id = str(uuid.uuid4())
+        try:
+            object_storage.get_storage().put_fileobj(object_storage.source_key(job_id, ext), io.BytesIO(data),
+                                                     content_type="text/csv" if ext == "csv" else "application/octet-stream")
+        except object_storage.StorageError:
+            logger.exception("Could not store generated file for job %s", job_id)
+            return None
+        if not metadata_db.record_upload(job_id=job_id, session_hash=owner_hash, ext=ext, filename=display_name,
+                                         size_bytes=len(data), owner_uid=uid, request_id=get_request_id()):
+            object_storage.get_storage().delete_job(job_id)
+            return None
+        return job_id
+    job_id = create_job_dir()
+    set_job_owner(job_id, owner_hash)
+    try:
+        from utils.file_handler import job_dir_path
+        with open(os.path.join(job_dir_path(job_id), f"source.{ext}"), "wb") as f:
+            f.write(data)
+        with open(os.path.join(job_dir_path(job_id), "original_name"), "w", encoding="utf-8") as f:
+            f.write(display_name)
+    except OSError:
+        logger.exception("Could not save generated file for job %s", job_id)
+        delete_job(job_id)
+        return None
+    metadata_db.record_upload(job_id=job_id, session_hash=owner_hash, ext=ext, filename=display_name,
+                              size_bytes=len(data), owner_uid=uid, request_id=get_request_id())
+    return job_id
 
 
 @upload_bp.post("/")

@@ -139,6 +139,10 @@ class Config:
     SESSION_COOKIE_SAMESITE = os.environ.get("OMIXA_SESSION_SAMESITE", "Lax")
     SESSION_COOKIE_SECURE = _env_flag("OMIXA_SESSION_SECURE", _IS_PRODUCTION)
     PERMANENT_SESSION_LIFETIME = 60 * 60 * 12  # 12 hours
+    # Only send the cookie when the session changes. With Flask's default (refresh on every response), a request
+    # that was already in flight when someone signed in could write the old signed-out cookie back and silently
+    # sign them out. Activity still extends the session: utils/session.ensure_session touches it once an hour.
+    SESSION_REFRESH_EACH_REQUEST = False
 
     # --- Admin --------------------------------------------------------
     # Single operator account. With either unset, /admin fails closed
@@ -155,12 +159,13 @@ class Config:
     # Other staff are given roles from the admin dashboard by a Super Admin.
     SUPER_ADMIN_EMAILS = tuple(e.strip().lower() for e in os.environ.get("OMIXA_SUPER_ADMIN_EMAILS", "").split(",") if e.strip())
 
-    # Questionnaires (Omixa's own form builder). Free accounts get a few forms with a response cap; Pro is
-    # effectively unlimited. All overridable from the environment.
-    QNR_FREE_MAX_FORMS = int(os.environ.get("OMIXA_QNR_FREE_MAX_FORMS", "3"))
-    QNR_FREE_MAX_RESPONSES = int(os.environ.get("OMIXA_QNR_FREE_MAX_RESPONSES", "100"))
-    QNR_PRO_MAX_FORMS = int(os.environ.get("OMIXA_QNR_PRO_MAX_FORMS", "200"))
-    QNR_PRO_MAX_RESPONSES = int(os.environ.get("OMIXA_QNR_PRO_MAX_RESPONSES", "50000"))
+    # Questionnaires (Omixa Forms). Free stays useful for a whole thesis survey: unlimited drafts, 10 live forms,
+    # 2,000 responses a month across all forms. Costs behind these numbers: docs (Forms business model, section 3).
+    QNR_FREE_MAX_LIVE = int(os.environ.get("OMIXA_QNR_FREE_MAX_LIVE", "10"))
+    QNR_FREE_RESPONSES_PER_MONTH = int(os.environ.get("OMIXA_QNR_FREE_RESPONSES_PER_MONTH", "2000"))
+    QNR_PRO_MAX_LIVE = int(os.environ.get("OMIXA_QNR_PRO_MAX_LIVE", "200"))
+    QNR_PRO_RESPONSES_PER_MONTH = int(os.environ.get("OMIXA_QNR_PRO_RESPONSES_PER_MONTH", "50000"))
+    QNR_MAX_FORMS_TOTAL = int(os.environ.get("OMIXA_QNR_MAX_FORMS_TOTAL", "500"))      # drafts included; abuse ceiling only
     QNR_SUBMITS_PER_10_MIN = int(os.environ.get("OMIXA_QNR_SUBMITS_PER_10_MIN", "30"))   # per respondent address
 
     # Number of reverse proxies in front of the app whose X-Forwarded-For entry
@@ -230,6 +235,9 @@ class Config:
     # Prices are set in USD. The naira amount is derived from the live USD->NGN rate (utils/fx.py), so it follows the
     # dollar without a code change. PRICE_NGN_* are now only a last-resort fallback for when no rate can be fetched
     # (and the whole source of truth when OMIXA_FX_MODE=fixed). Leave them empty to rely on the live rate.
+    # Pro is sold as one-off naira passes (accounts/prices.py). Monthly/yearly auto-renew is off unless switched on
+    # here or in the admin dashboard (Plans > Prices).
+    SUBSCRIPTIONS_ON = os.environ.get("OMIXA_SUBSCRIPTIONS_ON", "0").strip().lower() in ("1", "true", "yes")
     PRICE_USD_MONTHLY = float(os.environ.get("OMIXA_PRICE_USD_MONTHLY", "5"))
     PRICE_USD_ANNUAL = float(os.environ.get("OMIXA_PRICE_USD_ANNUAL", "50"))
     PRICE_USD_TEAM = float(os.environ.get("OMIXA_PRICE_USD_TEAM", "45"))        # per month, for TEAM_SEATS people
@@ -328,6 +336,9 @@ class Config:
     QUEUED_STALE_SECONDS = int(os.environ.get("OMIXA_QUEUED_STALE_SECONDS", "120"))
     # Finished/abandoned job data is deleted by the worker reaper after this long.
     JOB_TTL_SECONDS = int(os.environ.get("OMIXA_JOB_TTL_SECONDS", str(60 * 30)))
+    # Omixa Research: projects per account (admin can change these in the dashboard)
+    RESEARCH_FREE_PROJECTS = int(os.environ.get("OMIXA_RESEARCH_FREE_PROJECTS", "3"))
+    RESEARCH_PRO_PROJECTS = int(os.environ.get("OMIXA_RESEARCH_PRO_PROJECTS", "50"))
 
     # ---- Pro batch processing (all server-enforced; every value is overridable by env) ----
     BATCH_MAX_FILES = int(os.environ.get("OMIXA_BATCH_MAX_FILES", "20"))

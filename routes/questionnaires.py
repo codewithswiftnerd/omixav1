@@ -9,7 +9,7 @@ import time
 
 from flask import Blueprint, Response, jsonify, render_template, request
 
-from accounts import auth
+from accounts import auth, features
 from accounts.store import get_store, store_error
 from questionnaires import export, model, service
 from utils import security
@@ -56,13 +56,14 @@ def edit_page(qid):
 def public_form(public_id):
     store = get_store()
     preview = request.args.get("preview") == "1"
-    state, title, reason = "open", "Questionnaire", None
+    state, title, reason, branding = "open", "Questionnaire", None, True
     try:
         if store is None:
             raise service.QError(store_error(), 503)
         link, doc, owner = service.load_public(store, public_id)
         title = doc.get("title") or title
-        reason = service.closed_reason(link, doc, owner)
+        reason = service.closed_reason(store, link, doc, owner)
+        branding = not ((doc.get("settings") or {}).get("hide_branding") and features.can(owner, "forms.hide_branding"))
         if preview and auth.current_uid() == link["uid"]:
             state, reason = "preview", None
         elif reason:
@@ -71,7 +72,8 @@ def public_form(public_id):
             state, reason = "closed", "You've already answered this questionnaire on this device. Thank you."
     except service.QError as exc:
         state, reason = "missing", exc.message if exc.status != 404 else "This questionnaire doesn't exist, or the link is incomplete."
-    resp = Response(render_template("form_public.html", public_id=public_id, state=state, reason=reason, title=title),
+    resp = Response(render_template("form_public.html", public_id=public_id, state=state, reason=reason, title=title,
+                                    branding=branding),
                     status=404 if state == "missing" else 200)
     resp.headers["X-Robots-Tag"] = "noindex"
     resp.headers["Cache-Control"] = "no-store"
@@ -110,7 +112,8 @@ def get_one(qid):
         store = get_store()
         doc = service.with_counts(store, service.get_owned(store, user["uid"], qid))
         return jsonify({"questionnaire": doc, "url": public_url(doc["public_id"]),
-                        "types": model.TYPES, "limits": service.limits(user)})
+                        "types": model.TYPES, "limits": service.limits(user, store),
+                        "plan": features.plan_summary(user)})
     except service.QError as exc:
         return _err(exc)
 
@@ -121,7 +124,7 @@ def save(qid):
     if err:
         return err
     try:
-        return jsonify({"questionnaire": service.save(get_store(), user["uid"], qid, _json_body())})
+        return jsonify({"questionnaire": service.save(get_store(), user, qid, _json_body())})
     except service.QError as exc:
         return _err(exc)
 
@@ -133,7 +136,7 @@ def status(qid):
         return err
     try:
         to = (request.get_json(silent=True) or {}).get("status")
-        return jsonify({"questionnaire": service.set_status(get_store(), user["uid"], qid, to)})
+        return jsonify({"questionnaire": service.set_status(get_store(), user, qid, to)})
     except service.QError as exc:
         return _err(exc)
 
@@ -251,6 +254,9 @@ def download(qid, fmt):
     safe = re.sub(r"[^A-Za-z0-9 _-]+", "", doc.get("title") or "responses").strip()[:60] or "responses"
     name = f"{safe} - responses {time.strftime('%Y-%m-%d')}.{fmt}"
     if fmt == "sav":
+        if not features.can(user, "forms.spss"):
+            return jsonify({"error": "SPSS files now come with Omixa Pro. CSV and Excel stay free.", "upgrade_required": True}), 402
+        features.use(user, "forms.spss")
         from questionnaires import spss
         data, mime = spss.write_sav(doc, items), "application/x-spss-sav"
     elif fmt == "csv":
@@ -258,6 +264,36 @@ def download(qid, fmt):
     else:
         data, mime = export.to_xlsx(doc, items, use_vars), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return Response(data, mimetype=mime, headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@qnr_api.post("/<qid>/to-data")
+def to_data(qid):
+    """Omixa Forms -> Omixa Data: the responses become a normal cleaning job (question titles as column names),
+    so the cleaner, the daily allowance and every Data tool work on them as on an uploaded file."""
+    user, err = _owner()
+    if err:
+        return err
+    if not features.can(user, "forms.to_data"):
+        return jsonify({"error": "Sending responses to Omixa Data now comes with Omixa Pro.", "upgrade_required": True}), 402
+    features.use(user, "forms.to_data")
+    store = get_store()
+    try:
+        doc = service.get_owned(store, user["uid"], qid)
+    except service.QError as exc:
+        return _err(exc)
+    items = store.all_responses(user["uid"], qid)
+    if not items:
+        return jsonify({"error": "There are no responses to clean yet."}), 400
+    data = export.to_csv(doc, items, meta=False, bom=False)
+    from routes.upload import job_from_bytes
+    safe = re.sub(r"[^A-Za-z0-9 _-]+", "", doc.get("title") or "responses").strip()[:60] or "responses"
+    job_id = job_from_bytes(data, "csv", f"{safe} responses.csv", user["uid"])
+    if not job_id:
+        return jsonify({"error": "Could not prepare the responses for cleaning. Please try again."}), 503
+    from urllib.parse import quote
+    name = f"{safe} responses.csv"
+    return jsonify({"job_id": job_id, "filename": name, "rows": len(items),
+                    "url": f"/?job={job_id}&name={quote(name)}&size={len(data)}#tool"}), 201
 
 
 def public_url(public_id: str) -> str:
@@ -295,7 +331,7 @@ def form_definition(public_id):
     except service.QError as exc:
         return _err(exc)
     preview = request.args.get("preview") == "1" and auth.current_uid() == link["uid"]
-    reason = None if preview else service.closed_reason(link, doc, owner)
+    reason = None if preview else service.closed_reason(store, link, doc, owner)
     if reason:
         return jsonify({"error": reason, "closed": True}), 409
     resp = jsonify({"form": model.public_view(doc), "preview": preview})

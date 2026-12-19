@@ -44,5 +44,34 @@ for uid, name, days, plan in PRACTICE_PEOPLE:
 from app import create_app  # noqa: E402
 
 app = create_app()
+
+# Practice Paystack for the demo: "paying" opens a local page that approves the payment at once. Demo only.
+if os.environ.get("OMIXA_DEMO_PAYSTACK") == "1":
+    from flask import redirect, request as _req
+    from config import Config as _C
+    from routes import billing as _billing
+    _C.PAYSTACK_SECRET_KEY = "sk_demo_not_real"
+    _C.PAYSTACK_PLAN_MONTHLY, _C.PAYSTACK_PLAN_ANNUAL = "PLN_demo_m", "PLN_demo_y"
+    store.upsert_user("kunle", {"email": "kunle@getomixa.demo", "name": "Kunle Adeyemi", "staff_role": "specialist",
+                                "email_verified": True, "created_at": time.time() - 40 * 86400})
+
+    class _DemoPaystack:
+        def initialize_payment(self, **kw):
+            return {"authorization_url": f"/demo/pay?reference={kw['reference']}", "reference": kw["reference"]}
+
+        def verify(self, reference):
+            rec = store.get_payment(reference) or {}
+            return {"status": "success", "reference": reference, "amount": rec.get("amount_kobo"), "currency": "NGN",
+                    "metadata": {"uid": rec.get("uid"), "kind": rec.get("kind"), "request": rec.get("request"), "course": rec.get("course")}}
+
+    _billing.set_client_for_tests(_DemoPaystack())
+    def _demo_pay():
+        ref = _req.args.get("reference", "")
+        kind = (store.get_payment(ref) or {}).get("kind")
+        if kind == "pass":
+            return redirect(f"/api/billing/pass/return?reference={ref}")
+        return redirect(f"/{'academy' if kind == 'academy' else 'research'}/pay/return?reference={ref}")
+    app.add_url_rule("/demo/pay", "demo_pay", _demo_pay)
+
 if __name__ == "__main__":
     app.run(port=int(os.environ.get("PORT", "5055")))

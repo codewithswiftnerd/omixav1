@@ -31,10 +31,10 @@
   };
   if (pay && banners[pay]) { const b = $('payBanner'); b.className = 'alert ' + banners[pay][0]; b.textContent = banners[pay][1]; }
 
-  const label = { pro_monthly: 'Pro Monthly', pro_annual: 'Pro Annual', pro_team: 'Team', pro_team_member: 'Pro (team)', free: 'Free' }[u.plan] || 'Free';
+  const label = { pro_monthly: 'Pro Monthly', pro_annual: 'Pro Annual', pro_team: 'Team', pro_team_member: 'Pro (team)', pro_pilot: 'Pro (free access)', pro_institution: 'Pro (your university)', pro_pass: 'Pro (pass)', free: 'Free' }[u.plan] || 'Free';
   $('planBadge').textContent = label;
   $('planBadge').className = 'badge ' + (u.is_pro ? 'badge-plan-pro' : 'badge-plan-free');
-  let text = 'Free: clean files with the full cleaning engine. Pro adds repeatable data-quality standards, reports and history.';
+  let text = 'Free: questionnaires, cleaning, research projects and free courses. Pro adds more forms and responses, the thesis pack, Stata and advanced analysis.';
   if (u.is_pro) text = (u.renews ? 'Renews on ' : 'Access until ') + fmtDay(u.subscription_expires) + (u.renews ? '.' : ' (it will not renew).');
   else if (u.status === 'expired') text = 'Your Pro subscription expired on ' + fmtDay(u.subscription_expires) + '. Your saved profiles and history are kept and return when you resubscribe.';
   else if (u.status === 'pending') text = 'Waiting for payment confirmation.';

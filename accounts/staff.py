@@ -19,12 +19,13 @@ from flask import session
 
 from config import Config
 
-SUPER_ADMIN, ADMIN, SUPPORT, FINANCE = "super_admin", "admin", "support", "finance"
+SUPER_ADMIN, ADMIN, SUPPORT, FINANCE, SPECIALIST = "super_admin", "admin", "support", "finance", "specialist"
 ROLES = {
     SUPER_ADMIN: "Super Admin",
     ADMIN: "Administrator",
     SUPPORT: "Support Agent",
     FINANCE: "Finance Manager",
+    SPECIALIST: "Research Specialist",
 }
 
 # permission -> roles that have it. Super Admin has every permission.
@@ -35,6 +36,7 @@ PERMISSIONS = {
     "users.payments":   {ADMIN, FINANCE},
     "users.suspend":    {ADMIN, SUPPORT},
     "users.ban":        {ADMIN},
+    "users.grant":      {ADMIN},
     "users.delete":     set(),
     "users.export":     {ADMIN, FINANCE},
     "jobs.view":        {ADMIN, SUPPORT},
@@ -44,12 +46,25 @@ PERMISSIONS = {
     "audit.view":       {ADMIN},
     "staff.view":       {ADMIN},
     "staff.manage":     set(),
+    "institutions.view":   {ADMIN, SUPPORT, FINANCE},
+    "institutions.manage": {ADMIN},
+    "research.view":    {ADMIN, SUPPORT, FINANCE},
+    "research.manage":  {ADMIN},                 # quote, assign, decline, record refunds
+    "research.work":    {SPECIALIST},            # only requests assigned to them
+    "academy.view":     {ADMIN, SUPPORT, FINANCE},
+    "academy.manage":   {ADMIN},                 # categories, instructors, publishing, enrolling people
+    "plans.view":       {ADMIN, FINANCE},
+    "plans.manage":     set(),          # Super Admin only: limits and plan changes affect every customer
 }
 
 # Dashboard sections and the permission each needs (the UI only shows what the role can open).
 SECTIONS = [
     ("overview", "Overview", "overview.view"),
     ("users", "Users", "users.view"),
+    ("plans", "Plans and limits", "plans.view"),
+    ("institutions", "Institutions", "institutions.view"),
+    ("research", "Research help", "research.view|research.work"),
+    ("academy", "Academy", "academy.view"),
     ("jobs", "Processing", "jobs.view"),
     ("feedback", "Feedback", "feedback.view"),
     ("system", "System", "system.view"),
@@ -71,7 +86,8 @@ def permissions_for(role: Optional[str]) -> list[str]:
 
 
 def sections_for(role: Optional[str]) -> list[dict]:
-    return [{"id": sid, "label": label} for sid, label, perm in SECTIONS if role_has(role, perm)]
+    return [{"id": sid, "label": label} for sid, label, perm in SECTIONS
+            if any(role_has(role, p) for p in perm.split("|"))]
 
 
 def is_owner_email(email: Optional[str]) -> bool:

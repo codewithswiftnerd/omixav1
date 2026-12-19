@@ -35,9 +35,11 @@ DEVICE = {"phone": 1, "tablet": 2, "computer": 3}
 
 
 class Var:
-    def __init__(self, name, label, *, width=0, fmt=(FMT_F, 8, 0), measure=NOMINAL, labels=None, value=None):
+    def __init__(self, name, label, *, width=0, fmt=(FMT_F, 8, 0), measure=NOMINAL, labels=None, value=None,
+                 row_number=False):
         self.name, self.label, self.width, self.fmt = name, label, width, fmt
-        self.measure, self.labels, self.value = measure, labels or {}, value   # value(response) -> float|str|None
+        self.measure, self.labels, self.value = measure, labels or {}, value   # value(row) -> float|str|None
+        self.row_number = row_number
         self.short = ""
 
     @property
@@ -100,7 +102,7 @@ def _time_value(v):
 
 def build_variables(doc: dict) -> list[Var]:
     vs = [
-        Var("Response", "Response number", fmt=(FMT_F, 8, 0), measure=SCALE),
+        Var("Response", "Response number", fmt=(FMT_F, 8, 0), measure=SCALE, row_number=True),
         Var("Submitted", "Date and time the response was sent (UTC)", fmt=(FMT_DATETIME, 20, 0), measure=SCALE,
             value=lambda r: (r.get("submitted_at") or 0) + SPSS_EPOCH_OFFSET if r.get("submitted_at") else None),
         Var("Duration", "Time taken to answer (seconds)", fmt=(FMT_F, 8, 0), measure=SCALE, value=lambda r: r.get("duration_s")),
@@ -171,7 +173,7 @@ def build_variables(doc: dict) -> list[Var]:
 def _fit_string_widths(vs: list[Var], responses: list[dict]):
     for v in vs:
         if v.width:
-            longest = max((len(_cut(str(v.value(r) or ""), MAX_STR)) for r in responses), default=0)
+            longest = max((len(_cut("" if v.value(r) is None else str(v.value(r)), MAX_STR)) for r in responses), default=0)
             v.width = max(8, longest)
             v.fmt = (FMT_A, v.width, 0)
 
@@ -181,7 +183,11 @@ def _fmt(code, width, dec):
 
 
 def write_sav(doc: dict, responses: list[dict]) -> bytes:
-    vs = build_variables(doc)
+    return write_variables(doc.get("title") or "", build_variables(doc), responses)
+
+
+def write_variables(title: str, vs: list[Var], responses: list) -> bytes:
+    """Writes any list of Var over any rows (each Var's value() reads one row). Shared by Forms and Data."""
     _fit_string_widths(vs, responses)
     names = _Names()
     for v in vs:
@@ -198,7 +204,7 @@ def write_sav(doc: dict, responses: list[dict]) -> bytes:
     out += i32(2) + i32(case_size) + i32(0) + i32(0) + i32(len(responses)) + f64(100.0)
     out += time.strftime("%d %b %y", now).encode().ljust(9)
     out += time.strftime("%H:%M:%S", now).encode().ljust(8)
-    out += _cut(doc.get("title") or "", 64).ljust(64)
+    out += _cut(title, 64).ljust(64)
     out += b"\0\0\0"
 
     # variable records
@@ -245,10 +251,11 @@ def write_sav(doc: dict, responses: list[dict]) -> bytes:
     # data
     for n, r in enumerate(responses, 1):
         for v in vs:
-            val = n if v.name == "Response" else v.value(r)
+            val = n if v.row_number else v.value(r)
             if v.width:
                 raw = _cut("" if val is None else str(val), v.width)
                 out += raw.ljust(v.segments * 8)
             else:
-                out += f64(SYSMIS if val is None or isinstance(val, str) else float(val))
+                bad = val is None or isinstance(val, str) or val != val      # None, text or NaN = system-missing
+                out += f64(SYSMIS if bad else float(val))
     return bytes(out)

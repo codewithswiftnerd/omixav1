@@ -318,6 +318,504 @@ def api_user_status(uid):
         return _err(exc)
 
 
+# ------------------------------------------------------------------ plans, limits and plan changes
+def _date_ts(value, end_of_day=True):
+    from datetime import datetime, timezone
+    d = datetime.strptime(str(value), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    return d.timestamp() + (86399 if end_of_day else 0)
+
+
+@admin_bp.get("/api/plans")
+@admin_required(perm="plans.view")
+def api_plans():
+    from accounts import plan_settings, transitions
+    return jsonify({"settings": plan_settings.snapshot(), "transitions": transitions.listing(),
+                    "notice_days": transitions.NOTICE_DAYS,
+                    "can_manage": staff.role_has(g.admin["role"], "plans.manage")}), 200
+
+
+@admin_bp.post("/api/plans")
+@admin_required(perm="plans.manage")
+@csrf_required
+def api_plans_update():
+    from accounts import plan_settings
+    body = request.get_json(silent=True) or {}
+    try:
+        changes = plan_settings.update(g.admin["actor"], body.get("limits") or {}, body.get("features") or {})
+    except plan_settings.SettingsError as exc:
+        return jsonify({"error": exc.message}), exc.status
+    if changes:
+        metadata_db.audit(g.admin["actor"], "plan.settings_changed", "plans", meta={"changes": changes[:20]})
+    return jsonify({"settings": plan_settings.snapshot(), "changes": changes}), 200
+
+
+@admin_bp.get("/api/prices")
+@admin_required(perm="plans.view")
+def api_prices():
+    from accounts import prices
+    return jsonify({"prices": prices.snapshot(), "can_manage": staff.role_has(g.admin["role"], "plans.manage")}), 200
+
+
+@admin_bp.post("/api/prices")
+@admin_required(perm="plans.manage")
+@csrf_required
+def api_prices_update():
+    from accounts import prices
+    try:
+        changes = prices.update(g.admin["actor"], (request.get_json(silent=True) or {}).get("prices") or {})
+    except prices.PriceError as exc:
+        return jsonify({"error": exc.message}), exc.status
+    return jsonify({"prices": prices.snapshot(), "changes": changes}), 200
+
+
+def _transition_args(body):
+    args = {"kind": body.get("kind"), "feature": body.get("feature") or None, "limit": body.get("limit") or None,
+            "new_free_limit": body.get("new_free_limit")}
+    args["effective_at"] = _date_ts(body["effective"], end_of_day=False) if body.get("effective") else None
+    grace = body.get("grace", "same")
+    args["grace_until"] = None if grace == "forever" else (_date_ts(body["grace_date"]) if grace == "date" and body.get("grace_date") else 0)
+    return args
+
+
+@admin_bp.post("/api/plans/transitions/preview")
+@admin_required(perm="plans.manage")
+@csrf_required
+def api_transition_preview():
+    from accounts import transitions
+    try:
+        return jsonify(transitions.preview(**_transition_args(request.get_json(silent=True) or {}))), 200
+    except ValueError:
+        return jsonify({"error": "Use dates like 2027-02-01."}), 400
+    except transitions.TransitionError as exc:
+        return jsonify({"error": exc.message}), exc.status
+
+
+@admin_bp.post("/api/plans/transitions")
+@admin_required(perm="plans.manage")
+@csrf_required
+def api_transition_create():
+    from accounts import transitions
+    body = request.get_json(silent=True) or {}
+    try:
+        t = transitions.create(g.admin["actor"], title=str(body.get("title") or ""), message=str(body.get("message") or ""),
+                               **_transition_args(body))
+    except ValueError:
+        return jsonify({"error": "Use dates like 2027-02-01."}), 400
+    except transitions.TransitionError as exc:
+        return jsonify({"error": exc.message}), exc.status
+    return jsonify({"transition": t}), 201
+
+
+@admin_bp.post("/api/plans/transitions/<tid>/cancel")
+@admin_required(perm="plans.manage")
+@csrf_required
+def api_transition_cancel(tid):
+    from accounts import transitions
+    try:
+        return jsonify({"transition": transitions.cancel(g.admin["actor"], tid[:64])}), 200
+    except transitions.TransitionError as exc:
+        return jsonify({"error": exc.message}), exc.status
+
+
+@admin_bp.get("/api/plans/transitions/<tid>/people")
+@admin_required(perm="plans.view")
+def api_transition_people(tid):
+    from accounts import transitions
+    keep = ("uid", "email", "grace_until", "emailed", "read_at", "created_at")
+    rows = [{k: n.get(k) for k in keep} for n in transitions.notices(tid[:64])]
+    return jsonify({"people": rows}), 200
+
+
+@admin_bp.post("/api/users/<uid>/grace")
+@admin_required(perm="plans.manage")
+@csrf_required
+def api_user_grace(uid):
+    from accounts import transitions
+    body = request.get_json(silent=True) or {}
+    try:
+        until = None if body.get("until") == "forever" else _date_ts(body.get("until"))
+        return jsonify({"grace": transitions.extend_grace(g.admin["actor"], uid[:128], str(body.get("key") or ""), until)}), 200
+    except (ValueError, TypeError):
+        return jsonify({"error": "Use a date like 2027-06-30."}), 400
+    except transitions.TransitionError as exc:
+        return jsonify({"error": exc.message}), exc.status
+
+
+# ------------------------------------------------------------------ institutions (Omixa staff)
+def _inst_err(exc):
+    return jsonify({"error": exc.message}), exc.status
+
+
+@admin_bp.get("/api/institutions")
+@admin_required(perm="institutions.view")
+def api_institutions():
+    from accounts import institutions as inst
+    return jsonify({"institutions": inst.all_institutions(),
+                    "can_manage": staff.role_has(g.admin["role"], "institutions.manage")}), 200
+
+
+@admin_bp.post("/api/institutions")
+@admin_required(perm="institutions.manage")
+@csrf_required
+def api_institution_create():
+    from accounts import institutions as inst
+    b = request.get_json(silent=True) or {}
+    try:
+        until = _date_ts(b["until"]) if b.get("until") else None
+        doms = [d for d in str(b.get("domains") or "").replace(",", " ").split() if d]
+        return jsonify({"institution": inst.create(g.admin["actor"], str(b.get("name") or ""), str(b.get("short_name") or ""),
+                                                   doms, str(b.get("status") or "pilot"), int(b.get("seats") or 0), until,
+                                                   str(b.get("contact") or ""))}), 201
+    except (TypeError, ValueError):
+        return jsonify({"error": "Check the seats and the date."}), 400
+    except inst.InstError as exc:
+        return _inst_err(exc)
+
+
+@admin_bp.get("/api/institutions/<iid>")
+@admin_required(perm="institutions.view")
+def api_institution(iid):
+    from accounts import institutions as inst
+    try:
+        i = inst.get(iid[:40])
+    except inst.InstError as exc:
+        return _inst_err(exc)
+    admins = [m for m in inst._store().rec_find(inst.MEMBERS, {"institution": i["id"], "status": "active", "role": "inst_admin"})]
+    return jsonify({"institution": i, "seats_used": inst.seats_used(i["id"]), "paid_up": inst.paid_up(i),
+                    "members": len(inst._store().rec_find(inst.MEMBERS, {"institution": i["id"], "status": "active"}, limit=100000)),
+                    "admins": [{"email": a.get("email"), "name": a.get("name")} for a in admins],
+                    "units": len(inst.units(i["id"])), "payments": inst.payments(i["id"])}), 200
+
+
+@admin_bp.post("/api/institutions/<iid>")
+@admin_required(perm="institutions.manage")
+@csrf_required
+def api_institution_update(iid):
+    from accounts import institutions as inst
+    b = request.get_json(silent=True) or {}
+    try:
+        fields = {k: b[k] for k in ("status", "name", "contact") if k in b}
+        if "seats" in b:
+            fields["seats"] = int(b["seats"])
+        if b.get("until"):
+            fields["until"] = _date_ts(b["until"])
+        return jsonify({"institution": inst.update(g.admin["actor"], iid[:40], **fields)}), 200
+    except (TypeError, ValueError):
+        return jsonify({"error": "Check the seats and the date."}), 400
+    except inst.InstError as exc:
+        return _inst_err(exc)
+
+
+@admin_bp.post("/api/institutions/<iid>/admin")
+@admin_required(perm="institutions.manage")
+@csrf_required
+def api_institution_admin(iid):
+    from accounts import institutions as inst
+    try:
+        inst.add_admin(g.admin["actor"], iid[:40], str((request.get_json(silent=True) or {}).get("email") or ""))
+        return jsonify({"ok": True}), 200
+    except inst.InstError as exc:
+        return _inst_err(exc)
+
+
+@admin_bp.post("/api/institutions/<iid>/payments")
+@admin_required(perm="institutions.manage")
+@csrf_required
+def api_institution_payment(iid):
+    from accounts import institutions as inst
+    b = request.get_json(silent=True) or {}
+    try:
+        return jsonify({"payment": inst.record_payment(g.admin["actor"], iid[:40], float(b.get("amount") or 0),
+                                                       str(b.get("currency") or "NGN"), str(b.get("reference") or ""),
+                                                       _date_ts(b.get("period_to")))}), 201
+    except (TypeError, ValueError):
+        return jsonify({"error": "Check the amount and the date."}), 400
+    except inst.InstError as exc:
+        return _inst_err(exc)
+
+
+# ------------------------------------------------------------------ research help (staff and specialists)
+def _research_gate():
+    if not (staff.role_has(g.admin["role"], "research.view") or staff.role_has(g.admin["role"], "research.work")):
+        return jsonify({"error": "Your role doesn't allow this.", "forbidden": True}), 403
+    return None
+
+
+def _svc_err(exc):
+    return jsonify({"error": exc.message}), exc.status
+
+
+@admin_bp.get("/api/research")
+@admin_required
+def api_research_list():
+    from research import services
+    gate = _research_gate()
+    if gate:
+        return gate
+    status = request.args.get("status") or None
+    specialists = []
+    if staff.role_has(g.admin["role"], "research.manage"):
+        specialists = [{"uid": s["uid"], "name": s.get("name"), "email": s.get("email")} for s in admin_users.list_staff()
+                       if s.get("staff_role") in ("specialist", "admin", "super_admin")]
+    return jsonify({"requests": services.staff_list(g.admin, status if status in services.STATUS_LABEL else None),
+                    "statuses": services.STATUS_LABEL, "services": {k: v[0] for k, v in services.SERVICES.items()},
+                    "can_manage": staff.role_has(g.admin["role"], "research.manage"), "me": g.admin.get("uid"),
+                    "specialists": specialists}), 200
+
+
+@admin_bp.get("/api/research/<rid>")
+@admin_required
+def api_research_get(rid):
+    from research import projects, services
+    gate = _research_gate()
+    if gate:
+        return gate
+    try:
+        r = services.staff_get(g.admin, rid[:40])
+    except services.ServiceError as exc:
+        return _svc_err(exc)
+    p = projects._store().rec_get(projects.PROJECTS, r["project"]) or {}
+    view = services.public_view(r, "staff")
+    view["owner_email"] = r.get("owner_email")
+    view["project"] = {k: p.get(k) for k in ("title", "level", "field", "stage", "summary")}
+    view["datasets"] = [{"id": d["id"], "name": d["name"], "rows": d["rows"], "columns": d["columns"][:60]}
+                        for d in p.get("datasets") or [] if d["id"] in (r.get("share_datasets") or [])]
+    view["history"] = r.get("history") or []
+    return jsonify({"request": view}), 200
+
+
+@admin_bp.post("/api/research/<rid>/<action>")
+@admin_required
+@csrf_required
+def api_research_action(rid, action):
+    from research import services
+    gate = _research_gate()
+    if gate:
+        return gate
+    b = request.get_json(silent=True) or {}
+    manage = staff.role_has(g.admin["role"], "research.manage")
+    try:
+        if action in ("quote", "decline", "assign", "refund") and not manage:
+            return jsonify({"error": "Your role doesn't allow this.", "forbidden": True}), 403
+        if action == "quote":
+            r = services.quote(g.admin, rid, float(b.get("amount") or 0), int(b.get("days") or 0), str(b.get("note") or ""))
+        elif action == "decline":
+            r = services.decline(g.admin, rid, str(b.get("reason") or ""))
+        elif action == "assign":
+            r = services.assign(g.admin, rid, str(b.get("specialist") or ""))
+        elif action == "refund":
+            r = services.record_refund(g.admin, rid, str(b.get("reference") or ""), float(b.get("amount") or 0))
+        elif action == "start":
+            r = services.start_work(g.admin, rid)
+        elif action == "deliver":
+            r = services.deliver(g.admin, rid, str(b.get("note") or ""))
+        else:
+            return jsonify({"error": "Unknown action."}), 404
+    except (TypeError, ValueError):
+        return jsonify({"error": "Check the numbers."}), 400
+    except services.ServiceError as exc:
+        return _svc_err(exc)
+    return jsonify({"request": services.public_view(r, "staff")}), 200
+
+
+@admin_bp.post("/api/research/<rid>/files")
+@admin_required
+@csrf_required
+def api_research_upload(rid):
+    from research import services
+    gate = _research_gate()
+    if gate:
+        return gate
+    try:
+        r = services.staff_get(g.admin, rid[:40])
+        if r.get("specialist") != g.admin.get("uid"):
+            raise services.ServiceError("Only the assigned specialist can add deliverables.", 403)
+        if r["status"] not in ("in_progress",):
+            raise services.ServiceError("Start the work before adding deliverables.")
+        f = request.files.get("file")
+        if not f:
+            raise services.ServiceError("Choose a file.")
+        out = services.add_file(g.admin["actor"], r, "deliverable", f.filename or "deliverable", f.read(25 * 1024 * 1024 + 1))
+    except services.ServiceError as exc:
+        return _svc_err(exc)
+    return jsonify({"file": {k: out[k] for k in ("id", "name", "kind", "size", "at")}}), 201
+
+
+@admin_bp.get("/api/research/<rid>/files/<fid>")
+@admin_required
+def api_research_file(rid, fid):
+    import io as _io
+    from flask import send_file
+    from research import services
+    gate = _research_gate()
+    if gate:
+        return gate
+    try:
+        r = services.staff_get(g.admin, rid[:40])
+        if not staff.role_has(g.admin["role"], "research.manage") and r.get("specialist") != g.admin.get("uid"):
+            raise services.ServiceError("Not found.", 404)
+        data, f = services.file_bytes(r, fid[:40])
+    except services.ServiceError as exc:
+        return _svc_err(exc)
+    metadata_db.audit(g.admin["actor"], "research.file_opened", rid, meta={"file": f["name"]})
+    return send_file(_io.BytesIO(data), as_attachment=True, download_name=f["name"])
+
+
+@admin_bp.get("/api/research/<rid>/datasets/<did>")
+@admin_required
+def api_research_dataset(rid, did):
+    """The assigned specialist downloads a dataset the client chose to share with this request (audited)."""
+    import io as _io
+    from flask import send_file
+    from research import files, projects, services
+    gate = _research_gate()
+    if gate:
+        return gate
+    try:
+        r = services.staff_get(g.admin, rid[:40])
+        if r.get("specialist") != g.admin.get("uid"):
+            raise services.ServiceError("Only the assigned specialist can open shared data.", 403)
+        if did not in (r.get("share_datasets") or []) or r["status"] not in ("assigned", "in_progress", "revision", "delivered"):
+            raise services.ServiceError("Not found.", 404)
+        p = projects._store().rec_get(projects.PROJECTS, r["project"]) or {}
+        d = next((d for d in p.get("datasets") or [] if d["id"] == did), None)
+        if not d:
+            raise services.ServiceError("Not found.", 404)
+        data = files.get(p["id"], d["file"], d["ext"])
+    except services.ServiceError as exc:
+        return _svc_err(exc)
+    metadata_db.audit(g.admin["actor"], "research.dataset_opened", rid, meta={"dataset": d["name"]})
+    return send_file(_io.BytesIO(data), as_attachment=True, download_name=f"{d['name'][:80]}.{d['ext']}")
+
+
+# ------------------------------------------------------------------ academy (Omixa staff)
+def _ac_err(exc):
+    return jsonify({"error": exc.message}), exc.status
+
+
+@admin_bp.get("/api/academy")
+@admin_required(perm="academy.view")
+def api_academy():
+    from academy import courses, learning
+    store = courses._store()
+    rows = []
+    for c in sorted(courses.all_courses(), key=lambda c: -c.get("updated_at", 0)):
+        en = store.rec_find(learning.ENROLL, {"course": c["id"]}, limit=100000)
+        revenue = sum(((e.get("payment") or {}).get("amount") or 0) for e in en)
+        rows.append({**courses.card(c), "review_note": c.get("review_note"), "learners": len(en),
+                     "completed": sum(1 for e in en if e.get("completed_at")), "revenue": revenue,
+                     "instructor_emails": [(store.get_user(u) or {}).get("email") for u in c.get("instructors") or []]})
+    return jsonify({"courses": rows, "categories": courses.categories(), "instructors": courses.instructors(),
+                    "can_manage": staff.role_has(g.admin["role"], "academy.manage")}), 200
+
+
+@admin_bp.post("/api/academy/categories")
+@admin_required(perm="academy.manage")
+@csrf_required
+def api_academy_category():
+    from academy import courses
+    b = request.get_json(silent=True) or {}
+    try:
+        if b.get("remove"):
+            courses.remove_category(g.admin["actor"], str(b["remove"])[:40])
+            return jsonify({"ok": True}), 200
+        return jsonify({"category": courses.add_category(g.admin["actor"], b.get("name"))}), 201
+    except courses.CourseError as exc:
+        return _ac_err(exc)
+
+
+@admin_bp.post("/api/academy/instructors")
+@admin_required(perm="academy.manage")
+@csrf_required
+def api_academy_instructor():
+    from academy import courses
+    b = request.get_json(silent=True) or {}
+    try:
+        return jsonify({"instructor": courses.set_instructor(g.admin["actor"], b.get("email"), bool(b.get("on", True)))}), 200
+    except courses.CourseError as exc:
+        return _ac_err(exc)
+
+
+@admin_bp.post("/api/academy/courses/<cid>/status")
+@admin_required(perm="academy.manage")
+@csrf_required
+def api_academy_status(cid):
+    from academy import courses
+    b = request.get_json(silent=True) or {}
+    try:
+        return jsonify({"course": courses.card(courses.set_status(g.admin["actor"], cid[:40], str(b.get("status") or ""), b.get("note") or ""))}), 200
+    except courses.CourseError as exc:
+        return _ac_err(exc)
+
+
+@admin_bp.post("/api/academy/courses/<cid>/enroll")
+@admin_required(perm="academy.manage")
+@csrf_required
+def api_academy_enroll(cid):
+    from academy import courses, learning
+    try:
+        learning.staff_enroll(g.admin["actor"], cid[:40], (request.get_json(silent=True) or {}).get("email"))
+        return jsonify({"ok": True}), 201
+    except (courses.CourseError, learning.LearnError) as exc:
+        return _ac_err(exc)
+
+
+# ------------------------------------------------------------------ file storage (Google Drive for lasting files)
+@admin_bp.get("/api/storage")
+@admin_required(perm="system.view")
+def api_storage():
+    from storage import gdrive
+    import storage as storage_mod
+    return jsonify({**gdrive.status(), "default_backend": storage_mod.get_storage().name,
+                    "can_manage": g.admin["role"] == staff.SUPER_ADMIN}), 200
+
+
+@admin_bp.get("/storage/google/start")
+@admin_required
+def storage_google_start():
+    import secrets as _secrets
+    from connectors import google
+    if g.admin["role"] != staff.SUPER_ADMIN:
+        return redirect(url_for("admin.dashboard"))
+    if not google.configured():
+        return redirect("/admin/?storage=no_google#system")
+    state = "st_" + _secrets.token_urlsafe(24)
+    session["storage_state"] = state
+    return redirect(google.auth_url(state, request.host_url))
+
+
+@admin_bp.post("/api/storage/disconnect")
+@admin_required
+@csrf_required
+def api_storage_disconnect():
+    from storage import gdrive
+    if g.admin["role"] != staff.SUPER_ADMIN:
+        return jsonify({"error": "Only a Super Admin can change file storage.", "forbidden": True}), 403
+    gdrive.disconnect(g.admin["actor"])
+    return jsonify({"ok": True}), 200
+
+
+@admin_bp.post("/api/users/<uid>/pilot")
+@admin_required(perm="users.grant")
+@csrf_required
+def api_user_pilot(uid):
+    """Give or end pilot access: {"until": "YYYY-MM-DD" or null, "note": "UniPort pilot"}."""
+    from datetime import datetime, timezone
+    body = request.get_json(silent=True) or {}
+    until = body.get("until")
+    ts = None
+    if until:
+        try:
+            ts = datetime.strptime(str(until), "%Y-%m-%d").replace(hour=23, minute=59, tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            return jsonify({"error": "Use a date like 2027-04-30."}), 400
+    try:
+        return jsonify(admin_users.grant_pilot(g.admin, uid[:128], ts, str(body.get("note") or ""),
+                                               str(body.get("kind") or "pilot"))), 200
+    except AdminError as exc:
+        return _err(exc)
+
+
 @admin_bp.post("/api/users/<uid>/delete")
 @admin_required(perm="users.delete")
 @csrf_required

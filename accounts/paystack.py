@@ -75,6 +75,12 @@ class PaystackClient:
             payload["reference"] = reference
         return self._call("POST", "/transaction/initialize", json=payload)
 
+    def initialize_payment(self, *, email, amount_kobo, reference, callback_url, metadata):
+        """A one-off payment (Omixa Research expert help), not a subscription."""
+        return self._call("POST", "/transaction/initialize", json={
+            "email": email, "amount": int(amount_kobo), "currency": "NGN", "reference": reference,
+            "callback_url": callback_url, "metadata": metadata})
+
     def verify(self, reference):
         return self._call("GET", f"/transaction/verify/{urlquote(str(reference), safe='')}")
 
@@ -89,6 +95,72 @@ class PaystackClient:
 
     def manage_link(self, subscription_code):
         return self._call("GET", f"/subscription/{subscription_code}/manage/link")
+
+    def fetch_subscription(self, subscription_code):
+        return self._call("GET", f"/subscription/{urlquote(str(subscription_code), safe='')}")
+
+    def disable_subscription(self, subscription_code, email_token):
+        return self._call("POST", "/subscription/disable", json={"code": subscription_code, "token": email_token})
+
+
+# --- Switching plan (monthly <-> yearly, or to Team) --------------------------------------------------------------
+# The new plan is a new Paystack subscription. Once its first payment succeeds, the old subscription is switched off
+# so nobody is billed twice. Paid time is never lost: the new period starts when the old one ends (see compute()).
+# If Paystack can't be reached, the old code stays in users/<uid>.pending_disable and retire_pending() tries again
+# (from the next webhook for this user and from the daily reminders job).
+_switch_client = None
+
+
+def _client_for_switch():
+    global _switch_client
+    if _switch_client is None:
+        _switch_client = PaystackClient()
+    return _switch_client
+
+
+def set_switch_client_for_tests(client) -> None:
+    global _switch_client
+    _switch_client = client
+
+
+def retire_subscription(store, uid: str, code: str) -> bool:
+    """Switch off an old subscription after a plan switch. True when Paystack confirmed it."""
+    user = store.get_user(uid) or {}
+    retired = list(user.get("retired_subscription_codes") or [])
+    if code not in retired:
+        retired.append(code)
+    try:
+        client = _client_for_switch()
+        token = (client.fetch_subscription(code) or {}).get("email_token")
+        if not token:
+            raise RuntimeError("no email token")
+        client.disable_subscription(code, token)
+    except Exception as exc:
+        logger.warning("could not switch off old subscription %s: %s", code, type(exc).__name__)
+        store.upsert_user(uid, {"retired_subscription_codes": retired[-10:], "pending_disable": code})
+        try:
+            import db as metadata_db
+            metadata_db.audit("paystack", "payment.old_subscription_pending", uid, meta={"code": code})
+        except Exception:
+            pass
+        return False
+    store.upsert_user(uid, {"retired_subscription_codes": retired[-10:], "pending_disable": None})
+    try:
+        import db as metadata_db
+        metadata_db.audit("paystack", "payment.old_subscription_closed", uid, meta={"code": code})
+    except Exception:
+        pass
+    return True
+
+
+def retire_pending(store) -> int:
+    """Retry switching off old subscriptions that Paystack didn't confirm. Returns how many are now closed."""
+    done = 0
+    for u in store.list_users():
+        code = u.get("pending_disable")
+        if code and retire_subscription(store, u["uid"], code):
+            done += 1
+    return done
 
 
 # --- Keep the naira amount Paystack charges in step with the live exchange rate -------------------------------------
@@ -218,6 +290,10 @@ def apply_charge_success(store, data: dict, now: float | None = None) -> str:
             fields["subscription_start"] = now
         return fields
 
+    try:
+        replaces = (store.get_payment(reference) or {}).get("replaces")
+    except Exception:
+        replaces = None
     meta = {"uid": uid, "plan": plan, "amount": data.get("amount"), "currency": data.get("currency"), "paid_at": now}
     if hasattr(store, "grant_payment"):
         granted = store.grant_payment(reference, uid, compute, meta)
@@ -234,6 +310,8 @@ def apply_charge_success(store, data: dict, now: float | None = None) -> str:
         metadata_db.audit("paystack", "payment.granted", reference, meta={"plan": plan, "uid": uid})
     except Exception:
         logger.exception("audit write failed for payment %s", reference)
+    if replaces:            # a plan switch: stop the old subscription so it can't bill again
+        retire_subscription(store, uid, replaces)
     if plan == PRO_TEAM:   # members' access follows the owner's paid-up date
         try:
             from accounts import teams
@@ -264,6 +342,17 @@ def _notify(send) -> None:
 def handle_event(store, event: dict, now: float | None = None) -> str:
     now = now or time.time()
     kind, data = event.get("event"), event.get("data") or {}
+    if kind == "charge.success" and (data.get("metadata") or {}).get("kind") in ("research", "academy", "pass"):
+        if data.get("status") != "success":
+            return "ignored: not successful"
+        if data["metadata"]["kind"] == "pass":
+            from accounts import passes
+            return passes.apply_payment(store, data)
+        if data["metadata"]["kind"] == "academy":
+            from academy import learning
+            return learning.apply_payment(store, data)
+        from research import services
+        return services.apply_payment(store, data)
     if kind == "charge.success":
         return apply_charge_success(store, data, now)
 
@@ -271,6 +360,10 @@ def handle_event(store, event: dict, now: float | None = None) -> str:
     if not user:
         return f"ignored: {kind}"
     uid = user["uid"]
+    if user.get("pending_disable") and user["pending_disable"] != data.get("subscription_code"):
+        retire_subscription(store, uid, user["pending_disable"])
+    if data.get("subscription_code") in (user.get("retired_subscription_codes") or []):
+        return f"ignored: {kind} for a subscription closed by a plan switch"
     if kind == "subscription.create":
         store.upsert_user(uid, {"paystack_subscription_code": data.get("subscription_code"),
                                 "paystack_customer_code": (data.get("customer") or {}).get("customer_code") or user.get("paystack_customer_code")})

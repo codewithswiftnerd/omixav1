@@ -22,14 +22,15 @@
   <div class="dh-grid" data-stagger>
     <a class="dh-tile" href="/clean"><span class="dh-ico" aria-hidden="true">{{ icon("clean") }}</span><b>Clean a file</b></a>
     <a class="dh-tile" href="/batch"><span class="dh-ico" aria-hidden="true">{{ icon("batch") }}</span><b>Batch</b></a>
-    <a class="dh-tile" href="/connect"><span class="dh-ico" aria-hidden="true">{{ icon("forms") }}</span><b>Google Forms</b></a>
-    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("book") }}</span><b>Thesis pack</b></a>
-    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("chat") }}</span><b>Ask your data</b></a>
-    <a class="dh-tile" href="/clean#pro"><span class="dh-ico" aria-hidden="true">{{ icon("badge") }}</span><b>Certificate</b></a>
+    <a class="dh-tile" href="/connect"><span class="dh-ico" aria-hidden="true">{{ icon("stack") }}</span><b>Google Forms</b></a>
+    <a class="dh-tile" href="/questionnaires"><span class="dh-ico" aria-hidden="true">{{ icon("forms") }}</span><b>Your forms</b></a>
+    <a class="dh-tile" href="/research"><span class="dh-ico" aria-hidden="true">{{ icon("chart") }}</span><b>Research</b></a>
+    <a class="dh-tile" href="/academy"><span class="dh-ico" aria-hidden="true">{{ icon("book") }}</span><b>Academy</b></a>
     <a class="dh-tile" href="/profiles/new" id="quickProfile"><span class="dh-ico" aria-hidden="true">{{ icon("shield") }}</span><b>Standards</b></a>
     <a class="dh-tile" href="/team"><span class="dh-ico" aria-hidden="true">{{ icon("team") }}</span><b>Team</b></a>
   </div>
 </div>
+<section class="omx-pillars" id="omxPillars" aria-label="Your Omixa this month" hidden></section>
 
 
 
@@ -80,4 +81,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pillars.js') }}"></script>
 {% endblock %}

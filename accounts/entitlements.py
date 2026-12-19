@@ -13,6 +13,9 @@ from flask import jsonify
 from config import Config
 
 FREE, PRO_MONTHLY, PRO_ANNUAL, PRO_TEAM = "free", "pro_monthly", "pro_annual", "pro_team"
+PRO_PILOT = "pro_pilot"
+PRO_INSTITUTION = "pro_institution"
+PRO_PASS = "pro_pass"
 PLAN_DAYS = {PRO_MONTHLY: 31, PRO_ANNUAL: 366, PRO_TEAM: 31}
 
 
@@ -35,6 +38,21 @@ def effective(user: dict | None, now: float | None = None) -> dict:
         return {"plan": "pro_team_member", "billing_plan": plan, "status": "active", "is_pro": True,
                 "start": user.get("team_joined_at"), "expires": user.get("team_until"), "renews": False,
                 "payment_failed": False, "team_owner": user.get("team_owner")}
+    # Project pass: Pro for one project season, paid once (accounts/passes.py). Never renews.
+    if not is_pro and (user.get("pass_until") or 0) > now:
+        return {"plan": PRO_PASS, "billing_plan": plan, "status": "active", "is_pro": True,
+                "start": user.get("pass_bought_at"), "expires": user.get("pass_until"), "renews": False,
+                "payment_failed": False}
+    # Institution seats (Omixa Institutions): Pro while the university's pilot or paid period runs.
+    if not is_pro and (user.get("inst_seat_until") or 0) > now:
+        return {"plan": PRO_INSTITUTION, "billing_plan": plan, "status": "active", "is_pro": True,
+                "start": None, "expires": user.get("inst_seat_until"), "renews": False,
+                "payment_failed": False, "institution": user.get("institution")}
+    # Pilot seats (e.g. a university pilot): Pro until an end date set by Omixa staff in the admin dashboard.
+    if not is_pro and (user.get("pilot_until") or 0) > now:
+        return {"plan": PRO_PILOT, "billing_plan": plan, "status": "active", "is_pro": True,
+                "start": user.get("pilot_granted_at"), "expires": user.get("pilot_until"), "renews": False,
+                "payment_failed": False, "pilot_note": user.get("pilot_note") or ""}
     return {
         "plan": plan if is_pro else FREE,
         "billing_plan": plan,
@@ -47,8 +65,11 @@ def effective(user: dict | None, now: float | None = None) -> dict:
     }
 
 
-def max_upload_bytes(is_pro: bool) -> int:
-    return (Config.PRO_MAX_UPLOAD_MB if is_pro else Config.FREE_MAX_UPLOAD_MB) * 1024 * 1024
+def max_upload_bytes(is_pro: bool, user: dict | None = None) -> int:
+    """Per-plan file size (admin-configurable, never above the server's OMIXA_MAX_UPLOAD_MB cap)."""
+    from accounts import features
+    mb = features.tier_limit("data.file_mb", "pro" if is_pro else "free", user)
+    return min(mb * 1024 * 1024, Config.MAX_CONTENT_LENGTH)
 
 
 def pro_required(view):

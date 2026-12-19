@@ -44,7 +44,7 @@ def test_no_false_privacy_claims_anywhere(client):
 def test_pricing_matches_entitlements(client):
     t = _text(client, "/pricing")
     assert f"{Config.PRO_MAX_UPLOAD_MB} MB" in t and f"{Config.FREE_MAX_UPLOAD_MB} MB" in t
-    free, pro = t.split("Pro Monthly")[0], t.split("Pro Monthly")[1]
+    free, pro = t.split("1-month pass")[0], t.split("1-month pass")[1]
     assert "Batch processing" in pro and "Batch processing" not in free
     assert "one file at a time" in free
 

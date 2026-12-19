@@ -125,6 +125,19 @@ def create_app():
     app.register_blueprint(team_bp, url_prefix="/api/team")
     app.register_blueprint(team_pages_bp)
     from routes.questionnaires import form_api, qnr_api, qnr_pages
+    from routes.institutions import inst_api, inst_pages
+    app.register_blueprint(inst_api, url_prefix="/api/institution")
+    app.register_blueprint(inst_pages)
+    from routes.research import research_api, research_pages
+    app.register_blueprint(research_api, url_prefix="/api/research")
+    app.register_blueprint(research_pages)
+    from routes.academy import academy_api, academy_pages
+    app.register_blueprint(academy_api, url_prefix="/api/academy")
+    app.register_blueprint(academy_pages)
+    from routes.overview import overview_bp
+    app.register_blueprint(overview_bp, url_prefix="/api/overview")
+    from routes.notifications import notifications_bp
+    app.register_blueprint(notifications_bp, url_prefix="/api/notifications")
     app.register_blueprint(qnr_api, url_prefix="/api/questionnaires")
     app.register_blueprint(form_api, url_prefix="/api/f")
     app.register_blueprint(qnr_pages)
@@ -278,6 +291,9 @@ def create_app():
             fb_connect += " https://*.googleapis.com"
             fb_frame = "frame-src https://docs.google.com https://drive.google.com https://accounts.google.com; "
             fb_img += " https://*.googleusercontent.com https://ssl.gstatic.com"
+        # Omixa Academy lessons: video players from YouTube (privacy mode) and Vimeo only.
+        if request.path.startswith("/academy/learn/") or request.path.startswith("/academy/teach"):
+            fb_frame = "frame-src https://www.youtube-nocookie.com https://player.vimeo.com; "
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'{fb_script}; "
@@ -324,7 +340,7 @@ def create_app():
 
     @app.errorhandler(413)
     def too_large(e):
-        mb = Config.PRO_MAX_UPLOAD_MB
+        mb = Config.MAX_CONTENT_LENGTH // (1024 * 1024)
         message = f"File too large, the limit is {mb}MB."
         if _wants_json():
             return jsonify({"error": message}), 413

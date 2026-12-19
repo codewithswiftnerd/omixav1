@@ -145,6 +145,11 @@ async function setFile(f){
   setStage('');
 
   try{
+    if(f.omixaJob){
+      // Already stored by Omixa (questionnaire responses sent from Omixa Forms): skip the upload.
+      lastJobId = f.omixaJob;
+      setStep('upload', 'done');
+    }else{
     setStep('upload', 'active');
     setStage('Uploading your file …', 'active');
     const form = new FormData();
@@ -153,6 +158,7 @@ async function setFile(f){
     const upJson = await upRes.json();
     if(!upRes.ok) throw upgradeAwareError(upRes, upJson, 'upload failed');
     lastJobId = upJson.job_id;
+    }
 
     setStep('review', 'active');
     setStage('Checking your data …', 'active');
@@ -1123,3 +1129,17 @@ function applyRecipe(settings){
   }
   window.OMIXA_RECIPE = settings;
 }
+
+
+// Omixa Forms -> Omixa Data: /?job=<id>&name=<file> opens straight into the review of that job.
+(function(){
+  try{
+    const p = new URLSearchParams(location.search), id = p.get('job') || '';
+    if(!/^[0-9a-f-]{36}$/i.test(id)) return;
+    const name = (p.get('name') || 'Questionnaire responses.csv').slice(0, 120);
+    history.replaceState(null, '', location.pathname + '#tool');
+    const fake = { name: name, size: Number(p.get('size')) || 0, omixaJob: id };
+    const go = () => { const t = document.getElementById('tool'); if(t) t.scrollIntoView({ block: 'start' }); setFile(fake); };
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  }catch(e){ /* old browsers: normal page */ }
+})();

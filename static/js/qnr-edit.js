@@ -27,7 +27,7 @@
     number: 'Age, income, household size', email: 'Checked to look like an email', phone: 'Checked to look like a number',
     date: 'A day on the calendar', time: 'A time of day', ranking: 'Put options in order', statement: 'A heading or instructions, no answer', page_break: 'Split a long form into pages',
   };
-  let Q = null, TYPES = {}, url = '', openId = null, dirty = false, saving = false, timer = null, retryTimer = null;
+  let Q = null, TYPES = {}, PLAN = null, url = '', openId = null, dirty = false, saving = false, timer = null, retryTimer = null;
   let respView = 'summary', respOffset = 0, respFilter = '';
 
   const rid = (p) => p + '_' + Math.random().toString(16).slice(2, 10);
@@ -38,7 +38,7 @@
     const r = await api('/api/questionnaires/' + encodeURIComponent(QID));
     if (r.status === 401) { Omixa.goLogin(); return; }
     if (!r.ok) { root.innerHTML = `<a class="qn-back" href="/questionnaires">All questionnaires</a><p class="alert alert-error">${esc(r.json.error || 'Could not open this questionnaire.')}</p>`; return; }
-    Q = r.json.questionnaire; TYPES = r.json.types; url = r.json.url;
+    Q = r.json.questionnaire; TYPES = r.json.types; url = r.json.url; PLAN = r.json.plan;
     $('qeTitle').value = Q.title === 'Untitled questionnaire' ? '' : Q.title;
     $('qeDesc').value = Q.description || '';
     $('qePreview').href = `/f/${Q.public_id}?preview=1`;
@@ -126,6 +126,7 @@
     const r = await api(`/api/questionnaires/${QID}/status`, { method: 'POST', body: { status: 'live' } });
     if (!r.ok) {
       const list = (r.json.problems || []).map((p) => `<li>${esc(p)}</li>`).join('');
+      if (r.json.upgrade_required) { msg(`${esc(r.json.error)} <a href="/questionnaires">See your questionnaires</a> · <a href="/pricing">Pro</a>`, 'error'); return; }
       msg(`<div><strong>Almost there.</strong> ${list ? `<ul class="qe-problems">${list}</ul>` : esc(r.json.error || '')}</div>`, 'error');
       showTab('questions');
       return;
@@ -451,6 +452,10 @@
     if (s.close_at) { const d = new Date(s.close_at * 1000); $('sClose').value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
     document.querySelector('[data-s=one_per_device]').checked = !!s.one_per_device;
     document.querySelector('[data-s=show_progress]').checked = s.show_progress !== false;
+    const brand = document.querySelector('[data-s=hide_branding]'), canBrand = PLAN && PLAN.features['forms.hide_branding'];
+    brand.checked = !!s.hide_branding && canBrand; brand.disabled = !canBrand;
+    $('sBrandRow').classList.toggle('is-locked', !canBrand);
+    if (!canBrand) $('sBrandNote').innerHTML = 'Part of Omixa Pro. <a href="/pricing">See what Pro adds</a>';
     $('sAccent').innerHTML = ACCENTS.map(([k, l]) => `<label class="qe-swatch is-${k}"><input type="radio" name="accent" value="${k}" ${s.accent === k ? 'checked' : ''}><span>${l}</span></label>`).join('');
   }
   $('p-settings').addEventListener('input', (e) => {
@@ -460,7 +465,7 @@
     if (k === 'thank_you') s.thank_you = el.value;
     if (k === 'max_responses') s.max_responses = parseInt(el.value, 10) > 0 ? parseInt(el.value, 10) : null;
     if (k === 'close_at') s.close_at = el.value ? Math.floor(new Date(el.value).getTime() / 1000) : null;
-    if (k === 'one_per_device' || k === 'show_progress') s[k] = el.checked;
+    if (k === 'one_per_device' || k === 'show_progress' || k === 'hide_branding') s[k] = el.checked;
     changed();
   });
 
@@ -530,7 +535,10 @@
         <label class="qe-dl-opt">Column headings <select class="qe-input" id="dlHeads"><option value="">Question text</option><option value="vars">Column names (Q1, Q2…)</option></select></label>
         <div class="qe-share-row"><button type="button" class="kz-btn kz-btn-sm" data-dl="xlsx" ${total ? '' : 'disabled'}>Excel</button>
         <button type="button" class="kz-btn kz-btn-soft kz-btn-sm" data-dl="sav" ${total ? '' : 'disabled'}>SPSS</button>
-        <button type="button" class="kz-btn kz-btn-soft kz-btn-sm" data-dl="csv" ${total ? '' : 'disabled'}>CSV</button></div></div>`;
+        <button type="button" class="kz-btn kz-btn-soft kz-btn-sm" data-dl="csv" ${total ? '' : 'disabled'}>CSV</button></div></div>
+      <div class="qe-panel qe-todata"><div><b>Clean these responses in Omixa Data</b><span class="hint">Fix typos, mixed spellings and duplicates, then download a tidy copy or an SPSS file.${PLAN && !PLAN.is_pro ? ` Uses 1 of your ${PLAN.limits['data.cleans_per_day']} free cleans today.` : ''}</span></div>
+        <span class="qe-todata-btns"><button type="button" class="kz-btn kz-btn-sm" data-act="todata" ${total ? '' : 'disabled'}>Clean with Omixa</button>
+        <button type="button" class="kz-btn kz-btn-soft kz-btn-sm" data-act="toresearch" ${total ? '' : 'disabled'}>Add to a research project</button></span></div>`;
     if (!total) {
       box.innerHTML = head + `<div class="qe-panel qe-none"><p><b>No responses yet.</b> ${Q.status === 'draft' ? 'Publish the questionnaire and share the link to start collecting answers.' : 'Share the link and answers will show up here as they come in.'}</p></div>`;
       return;
@@ -618,6 +626,36 @@
     if (b.dataset.view) { respView = b.dataset.view; respOffset = 0; return renderResponses(); }
     if (b.dataset.page) { respOffset = Math.max(0, respOffset + 25 * +b.dataset.page); return renderResponses(); }
     if (b.dataset.act === 'refresh') return renderResponses();
+    if (b.dataset.act === 'toresearch') {
+      // Omixa Forms -> Omixa Research: a copy of the responses as they are now, in a project you choose
+      const r = await api('/api/research/');
+      const mine = (r.json && r.json.mine) || [];
+      const sel = document.createElement('select');
+      sel.className = 'qe-input qe-rs-select';
+      sel.innerHTML = mine.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('') + '<option value="__new">New project…</option>';
+      const go = document.createElement('button');
+      go.type = 'button'; go.className = 'kz-btn kz-btn-sm'; go.textContent = 'Add';
+      go.addEventListener('click', async () => {
+        go.disabled = true;
+        let pid = sel.value;
+        if (pid === '__new') {
+          const c = await api('/api/research/', { method: 'POST', body: { title: Q.title || 'Research project' } });
+          if (!c.ok) { msg(esc(c.json.error || 'Could not create the project.'), 'error'); go.disabled = false; return; }
+          pid = c.json.project.id;
+        }
+        const a = await api(`/api/research/${pid}/datasets`, { method: 'POST', body: { questionnaire: QID } });
+        if (!a.ok) { msg(esc(a.json.error || 'Could not add the responses.'), 'error'); go.disabled = false; return; }
+        location.href = `/research/${pid}?tab=data`;
+      });
+      b.replaceWith(sel, go);
+      return;
+    }
+    if (b.dataset.act === 'todata') {
+      b.disabled = true; b.textContent = 'Preparing…';
+      const r = await api(`/api/questionnaires/${QID}/to-data`, { method: 'POST', body: {} });
+      if (!r.ok) { b.disabled = false; b.textContent = 'Clean with Omixa'; msg(esc(r.json.error || 'Could not send the responses.'), 'error'); return; }
+      location.href = r.json.url; return;
+    }
     if (b.dataset.dl) { location.href = `/api/questionnaires/${QID}/export.${b.dataset.dl}${$('dlHeads').value && b.dataset.dl !== 'sav' ? '?headers=vars' : ''}`; return; }
     if (b.dataset.delresp) {
       if (!window.confirm('Delete this response? This can\'t be undone.')) return;

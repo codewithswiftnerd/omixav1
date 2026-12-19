@@ -138,19 +138,20 @@ def test_rate_is_shared_through_redis(monkeypatch):
 def test_pricing_page_and_plans_api_show_live_naira(client, monkeypatch):
     feed(monkeypatch, [1500.0])
     html = client.get("/pricing").get_data(as_text=True)
-    assert "₦7,500/month at today's exchange rate" in html and "₦75,000/year" in html
-    assert "Rates by Exchange Rate API" in html and "approximate" in html
+    # passes are fixed naira prices; the optional auto-renew buttons follow the rate
+    assert "Monthly: ₦7,500" in html and "Yearly: ₦75,000" in html
     plans = client.get("/api/billing/plans").get_json()
     assert plans["pro_monthly"] == {"usd": 5.0, "ngn": 7500} and plans["pro_annual"]["ngn"] == 75000 and plans["ngn_rate"] == 1500.0
     feed(monkeypatch, [1800.0])
     fx.reset_for_tests()
-    assert "₦9,000/month" in client.get("/pricing").get_data(as_text=True)
+    assert "Monthly: ₦9,000" in client.get("/pricing").get_data(as_text=True)
 
 
 def test_pricing_page_hides_naira_when_no_rate_is_known(client, monkeypatch):
     feed(monkeypatch, [OSError("down")])
     html = client.get("/pricing").get_data(as_text=True)
-    assert "₦" not in html and client.get("/pricing").status_code == 200
+    assert "Monthly: ₦" not in html and client.get("/pricing").status_code == 200
+    assert "₦15,000" in html          # passes never depend on the exchange rate
 
 
 # ------------------------------------------------------------------------------------------ Paystack plan follows the rate

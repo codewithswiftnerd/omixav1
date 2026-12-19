@@ -1,0 +1,86 @@
+# Omixa Research
+
+Research has two parts that are kept apart on purpose:
+
+1. **Automated tools.** These run instantly and are labelled "Automated" on every result.
+2. **Expert help from people.** This is quoted, paid and tracked.
+
+## Projects
+
+Students create a project for a final-year project, MSc or PhD. It holds the title, subject, level, stage and summary, plus up to 10 datasets. A dataset can come from:
+
+- **Omixa Forms:** a copy of a questionnaire's responses.
+- **Omixa Data:** "Add to a research project" on a cleaned file. Cleaning jobs expire, so this keeps a copy.
+- **An upload:** CSV or Excel, up to 25 MB.
+
+The number of projects is set in the admin dashboard: 3 on Free and 50 on Pro by default.
+
+## Automated analysis (`research/analysis.py`)
+
+| Tool | Test | Plan |
+|---|---|---|
+| Frequencies | Counts and percentages | Free |
+| Cross-tab | Chi-square test of independence, Cramér's V, small-cell warning | Free |
+| Compare groups | 2 groups: Welch's t-test, Cohen's d, Mann-Whitney U. 3 or more: one-way ANOVA, η², Kruskal-Wallis | Pro |
+| Correlation | Pearson r and Spearman ρ | Pro |
+
+Each result gives the statistics a supervisor expects and a plain-English reading. It says what the result doesn't show (association isn't cause), and reminds the student to check it with their supervisor.
+
+This uses **scipy**, which is now in `requirements.txt`. It's installed when Railway builds the app.
+
+## Supervisors
+
+The owner shares a project by email. The person needs an Omixa account. If the student's university lists a supervisor, that person is suggested.
+
+A supervisor can:
+
+- read the project;
+- see each dataset's columns;
+- run analyses;
+- download specialist deliverables;
+- comment.
+
+They can't download raw data or change anything.
+
+## Expert help (`research/services.py`)
+
+1. The client describes what they need and chooses which datasets, if any, to share.
+2. Omixa staff send a quote (price and days) or decline with a reason.
+3. The client pays through Paystack as a one-off payment. The payment is checked with Paystack, must match the quote exactly, and is processed only once.
+4. Staff assign a **Research Specialist**. This is a new staff role, given in Staff.
+5. The specialist starts work, uploads deliverables and delivers.
+6. The client approves, or asks for changes (up to 2 rounds).
+7. Refunds are made in Paystack, then recorded in the request.
+
+**Who sees what:**
+
+- A specialist sees only requests assigned to them, and only the datasets the client shared with that request.
+- Every time staff open a file or dataset, it's recorded in the audit log.
+- Clients and supervisors are told of each step in the app.
+
+**Academic integrity:** every screen says specialists help students understand, check and improve their own work, and don't write it for them.
+
+**Pricing:** there's no price list yet. Each request is quoted by staff, from ₦1,000 to ₦10,000,000. A fixed price list is a business decision still to make.
+
+## Storage: Google Drive (free)
+
+Research files and Academy files must survive redeploys. This covers research datasets, briefs and deliverables, plus Academy downloads and assignment files. They go to Google Drive:
+
+1. Railway needs `OMIXA_GOOGLE_CLIENT_ID` and `OMIXA_GOOGLE_CLIENT_SECRET`. This is the same Google sign-in used for Google Forms.
+2. In Google Cloud, on the **OAuth consent screen**, set publishing status to **In production**. In "Testing", Google ends access after 7 days. The permission used, drive.file, is non-sensitive, so Google doesn't need to review the app.
+3. Sign in to /admin as Super Admin. Go to **System**, then **File storage**, then **Connect Google Drive**, and choose the Google account that should own the files.
+4. Omixa creates a folder called **Omixa storage (do not delete)** in that Drive. It can see only the files it creates, nothing else. The access is stored encrypted.
+
+**Limits:** the free 15 GB is shared with Gmail and Photos. The System page shows how much is used. If it fills up, buy Google One storage or move to S3 or R2.
+
+**Before Drive is connected:** files go to the normal backend (S3 if set, otherwise the server's disk). They still open after Drive is connected, because Omixa checks Drive first and then the old place.
+
+**Cleaning jobs** are temporary and never go to Drive.
+
+## Data
+
+Stored in Firestore: `research_projects`, `research_comments`, `research_shares`, `research_requests`, and `payments` for research payments.
+
+## Tests
+
+`tests/test_research.py`

@@ -25,7 +25,7 @@
   <div id="fmBody"><section class="fm-card fm-note"><p>Loading…</p></section></div>
   {% endif %}
   <footer class="fm-foot">
-    <a href="/" target="_blank" rel="noopener"><img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="20" height="20">Made with Omixa</a>
+    {% if branding %}<a href="/" target="_blank" rel="noopener"><img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="20" height="20">Made with Omixa</a>{% endif %}
     <span>Never send passwords or bank details through a form.</span>
   </footer>
 </main>

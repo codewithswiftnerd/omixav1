@@ -204,6 +204,23 @@ def pro_expiring(name: str | None, expires: float | None, days_left: int, will_r
     return subject, text, _wrap(subject, html, _billing_footer())
 
 
+def plan_change(name: str | None, title: str, message: str, effective_at: float, grace_until: float | None) -> tuple[str, str, str]:
+    """A change to the Free plan that affects this person, sent at least 30 days before it takes effect."""
+    subject = f"A change to Omixa Free: {title}"[:120]
+    when = format_date(effective_at)
+    lines = [message,
+             f"This takes effect on {when} (UTC)." if when else "This takes effect in at least 30 days."]
+    if grace_until is None:
+        lines.append("Because you already use this, nothing changes for you: you keep it as it is today.")
+    elif grace_until > effective_at:
+        lines.append(f"Because you already use this, you keep it as it is today until {format_date(grace_until)} (UTC).")
+    else:
+        lines.append("Until then, everything works exactly as it does today.")
+    lines.append("Your questionnaires, responses and files are not affected. You can download all of them at any time.")
+    text, html = _paragraphs(_hello(name), lines, ("See the plans", f"{site_url()}/pricing"), "Questions? Write to")
+    return subject, text, _wrap(subject, html, _billing_footer())
+
+
 # --------------------------------------------------------------------------- contact form (internal)
 
 def contact_notification(name: str, email: str, subject: str, message: str, meta: dict) -> tuple[str, str, str]:

@@ -48,7 +48,7 @@
         <ul class="kz-cov-list tm-why"><li><b>${esc(t.seats)} people, one plan</b><span>Everyone gets every Pro feature.</span></li>
         <li><b>Shared cleaning recipes</b><span>The whole team cleans data the same way.</span></li>
         <li><b>Live Google Forms and Kobo cleaning</b><span>Field data arrives clean for everyone.</span></li></ul>
-        <p class="tm-price"><b>$${esc(t.price_usd)}</b> / month for the whole team</p>
+        <p class="tm-price"><b>₦${Number(t.price_ngn || 0).toLocaleString()}</b> a month for the whole team</p>
         <a class="kz-btn kz-btn-lg" href="/pricing#team">Start a Team plan</a></section>`;
     }
     body.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', async () => {

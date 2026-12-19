@@ -25,7 +25,8 @@ from config import Config
 
 logger = logging.getLogger("omixa.storage")
 
-_KEY_RE = re.compile(r"^[0-9a-fA-F\-]{36}/(source|cleaned)\.(csv|xlsx|xls)$")
+_KEY_RE = re.compile(r"^([0-9a-fA-F\-]{36}/(source|cleaned)\.(csv|xlsx|xls)"
+                     r"|research/[0-9a-f]{16}/[0-9a-f]{16}\.(csv|xlsx|xls|pdf|docx|doc|zip|sav|txt|pptx|png|jpg))$")
 
 
 class StorageError(RuntimeError):

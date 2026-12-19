@@ -79,6 +79,10 @@ def summary(user: dict, now: Optional[float] = None) -> dict:
         "status": user.get("account_status") or "active",
         "staff_role": staff.role_of_user(user),
         "team_owner": user.get("team_owner"),
+        "pilot_until": user.get("pilot_until"),
+        "pilot_note": user.get("pilot_note"),
+        "pilot_kind": user.get("pilot_kind"),
+        "grace": user.get("grace") or {},
     }
 
 
@@ -225,6 +229,34 @@ def set_status(admin: dict, uid: str, status: str, reason: str = "") -> dict:
     return summary(store.get_user(uid))
 
 
+GRANT_KINDS = {"pilot": "Pilot", "make_good": "Making up for a problem", "partner": "Partner", "staff": "Omixa staff"}
+
+
+def grant_pilot(admin: dict, uid: str, until: float | None, note: str = "", kind: str = "pilot") -> dict:
+    """Free Pro until a date, no payment (pilots such as UniPort, making up for an outage, partners, staff).
+    until=None ends it now. A paid subscription is never touched: it carries on underneath."""
+    if kind not in GRANT_KINDS:
+        raise AdminError("Choose why you're giving free Pro.")
+    store = _store()
+    user = get_user(uid)
+    if (user.get("account_status") or "active") != "active":
+        raise AdminError("Restore this account before giving it pilot access.")
+    now = time.time()
+    if until is not None and not (now < until <= now + 400 * 86400):
+        raise AdminError("Choose an end date in the next 13 months.")
+    note = (note or "").strip()[:120]
+    if until and len(note) < 3:
+        raise AdminError("Add a short note saying why (it goes in the audit log).")
+    fields = {"pilot_until": until, "pilot_note": note or None, "pilot_kind": kind if until else None,
+              "pilot_granted_at": now if until else user.get("pilot_granted_at"), "pilot_granted_by": admin["actor"]}
+    store.upsert_user(uid, fields)
+    metadata_db.audit(admin["actor"], "user.pilot_granted" if until else "user.pilot_removed", uid,
+                      meta={"until": time.strftime("%Y-%m-%d", time.gmtime(until)) if until else None, "why": GRANT_KINDS[kind],
+                            "note": note or None, "email": user.get("email")})
+    invalidate_cache()
+    return summary(store.get_user(uid))
+
+
 def delete_user(admin: dict, uid: str, confirm_email: str, acknowledge_paid: bool = False) -> None:
     store = _store()
     user = get_user(uid)
@@ -233,7 +265,7 @@ def delete_user(admin: dict, uid: str, confirm_email: str, acknowledge_paid: boo
     if not email or (confirm_email or "").strip().lower() != email:
         raise AdminError("Type the account's email address exactly to confirm.")
     eff = effective(user)
-    if eff["is_pro"] and eff["plan"] != "pro_team_member" and not acknowledge_paid:
+    if eff["is_pro"] and eff["plan"] not in ("pro_team_member", "pro_pilot", "pro_institution") and not acknowledge_paid:
         raise AdminError("This account has an active paid plan. Tick the box to confirm you still want to delete it.", 409)
     if user.get("team_owner") is None and any(u.get("team_owner") == uid for u in all_users(fresh=True)):
         raise AdminError("This account owns a Team with members. Remove its members first.", 409)

@@ -20,6 +20,14 @@ from utils import mailer                              # noqa: E402
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    store = store_mod.get_store()
+    if store is not None:
+        try:   # plan switches whose old Paystack subscription couldn't be switched off at the time
+            from accounts import paystack
+            if paystack.configured():
+                print(f"Old subscriptions closed after plan switches: {paystack.retire_pending(store)}")
+        except Exception as exc:
+            print("Could not retry old subscriptions:", type(exc).__name__)
     print(mailer.status_line())
     problems = mailer.config_problems()
     if problems:

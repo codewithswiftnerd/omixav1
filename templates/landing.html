@@ -8,7 +8,7 @@
      under a violet selection bar, and the visitor can do the tidying: tap, swipe the duplicate away, and the
      mark's eye follows the pointer. The bar becomes the middle page of the Omixa mark; tap the O to dive in.
      It also plays by itself. ?splash=1 replays it. ---------- #}
-<script nonce="{{ csp_nonce }}">(function(){try{var f=/[?&]splash=(1|capture)/.test(location.search);if(f||!sessionStorage.getItem('omx-splash')){document.documentElement.classList.add('splash-on');}}catch(e){}})();</script>
+<script nonce="{{ csp_nonce }}">(function(){try{var f=/[?&]splash=(1|capture)/.test(location.search);if(f||(!sessionStorage.getItem('omx-splash')&&!/[?&]job=/.test(location.search))){document.documentElement.classList.add('splash-on');}}catch(e){}})();</script>
 <div class="splash ms" id="omxSplash" aria-hidden="true">
   <div class="ms-grid"></div>
   <div class="ms-fx"><span class="ms-ref">B2</span><span class="ms-fxl">fx</span><span class="ms-val">LAGOS</span></div>
@@ -332,6 +332,74 @@
   {# ---------- Marketing (Kanzy-style sections) ---------- #}
   <div class="marketing">
 
+    <section class="kz-sec tk jr" id="journey" aria-labelledby="jrTitle">
+      <div class="kz-wrap">
+        <div class="tk-head">
+          <h2 id="jrTitle">From questionnaire to Chapter 4</h2>
+          <p class="muted">Most projects go through the same four steps. Omixa covers all of them, so your data never has to leave.</p>
+        </div>
+        <div class="tk-body" data-tk>
+          <div class="tk-list" role="tablist" aria-label="The four steps">
+            <button type="button" role="tab" class="tk-tab" id="jr-t1" aria-controls="jr-p1" aria-selected="true"><b>Ask</b><span>Build and share your questionnaire</span></button>
+            <button type="button" role="tab" class="tk-tab" id="jr-t2" aria-controls="jr-p2" aria-selected="false" tabindex="-1"><b>Clean</b><span>Fix the answers in one go</span></button>
+            <button type="button" role="tab" class="tk-tab" id="jr-t3" aria-controls="jr-p3" aria-selected="false" tabindex="-1"><b>Analyse</b><span>Run the tests, read what they mean</span></button>
+            <button type="button" role="tab" class="tk-tab" id="jr-t4" aria-controls="jr-p4" aria-selected="false" tabindex="-1"><b>Learn</b><span>Short courses for the hard parts</span></button>
+          </div>
+
+          <div class="tk-stage">
+            <div class="tk-panel is-on" role="tabpanel" id="jr-p1" aria-labelledby="jr-t1">
+              <p class="tk-say">Build your questionnaire here, drop one link in your class group and watch the answers come in. Skip logic, pages, a QR code and an SPSS file of the answers are all free.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-ptitle">Study habits survey</div>
+                <div class="tk-rule"><span>Question 1</span><b>Which department are you in?</b><i class="tk-pass">dropdown</i></div>
+                <div class="tk-rule"><span>Question 2</span><b>What level are you?</b><i class="tk-pass">one answer</i></div>
+                <div class="tk-rule"><span>Question 3</span><b>Hours of study last week</b><i class="tk-pass">number</i></div>
+                <div class="tk-foot"><span>214 responses this week</span><span class="tk-btn">Clean with Omixa</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="/questionnaires">Build a questionnaire</a>
+            </div>
+
+            <div class="tk-panel" role="tabpanel" id="jr-p2" aria-labelledby="jr-t2" hidden>
+              <p class="tk-say">One tap sends the answers to the cleaner. Spellings are made the same, phone numbers written one way and repeat entries taken out, and you see every change before you download.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-rule"><span>Department</span><b>biochem, BCH, Bio-chemistry</b><i class="tk-pass">Biochemistry</i></div>
+                <div class="tk-rule"><span>Phone</span><b>07031234567, 234 703 123 4567</b><i class="tk-pass">+234 703 123 4567</i></div>
+                <div class="tk-rule"><span>Repeats</span><b>Same person sent it twice</b><i class="tk-fail">6 taken out</i></div>
+                <div class="tk-foot"><span>Data health 64 to 97</span><span class="tk-btn">Download SPSS file</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="{{ url_for('workspace.index') }}">Clean a file</a>
+            </div>
+
+            <div class="tk-panel" role="tabpanel" id="jr-p3" aria-labelledby="jr-t3" hidden>
+              <p class="tk-say">Keep your project, your data and your supervisor’s comments together. Pick what you want to know and Omixa runs the usual test, then says in plain words what the result means.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-ptitle">Exam score by level</div>
+                <div class="tk-rule"><span>200 level</span><b>mean 68.8</b><i class="tk-pass">28 students</i></div>
+                <div class="tk-rule"><span>300 level</span><b>mean 70.1</b><i class="tk-pass">28 students</i></div>
+                <div class="tk-rule"><span>400 level</span><b>mean 71.4</b><i class="tk-pass">28 students</i></div>
+                <p class="jr-read">One-way ANOVA: F(2, 81) = 0.31, p = .736. The levels don’t clearly differ on exam score.</p>
+                <div class="tk-foot"><span>Shared with your supervisor · 2 comments</span><span class="tk-btn">Ask a specialist</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="/research">Start a project</a>
+            </div>
+
+            <div class="tk-panel" role="tabpanel" id="jr-p4" aria-labelledby="jr-t4" hidden>
+              <p class="tk-say">Short courses on the parts people get stuck on: levels of measurement, choosing a test, setting up SPSS, writing Chapter 4. Quizzes as you go and a certificate at the end.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-ptitle">SPSS for your final-year project</div>
+                <div class="tk-row"><span class="tk-file">What SPSS does for your project</span><span class="tk-bar"><i style="--to:100%"></i></span><em>done</em></div>
+                <div class="tk-row"><span class="tk-file">Levels of measurement</span><span class="tk-bar"><i style="--to:100%"></i></span><em>done</em></div>
+                <div class="tk-row"><span class="tk-file">Check yourself: levels</span><span class="tk-bar"><i style="--to:100%"></i></span><em>passed</em></div>
+                <div class="tk-row"><span class="tk-file">Write your codebook</span><span class="tk-bar"><i style="--to:0%"></i></span><em>next</em></div>
+                <div class="tk-foot"><span>75% through</span><span class="tk-btn">Continue</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="/academy">See the courses</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="kz-sec feat" id="pro" aria-label="Omixa Pro">
       <div class="kz-wrap feat-row" data-scene>
         <div class="feat-media feat-media-stack">
@@ -532,6 +600,22 @@
           <article class="note note-m" data-m="200,-90,-26,.5,.1" data-depth="-45"><span class="note-pin" aria-hidden="true"></span><h3>NGOs &amp; field teams</h3><p>KoboToolbox and Google Form responses are cleaned as they arrive, the same way every time.</p></article>
           <article class="note note-p" data-m="110,180,24,.5,.2" data-depth="-10"><span class="note-pin" aria-hidden="true"></span><h3>Researchers &amp; analysts</h3><p>Same rules, same result, every file. Export straight to SPSS or Stata with a codebook.</p></article>
           <article class="note note-l" data-m="40,-70,-20,.5,.3" data-depth="-35"><span class="note-pin" aria-hidden="true"></span><h3>Small businesses</h3><p>Tidy customer lists: names, +234 phone numbers and emails, all written one way.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="kz-sec uni" id="universities" aria-labelledby="uniTitle">
+      <div class="kz-wrap uni-wrap">
+        <div class="uni-copy">
+          <h2 id="uniTitle">Bring Omixa to your department</h2>
+          <p>A department can give its students Omixa Pro for a semester. Lecturers invite their class with one link, supervisors follow each project and leave comments, and the department sees how much Omixa is being used.</p>
+          <p class="muted">It sees numbers only. Nobody at the university can open a student’s questionnaires, answers or files, and students keep their work if they leave.</p>
+          <a class="kz-btn" href="/contact">Talk to us about a pilot</a>
+        </div>
+        <div class="uni-points">
+          <div><b>Start with a pilot</b><span>One department, one semester, free, so you can see if it helps before anyone pays.</span></div>
+          <div><b>One link per class</b><span>Students join from their phones in a minute. Lecturers can make links for their own department.</span></div>
+          <div><b>Supervisors stay in the loop</b><span>Each project shows its data, its analysis and the comments in one place.</span></div>
         </div>
       </div>
     </section>

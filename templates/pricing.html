@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Pricing: Free and Pro Plans | Omixa{% endblock %}
-{% block description %}Omixa is free for cleaning one CSV or Excel file at a time. Omixa Pro adds batch processing, Quality Profiles and PDF quality reports.{% endblock %}
+{% block description %}Omixa is free to start. Pro comes as a pass you pay for once in naira, by transfer, USSD or card. Nothing renews.{% endblock %}
 {% block content %}
 <div class="dash-header center kz-page-head kz-page-head-center">
   <p class="kz-eyebrow">Pricing</p>
-  <h1>Clean for free. Prove it with Pro.</h1>
-  <p>Free cleans your file. Pro helps you set a data-quality standard, check every dataset against it, and prove the result.</p>
+  <h1>Start free. Pay once when you need Pro.</h1>
+  <p>Questionnaires, cleaning and research projects are free. When you need more, buy a pass for as long as your project runs. No subscription, nothing to cancel.</p>
 </div>
 
 <div class="pricing-grid pricing-3 pricing-4" data-stagger>
   <article class="card price-card">
     <h2>Free</h2>
-    <p class="price">$0</p>
+    <p class="price">₦0</p>
     <p class="hint">Clean my file</p>
     <ul class="price-list">
       <li><strong>{{ free_cleans }} cleans a day</strong>, no account needed</li>
@@ -23,49 +23,55 @@
     <a class="btn btn-secondary btn-block" href="{{ url_for('workspace.index') }}">Clean a file</a>
   </article>
 
-  <article class="card price-card featured">
-    <h2>Pro Monthly</h2>
-    <p class="price">${{ '%g' % usd_monthly }}<span>/month</span></p>
-    {% if ngn_monthly %}<p class="hint">Billed in naira: ≈ ₦{{ '{:,}'.format(ngn_monthly) }}/month{% if ngn_is_live %} at today's exchange rate{% endif %}</p>{% endif %}
+{% for p in passes %}
+  <article class="card price-card{% if p.key == 'project' %} featured{% endif %}" id="pass-{{ p.key }}">
+    <h2>{{ p.name }}</h2>
+    <p class="price">₦{{ '{:,}'.format(p.price) }}</p>
+    <p class="hint">Paid once for {{ p.months }} month{{ 's' if p.months != 1 }} of Pro{% if p.months > 1 %} (about ₦{{ '{:,}'.format((p.price / p.months) | round | int) }} a month){% endif %}</p>
+    {% if loop.first %}
     <p class="price-lead">Everything in Free, plus:</p>
     <ul class="price-list">
       <li><strong>Unlimited cleaning</strong>, files up to {{ pro_mb }} MB</li>
-      <li><strong>Google Forms &amp; KoboToolbox</strong> cleaned automatically</li>
-      <li><strong>Thesis pack</strong>, SPSS / Stata export and cleaning certificate</li>
-      <li><strong>Ask your data</strong> in plain English</li>
+      <li><strong>{{ qn_pro_live }} live questionnaires</strong> and conditional logic</li>
+      <li><strong>Thesis pack</strong>, Stata export, codebook and cleaning certificate</li>
+      <li>Advanced analysis in Research, and Pro courses in the Academy</li>
+      <li>Google Forms and KoboToolbox cleaned automatically</li>
       <li><strong>Batch processing:</strong> up to {{ batch_files }} files at once</li>
-      <li>Quality Profiles, PDF reports and saved history</li>
     </ul>
     <a class="price-more" href="#compare">See every Pro feature</a>
-    <button class="btn btn-primary btn-block" data-plan="pro_monthly" type="button">Get Pro Monthly</button>
-  </article>
-
-  <article class="card price-card">
-    <span class="badge badge-success">Save ${{ '%g' % saves }} a year</span>
-    <h2>Pro Annual</h2>
-    <p class="price">${{ '%g' % usd_annual }}<span>/year</span></p>
-    <p class="hint">≈ ${{ '%.2f' % (usd_annual / 12) }}/month · {{ '%g' % months_free }} months free{% if ngn_annual %} · ≈ ₦{{ '{:,}'.format(ngn_annual) }}/year{% endif %}</p>
+    {% else %}
     <ul class="price-list">
-      <li><strong>Everything in Pro Monthly</strong></li>
-      <li>One payment, a full year of Pro</li>
+      <li><strong>Everything in Pro:</strong> unlimited cleaning, {{ qn_pro_live }} live questionnaires, the thesis pack and advanced analysis</li>
+      <li>{% if p.key == 'project' %}Long enough for data collection, Chapter 4 and your defence{% else %}A full year, for postgraduate work or a busy lab{% endif %}</li>
+      <li>Buy again later and the time is added on</li>
     </ul>
-    <button class="btn btn-primary btn-block" data-plan="pro_annual" type="button">Get Pro Annual</button>
+    {% endif %}
+    <button class="btn {{ 'btn-primary' if p.key == 'project' else 'btn-secondary' }} btn-block" data-pass="{{ p.key }}" type="button">Get the {{ p.name | lower }}</button>
   </article>
+{% endfor %}
+</div>
 
+<div class="pay-note card" data-reveal>
+  <p><strong>Pay once, by bank transfer, USSD, card or Opay.</strong> Nothing renews and nothing is saved, so there’s nothing to cancel. When your pass ends you go back to Free and keep everything you made.</p>
+</div>
+
+<div class="pricing-extra" data-stagger>
   <article class="card price-card" id="team">
-    <span class="badge badge-plan-pro">For NGOs &amp; research groups</span>
-    <h2>Team</h2>
-    <p class="price">${{ '%g' % usd_team }}<span>/month</span></p>
-    <p class="hint">For up to {{ team_seats }} people{% if ngn_team %} · ≈ ₦{{ '{:,}'.format(ngn_team) }}/month{% endif %}</p>
-    <ul class="price-list">
-      <li><strong>Everything in Pro, for everyone</strong></li>
-      <li>Invite people by email; they join when they sign in</li>
-      <li>Shared cleaning recipes, so the whole team cleans the same way</li>
-      <li>Field data from Google Forms and Kobo arrives clean for all</li>
-    </ul>
-    {% if team_available %}<button class="btn btn-primary btn-block" data-plan="pro_team" type="button">Start a Team plan</button>
-    {% else %}<a class="btn btn-secondary btn-block" href="/contact">Talk to us</a>{% endif %}
+    <h2>Team or department</h2>
+    <p class="price">₦{{ '{:,}'.format(team_price) }}<span>/month</span></p>
+    <p class="hint">Pro for up to {{ team_seats }} people: NGOs, research groups and project teams. For a whole department, see <a href="/#universities">Omixa for universities</a>.</p>
+    <a class="btn btn-secondary" href="/contact">Talk to us</a>
   </article>
+  {% if subscriptions_on %}
+  <article class="card price-card">
+    <h2>Prefer it to renew by itself?</h2>
+    <p class="hint">Card only. Cancel any time from your account.</p>
+    <div class="price-actions">
+      <button class="btn btn-secondary" data-plan="pro_monthly" type="button">Monthly{% if ngn_monthly %}: ₦{{ '{:,}'.format(ngn_monthly) }}{% endif %}</button>
+      <button class="btn btn-secondary" data-plan="pro_annual" type="button">Yearly{% if ngn_annual %}: ₦{{ '{:,}'.format(ngn_annual) }}{% endif %}</button>
+    </div>
+  </article>
+  {% endif %}
 </div>
 <section class="spotlight" data-reveal>
   <span class="badge badge-plan-pro">Pro</span>
@@ -97,7 +103,15 @@
       <tr><th>Thesis pack (Chapter 4 tables, charts and notes in Word)</th><td>Preview</td><td>Yes</td></tr>
       <tr><th>Ask your data in plain English</th><td>Preview</td><td>Yes</td></tr>
       <tr><th>Cleaning certificate anyone can verify</th><td>Preview</td><td>Yes</td></tr>
-      <tr><th>SPSS / Stata / codebook</th><td>–</td><td>Yes</td></tr>
+      <tr><th>SPSS file (.sav) and SPSS syntax</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Stata file and full codebook</th><td>–</td><td>Yes</td></tr>
+      <tr class="compare-group"><th colspan="3">Questionnaires (Omixa Forms)</th></tr>
+      <tr><th>Questionnaires in your account, drafts included</th><td>Up to 500</td><td>Up to 500</td></tr>
+      <tr><th>Forms open at the same time</th><td>{{ qn_free_live }}</td><td>{{ qn_pro_live }}</td></tr>
+      <tr><th>Responses a month</th><td>{{ qn_free_responses }}</td><td>{{ qn_pro_responses }}</td></tr>
+      <tr><th>Skip logic, pages, summary, CSV, Excel and SPSS downloads</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Send responses straight to cleaning</th><td>Yes, counts as one clean</td><td>Yes</td></tr>
+      <tr><th>Hide "Made with Omixa" on your form</th><td>–</td><td>Yes</td></tr>
       <tr class="compare-group"><th colspan="3">Quality and reports</th></tr>
       <tr><th>Quality Profiles and PASS / WARNING / FAIL</th><td>–</td><td>Yes</td></tr>
       <tr><th>Column-level scores and "What changed?" change log</th><td>–</td><td>Yes</td></tr>
@@ -109,7 +123,6 @@
 
 <p class="hint center" id="priceMsg" role="status"></p>
 {% if not payments_available %}<p class="hint center">Online payments are being set up. Check back soon.</p>{% endif %}
-{% if ngn_monthly and ngn_is_live %}<p class="hint center">Naira amounts are approximate and follow the dollar exchange rate.{% if fx_credit %} <a href="https://www.exchangerate-api.com" rel="noopener">Rates by Exchange Rate API</a>.{% endif %}</p>{% endif %}
 <p class="hint center">Cancel any time from your dashboard. Uploaded files are deleted automatically (within {{ ttl_minutes }} minutes; Pro batch results after {{ batch_hours }} hours). Pro history keeps quality figures and change summaries, never your rows.</p>
 {% endblock %}
 {% block scripts %}

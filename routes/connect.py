@@ -78,8 +78,31 @@ def google_start():
 
 
 @connect_bp.get("/google/callback")
-@pro_required
 def google_callback():
+    """One Google callback (one redirect address to register with Google) for two flows: a person connecting
+    Google Forms, and a Super Admin connecting Google Drive as Omixa's file storage (state starts with "st_")."""
+    state = request.args.get("state") or ""
+    if state.startswith("st_"):
+        return _storage_callback(state)
+    return _forms_callback()
+
+
+def _storage_callback(state: str):
+    from accounts import staff
+    from storage import gdrive
+    admin = staff.current_admin()
+    if not admin or admin["role"] != staff.SUPER_ADMIN or state != session.pop("storage_state", None) or not request.args.get("code"):
+        return redirect("/admin/#system")
+    try:
+        tok = google.GoogleClient.exchange_code(request.args["code"], request.host_url)
+        gdrive.connect(admin["actor"], tok["refresh_token"], tok.get("email"))
+    except (google.GoogleError, gdrive.DriveError):
+        return redirect("/admin/?storage=error#system")
+    return redirect("/admin/?storage=connected#system")
+
+
+@pro_required
+def _forms_callback():
     if request.args.get("state") != session.pop("g_state", None) or not request.args.get("code"):
         return redirect("/connect?error=google")
     try:

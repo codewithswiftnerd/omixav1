@@ -7,17 +7,33 @@ from config import Config
 pages_bp = Blueprint("pages", __name__)
 
 
+def _price(name: str) -> int:
+    from accounts import prices
+    return prices.get(name)
+
+
+def _lim(name: str, tier: str) -> int:
+    from accounts import features
+    from config import Config as _C
+    v = features.tier_limit(name, tier)
+    return min(v, _C.MAX_CONTENT_LENGTH // (1024 * 1024)) if name == "data.file_mb" else v
+
+
 def product_facts() -> dict:
     """ONE place the marketing pages read their numbers from, so FAQ/pricing/batch copy can never
     drift from what the backend enforces."""
     return {
-        "free_mb": Config.FREE_MAX_UPLOAD_MB, "pro_mb": Config.PRO_MAX_UPLOAD_MB,
+        "free_mb": _lim("data.file_mb", "free"), "pro_mb": _lim("data.file_mb", "pro"),
         "ttl_minutes": max(1, Config.JOB_TTL_SECONDS // 60),
         "batch_hours": round(Config.BATCH_RETENTION_SECONDS / 3600, 1),
         "batch_files": Config.BATCH_MAX_FILES, "batch_total_mb": Config.BATCH_MAX_TOTAL_MB,
         "max_rows": f"{Config.MAX_ROWS:,}", "max_cells": f"{Config.MAX_CELLS:,}",
         "batch_enabled": Config.PROCESSING_MODE == "queue",
-        "free_cleans": Config.CREDITS_FREE_PER_DAY,
+        "free_cleans": _lim("data.cleans_per_day", "free"),
+        "qn_free_live": _lim("forms.live", "free"), "qn_pro_live": _lim("forms.live", "pro"),
+        "pass_price": _price("pass.price"), "pass_months": max(1, round(_price("pass.days") / 30)),
+        "qn_free_responses": f"{_lim('forms.responses_per_month', 'free'):,}",
+        "qn_pro_responses": f"{_lim('forms.responses_per_month', 'pro'):,}",
     }
 
 
@@ -57,7 +73,7 @@ def batch():
 
 @pages_bp.get("/pricing")
 def pricing():
-    from accounts import paystack
+    from accounts import paystack, prices
     from utils import fx
     m, a = Config.PRICE_USD_MONTHLY, Config.PRICE_USD_ANNUAL
     ngn = fx.ngn_prices()   # naira = dollar price x today's rate; falls back to the fixed OMIXA_PRICE_NGN_* values
@@ -68,6 +84,7 @@ def pricing():
         ngn_is_live=ngn["source"] in (fx.LIVE, fx.CACHED), fx_credit=fx.attribution_required() and ngn["rate"] is not None,
         payments_available=paystack.configured(), usd_team=Config.PRICE_USD_TEAM, team_seats=Config.TEAM_SEATS,
         ngn_team=ngn.get("team"), team_available=bool(Config.PAYSTACK_PLAN_TEAM), **product_facts(),
+        passes=prices.passes(), team_price=prices.get("team.price"), subscriptions_on=prices.subscriptions_on(),
     )
 
 

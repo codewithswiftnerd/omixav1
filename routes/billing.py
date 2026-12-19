@@ -8,6 +8,7 @@ from accounts import auth, paystack
 from accounts.entitlements import PRO_ANNUAL, PRO_MONTHLY, effective
 from accounts.store import get_store
 from config import Config
+from accounts.entitlements import max_upload_bytes
 
 billing_bp = Blueprint("billing", __name__)
 logger = logging.getLogger("omixa.billing")
@@ -28,7 +29,7 @@ def plans():
     from utils import fx
     ngn = fx.ngn_prices()   # dollars are the price; naira follows the live rate (see utils/fx.py)
     return jsonify({
-        "free": {"max_upload_mb": Config.FREE_MAX_UPLOAD_MB},
+        "free": {"max_upload_mb": max_upload_bytes(False) // (1024 * 1024)},
         "pro_monthly": {"usd": Config.PRICE_USD_MONTHLY, "ngn": ngn["monthly"]},
         "pro_annual": {"usd": Config.PRICE_USD_ANNUAL, "ngn": ngn["annual"],
                        "saves_usd": round(Config.PRICE_USD_MONTHLY * 12 - Config.PRICE_USD_ANNUAL, 2)},
@@ -47,10 +48,20 @@ def checkout():
     if not paystack.configured():
         return jsonify({"error": "Payments are not available yet."}), 503
     plan = (request.get_json(silent=True) or {}).get("plan")
+    from accounts import prices
+    if plan in (PRO_MONTHLY, PRO_ANNUAL) and not prices.subscriptions_on():
+        return jsonify({"error": "Auto-renew isn’t offered right now. Choose a pass instead: you pay once and it never renews.",
+                        "use_pass": True}), 409
     if plan not in (PRO_MONTHLY, PRO_ANNUAL) and not (plan == "pro_team" and Config.PAYSTACK_PLAN_TEAM):
         return jsonify({"error": "Choose monthly, annual or team."}), 400
     if not user.get("email"):
         return jsonify({"error": "Your account needs an email address to subscribe."}), 400
+    eff = effective(user)
+    replaces = None
+    if eff["is_pro"] and eff.get("renews") and user.get("paystack_subscription_code"):
+        if eff["plan"] == plan:
+            return jsonify({"error": "You're already on this plan and it renews by itself.", "same_plan": True}), 409
+        replaces = user["paystack_subscription_code"]       # switched off once the new plan's first payment succeeds
     reference = "omx_" + uuid.uuid4().hex
     paystack.ensure_plan_price(_client, plan)   # keeps the charged naira amount in step with the dollar price; never raises
     try:
@@ -60,10 +71,12 @@ def checkout():
         logger.exception("Paystack initialize failed")
         return jsonify({"error": "Could not start checkout. Please try again."}), 502
     store = get_store()
-    store.put_payment(reference, {"uid": user["uid"], "plan": plan, "status": "initiated"})
+    store.put_payment(reference, {"uid": user["uid"], "plan": plan, "status": "initiated",
+                                  **({"replaces": replaces} if replaces else {})})
     if not effective(user)["is_pro"]:
         store.upsert_user(user["uid"], {"subscription_status": "pending"})
-    return jsonify({"authorization_url": data["authorization_url"], "reference": reference}), 200
+    return jsonify({"authorization_url": data["authorization_url"], "reference": reference,
+                    "switching": bool(replaces)}), 200
 
 
 @billing_bp.get("/return")
@@ -113,6 +126,48 @@ def webhook():
         logger.exception("Webhook processing failed")
         return jsonify({"error": "processing failed"}), 500  # Paystack will retry
     return jsonify({"status": "ok", "outcome": outcome}), 200
+
+
+@billing_bp.post("/pass")
+def buy_pass():
+    """Project pass: one Paystack payment, Pro for one project season, no renewal (accounts/passes.py)."""
+    from accounts import passes
+    user, err = auth.current_user_record()
+    if err:
+        return err
+    if not paystack.configured():
+        return jsonify({"error": "Payments are not available yet."}), 503
+    if not user.get("email"):
+        return jsonify({"error": "Your account needs an email address to pay."}), 400
+    try:
+        option = str((request.get_json(silent=True) or {}).get("pass") or "project")
+        return jsonify(passes.start(user, _client, _base_url() + url_for("billing.pass_return"), option)), 200
+    except passes.PassError as exc:
+        return jsonify({"error": exc.message}), exc.status
+    except Exception:
+        logger.exception("Paystack initialize failed for a project pass")
+        return jsonify({"error": "Could not start checkout. Please try again."}), 502
+
+
+@billing_bp.get("/pass/return")
+def pass_return():
+    from accounts import passes
+    reference = (request.args.get("reference") or request.args.get("trxref") or "").strip()
+    uid = auth.current_uid()
+    store = get_store()
+    rec = store.get_payment(reference) if reference and store else None
+    if not uid or not rec or rec.get("uid") != uid or rec.get("kind") != "pass":
+        return redirect("/dashboard?payment=unknown")
+    try:
+        data = _client.verify(reference)
+    except Exception:
+        return redirect("/dashboard?payment=pending")
+    if (data.get("metadata") or {}).get("uid") != uid:
+        return redirect("/dashboard?payment=unknown")
+    if data.get("status") == "success":
+        passes.apply_payment(store, data)
+        return redirect("/dashboard?payment=success")
+    return redirect("/dashboard?payment=failed")
 
 
 @billing_bp.post("/manage")

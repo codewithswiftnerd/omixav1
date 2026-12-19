@@ -95,6 +95,11 @@ def send_pro_activated(user, plan, expires, renewed: bool, amount=None, currency
     return _queue(user, email_templates.pro_activated, plan, expires, renewed, amount_text(amount, currency))
 
 
+def send_plan_change(user, transition: dict) -> bool:
+    return _queue(user, email_templates.plan_change, transition["title"], transition["message"],
+                  transition["effective_at"], transition.get("grace_until"))
+
+
 def send_payment_failed(user, access_until=None) -> bool:
     return _queue(user, email_templates.payment_failed, access_until)
 
