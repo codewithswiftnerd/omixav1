@@ -22,6 +22,9 @@ def main() -> None:
     args = ap.parse_args()
 
     print(f"OMIXA_SECRET_KEY={secrets.token_urlsafe(48)}")
+    # Separate key for stored Google/Kobo access (a Fernet key), so changing OMIXA_SECRET_KEY later keeps them working.
+    import base64
+    print(f"OMIXA_CONNECTOR_KEY={base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()}")
     if args.admin_password:
         pw = getpass.getpass("New admin password: ")
         if len(pw) < 12:

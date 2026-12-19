@@ -387,6 +387,9 @@ class Config:
     SMTP_USE_SSL = _env_flag("SMTP_USE_SSL", True)
     SMTP_USE_TLS = _env_flag("SMTP_USE_TLS", False)
     MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", "").strip()
+    # Resend (resend.com) sends over HTTPS. Set this on hosts that block SMTP (Railway Trial/Hobby); SMTP_* are then
+    # not needed. MAIL_DEFAULT_SENDER must use a domain verified in Resend, for example "Omixa <hello@getomixa.com>".
+    RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
     SMTP_TIMEOUT_SECONDS = max(3, _env_int("SMTP_TIMEOUT_SECONDS", 10))
     # Background emails (welcome, reset, billing) retry transient failures only: timeouts, dropped connections,
     # 4xx server replies. Total attempts include the first; the wait doubles each time (base, 2x base, ...).

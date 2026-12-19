@@ -64,9 +64,24 @@ def header_safe(value: str, limit: int = 200) -> str:
     return _CONTROL.sub(" ", str(value or "")).strip()[:limit]
 
 
+RESEND_URL = "https://api.resend.com/emails"
+_http = None   # tests inject a fake; defaults to the requests module
+
+
+def using_resend() -> bool:
+    """Resend sends over HTTPS, which works on hosts that block SMTP ports (Railway Trial/Hobby)."""
+    return bool(Config.RESEND_API_KEY)
+
+
 def config_problems() -> list[str]:
     """Names of what is wrong with the email configuration. Variable NAMES only, never values."""
     problems: list[str] = []
+    if using_resend():
+        if not Config.MAIL_DEFAULT_SENDER:
+            problems.append("MAIL_DEFAULT_SENDER is not set")
+        elif not valid_address(parseaddr(Config.MAIL_DEFAULT_SENDER)[1]):
+            problems.append("MAIL_DEFAULT_SENDER is not a valid email address")
+        return problems
     if not Config.SMTP_HOST:
         problems.append("SMTP_HOST is not set")
     if not Config.SMTP_PORT or not (0 < Config.SMTP_PORT < 65536):
@@ -101,6 +116,8 @@ def status_line() -> str:
     problems = config_problems()
     if problems:
         return "Email is NOT configured (" + "; ".join(problems) + "). Contact form and automated emails are disabled."
+    if using_resend():
+        return f"Email configured: Resend (HTTPS API), sender {_domain(Config.MAIL_DEFAULT_SENDER)}"
     mode = "implicit SSL" if Config.SMTP_USE_SSL else "STARTTLS"
     return f"Email configured: {Config.SMTP_HOST}:{Config.SMTP_PORT} ({mode}), sender {_domain(Config.MAIL_DEFAULT_SENDER)}"
 
@@ -123,7 +140,7 @@ def _scrub(text: str) -> str:
 
 # Worth retrying: the network or server was briefly unavailable. NOT retried: bad credentials, bad TLS settings,
 # refused sender/recipient, invalid input (a retry cannot fix these and could lock the mailbox out).
-_RETRYABLE_CODES = {"timeout", "connection_failed", "disconnected"}
+_RETRYABLE_CODES = {"timeout", "connection_failed", "disconnected", "rate_limited"}
 
 
 def _is_retryable(code: str, smtp_code) -> bool:
@@ -171,6 +188,8 @@ def send_email(to: str, subject: str, text: str, html: str | None = None, reply_
         return _fail("build_failed", "could not build the message", to or "", exc)
 
     timeout = Config.SMTP_TIMEOUT_SECONDS
+    if using_resend():
+        return _send_resend(to, msg, text, html, reply_to, timeout)
     try:
         context = ssl.create_default_context()
         if Config.SMTP_USE_SSL:
@@ -214,6 +233,41 @@ def send_email(to: str, subject: str, text: str, html: str | None = None, reply_
 
     logger.info("email sent to_domain=%s", _domain(to))
     return SendResult(True, "sent", "")
+
+
+def _send_resend(to: str, msg, text: str, html: str | None, reply_to: str | None, timeout: int) -> SendResult:
+    import requests
+    http = _http or requests
+    body = {"from": Config.MAIL_DEFAULT_SENDER, "to": [to], "subject": str(msg["Subject"]), "text": text}
+    if html:
+        body["html"] = html
+    if reply_to:
+        body["reply_to"] = reply_to
+    try:
+        r = http.post(RESEND_URL, json=body, timeout=timeout,
+                      headers={"Authorization": f"Bearer {Config.RESEND_API_KEY}", "Content-Type": "application/json"})
+    except requests.Timeout as exc:
+        return _fail("timeout", f"Resend did not answer within {timeout}s", to, exc)
+    except Exception as exc:
+        return _fail("connection_failed", "could not reach Resend (network or DNS)", to, exc)
+    status = getattr(r, "status_code", 0)
+    if 200 <= status < 300:
+        logger.info("email sent via Resend to_domain=%s", _domain(to))
+        return SendResult(True, "sent", "")
+    try:
+        message = _scrub(str((r.json() or {}).get("message") or ""))[:200]
+    except Exception:
+        message = ""
+    if status in (401, 403):
+        return _fail("auth_failed", "Resend refused the key or the sender: check RESEND_API_KEY and that the sender's "
+                     "domain is verified in Resend" + (f" ({message})" if message else ""), to)
+    if status == 422 or status == 400:
+        return _fail("sender_refused", "Resend refused the message" + (f": {message}" if message else ""), to)
+    if status == 429:
+        return SendResult(False, "rate_limited", "Resend rate or daily limit reached", True)
+    if status >= 500:
+        return SendResult(False, "timeout", f"Resend had a server problem ({status})", True)
+    return _fail("smtp_error", f"Resend answered {status}" + (f": {message}" if message else ""), to, smtp_code=status)
 
 
 # ----------------------------------------------------------------------------- background sending

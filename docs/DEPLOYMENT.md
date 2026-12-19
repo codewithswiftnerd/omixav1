@@ -74,9 +74,13 @@ This is the checklist for putting this version live. Run it once after you uploa
 - **Reminders run inside the web app** (`utils/daily_jobs.py`): the first visit after 08:00 Lagos time each day sends
   "your pass ends in 5 days / tomorrow" notices, subscription reminders and Paystack clean-ups. No cron service is
   needed. Each reminder is sent once per pass end date; buying again re-arms them.
-- **In-app notices always work.** Emails go out too once SMTP is set. Free option, Gmail (about 500 emails a day):
-  1. Turn on 2-Step Verification on the Gmail account.
-  2. Make an app password: myaccount.google.com/apppasswords.
-  3. Railway variables: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USERNAME=<the gmail address>`,
-     `SMTP_PASSWORD=<the 16-letter app password>`, `MAIL_DEFAULT_SENDER=Omixa <the gmail address>`.
+- **In-app notices always work.** Emails go out once email is set up.
+- **Railway Trial and Hobby block SMTP** (ports 25/465/587), so Gmail SMTP can't work there. Use **Resend** (free:
+  100 emails a day, 3,000 a month), which sends over HTTPS:
+  1. Sign up at resend.com, add the domain `getomixa.com`, and add the DNS records it shows in Cloudflare
+     (DNS only, grey cloud). Wait until Resend says Verified.
+  2. Create an API key (Sending access).
+  3. Railway variables: `RESEND_API_KEY=<the key>` and `MAIL_DEFAULT_SENDER=Omixa <hello@getomixa.com>`.
+     `SMTP_*` aren't needed and can be deleted.
+  4. Test from the Railway console: `python scripts/send_test_email.py you@example.com`.
 - To use a cron service instead, set `OMIXA_DAILY_JOBS_IN_WEB=0` and run `scripts/send_expiry_reminders.py` daily.
