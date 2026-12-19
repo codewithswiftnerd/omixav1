@@ -37,7 +37,13 @@ def plan_for_code(code: str | None) -> str | None:
 
 
 def configured() -> bool:
+    """Monthly/yearly subscriptions: need the secret key and both Paystack plan codes."""
     return bool(Config.PAYSTACK_SECRET_KEY and Config.PAYSTACK_PLAN_MONTHLY and Config.PAYSTACK_PLAN_ANNUAL)
+
+
+def payments_configured() -> bool:
+    """One-off payments (passes, expert help, courses): only the secret key is needed, no plan codes."""
+    return bool(Config.PAYSTACK_SECRET_KEY)
 
 
 def verify_signature(raw_body: bytes, signature: str | None) -> bool:

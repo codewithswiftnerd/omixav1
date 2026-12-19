@@ -68,3 +68,15 @@ This is the checklist for putting this version live. Run it once after you uploa
 
 - The webhook URL in the Paystack dashboard is `https://getomixa.com/api/billing/webhook`. It handles subscriptions, expert-help payments and course purchases.
 - Every payment is checked twice: by the signed webhook and by a server-side check when the buyer returns. It's processed once per reference, and the amount must match.
+
+## 7. Reminders and email, at no cost
+
+- **Reminders run inside the web app** (`utils/daily_jobs.py`): the first visit after 08:00 Lagos time each day sends
+  "your pass ends in 5 days / tomorrow" notices, subscription reminders and Paystack clean-ups. No cron service is
+  needed. Each reminder is sent once per pass end date; buying again re-arms them.
+- **In-app notices always work.** Emails go out too once SMTP is set. Free option, Gmail (about 500 emails a day):
+  1. Turn on 2-Step Verification on the Gmail account.
+  2. Make an app password: myaccount.google.com/apppasswords.
+  3. Railway variables: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USERNAME=<the gmail address>`,
+     `SMTP_PASSWORD=<the 16-letter app password>`, `MAIL_DEFAULT_SENDER=Omixa <the gmail address>`.
+- To use a cron service instead, set `OMIXA_DAILY_JOBS_IN_WEB=0` and run `scripts/send_expiry_reminders.py` daily.

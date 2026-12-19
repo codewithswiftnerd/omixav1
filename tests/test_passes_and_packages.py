@@ -120,3 +120,21 @@ def test_pricing_page_is_in_naira(env):
     assert "₦15,000" in html and "₦3,000" in html and "₦25,000" in html
     assert "$" not in html.split('<div class="pricing-grid')[1].split('<section class="spotlight"')[0]
     assert 'data-plan="pro_monthly"' not in html                         # auto-renew hidden until switched on
+
+
+def test_one_off_payments_need_only_the_secret_key(env, monkeypatch):
+    """Passes, expert help and courses work with PAYSTACK_SECRET_KEY alone; plan codes are only for auto-renew."""
+    from config import Config
+    app, store, pay = env
+    monkeypatch.setattr(Config, "PAYSTACK_PLAN_MONTHLY", "")
+    monkeypatch.setattr(Config, "PAYSTACK_PLAN_ANNUAL", "")
+    ada = _c(app, "ada")
+    assert ada.post("/api/billing/pass", json={"pass": "project"}).status_code == 200
+    store.upsert_user("ada", {"email": "ada@example.com"})
+    pid, did = _project(ada)
+    rid = ada.post(f"/api/research/{pid}/requests", json={"package": "chapter4", "details": "Chapter 4 for my survey of 60 students."}).get_json()["request"]["id"]
+    assert ada.post(f"/api/research/requests/{rid}/pay").status_code == 200
+    html = app.test_client().get("/pricing").get_data(as_text=True)
+    assert "being set up" not in html and 'data-plan="pro_monthly"' not in html
+    monkeypatch.setattr(Config, "PAYSTACK_SECRET_KEY", "")
+    assert ada.post("/api/billing/pass", json={"pass": "project"}).status_code == 503

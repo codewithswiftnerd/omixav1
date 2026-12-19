@@ -82,9 +82,9 @@ def pricing():
         months_free=round((m * 12 - a) / m, 1) if m else 0,
         ngn_monthly=ngn["monthly"], ngn_annual=ngn["annual"],
         ngn_is_live=ngn["source"] in (fx.LIVE, fx.CACHED), fx_credit=fx.attribution_required() and ngn["rate"] is not None,
-        payments_available=paystack.configured(), usd_team=Config.PRICE_USD_TEAM, team_seats=Config.TEAM_SEATS,
+        payments_available=paystack.payments_configured(), usd_team=Config.PRICE_USD_TEAM, team_seats=Config.TEAM_SEATS,
         ngn_team=ngn.get("team"), team_available=bool(Config.PAYSTACK_PLAN_TEAM), **product_facts(),
-        passes=prices.passes(), team_price=prices.get("team.price"), subscriptions_on=prices.subscriptions_on(),
+        passes=prices.passes(), team_price=prices.get("team.price"), subscriptions_on=prices.subscriptions_on() and paystack.configured(),
     )
 
 

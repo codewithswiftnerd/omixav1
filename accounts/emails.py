@@ -108,6 +108,24 @@ def send_subscription_cancelled(user, expires) -> bool:
     return _queue(user, email_templates.subscription_cancelled, expires)
 
 
+def send_pass_receipt(user, pass_name: str, amount_kobo, until) -> bool:
+    """Queued in the background; never raises, so a mail problem never affects the payment."""
+    return _queue(user, email_templates.pass_receipt, pass_name, amount_text(amount_kobo, "NGN"), until)
+
+
+def send_pass_ending(user, until, days_left: int) -> "mailer.SendResult":
+    """Synchronous so the reminder job only records it once the mail server accepted it. Never raises."""
+    try:
+        email = (user or {}).get("email")
+        if not email or not mailer.valid_address(email):
+            return mailer.SendResult(False, "invalid_recipient", "no usable email address")
+        subject, text, html = email_templates.pass_ending(user.get("name"), until, days_left)
+        return mailer.send_email_with_retry(email, subject, text, html)
+    except Exception as exc:
+        logger.error("pass reminder could not be built: %s", type(exc).__name__)
+        return mailer.SendResult(False, "build_failed", "could not build the reminder")
+
+
 def send_pro_expiring(user, expires, days_left: int, will_renew: bool) -> "mailer.SendResult":
     """Synchronous (with retry) because the reminder job must know whether it was accepted before it records
     the reminder as sent. Never raises."""

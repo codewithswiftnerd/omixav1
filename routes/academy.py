@@ -92,7 +92,7 @@ def buy(cid):
     if err:
         return err
     from accounts import paystack
-    if not paystack.configured():
+    if not paystack.payments_configured():
         return jsonify({"error": "Payments are not available yet."}), 503
     if not user.get("email"):
         return jsonify({"error": "Your account needs an email address to pay."}), 400

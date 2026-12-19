@@ -191,6 +191,11 @@ class MemoryStore:
                     return copy.deepcopy(u)
         return None
 
+    def users_pass_ending_between(self, start, end):
+        """Users whose pass_until (one-off Pro pass) is in (start, end]."""
+        with self._lock:
+            return [copy.deepcopy(u) for u in self.users.values() if start < (u.get("pass_until") or 0) <= end]
+
     def users_expiring_between(self, start, end):
         """Users whose subscription_expires is in (start, end]. Callers filter further."""
         with self._lock:
@@ -412,6 +417,11 @@ class FirestoreStore:
         for d in self.db.collection("users").where(field, "==", value).limit(1).stream():
             return d.to_dict()
         return None
+
+    def users_pass_ending_between(self, start, end):
+        """Single-field range query on pass_until (no composite index needed)."""
+        q = self.db.collection("users").where("pass_until", ">", start).where("pass_until", "<=", end)
+        return [d.to_dict() for d in q.stream()]
 
     def users_expiring_between(self, start, end):
         """Single-field range query (no composite index needed); callers filter status/plan in Python."""

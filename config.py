@@ -237,6 +237,8 @@ class Config:
     # (and the whole source of truth when OMIXA_FX_MODE=fixed). Leave them empty to rely on the live rate.
     # Pro is sold as one-off naira passes (accounts/prices.py). Monthly/yearly auto-renew is off unless switched on
     # here or in the admin dashboard (Plans > Prices).
+    # Daily reminders run inside the web app (utils/daily_jobs.py); set 0 if you use a cron service instead.
+    DAILY_JOBS_IN_WEB = os.environ.get("OMIXA_DAILY_JOBS_IN_WEB", "1").strip().lower() not in ("0", "false", "no")
     SUBSCRIPTIONS_ON = os.environ.get("OMIXA_SUBSCRIPTIONS_ON", "0").strip().lower() in ("1", "true", "yes")
     PRICE_USD_MONTHLY = float(os.environ.get("OMIXA_PRICE_USD_MONTHLY", "5"))
     PRICE_USD_ANNUAL = float(os.environ.get("OMIXA_PRICE_USD_ANNUAL", "50"))

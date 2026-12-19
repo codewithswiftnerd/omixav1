@@ -179,6 +179,17 @@ def create_app():
         ensure_session()
         return None
 
+    # Once-a-day reminders, run by the web app itself (utils/daily_jobs.py), so no paid cron service is needed.
+    @app.before_request
+    def _daily_jobs():
+        if Config.DAILY_JOBS_IN_WEB and not app.testing and not request.path.startswith("/static/"):
+            try:
+                from utils import daily_jobs
+                daily_jobs.maybe_run()
+            except Exception:
+                pass
+        return None
+
     @app.before_request
     def _security_gate():
         # /api/* rate limit, no-op unless configured. Admin login has

@@ -66,6 +66,12 @@ def apply_payment(store, data: dict, now: float | None = None) -> str:
         "message": f"You have everything in Omixa Pro until {time.strftime('%d %B %Y', time.gmtime(until))}. It won’t renew or charge you again.",
         "link": "/dashboard", "read_at": None})
     _audit("paystack", "payment.pass_granted", rec["uid"], reference=ref, days=rec["days"], amount=rec["amount_kobo"] / 100)
+    try:
+        from accounts import emails
+        name = prices.PASSES.get(rec.get("pass") or "project", ("", "Pro pass"))[1]
+        emails.send_pass_receipt({**user, "uid": rec["uid"]}, name, rec["amount_kobo"], until)
+    except Exception:
+        pass
     return "pass active"
 
 
@@ -75,3 +81,42 @@ def _audit(actor, action, target, **meta):
         metadata_db.audit(actor, action, target, meta=meta or None)
     except Exception:
         pass
+
+
+# ------------------------------------------------------------------ "your pass ends soon" reminders
+REMIND_DAYS = (5, 1)     # a notice (and an email, when email is set up) 5 days before and 1 day before
+
+
+def send_ending_reminders(store, now: float | None = None, email: bool = True) -> dict:
+    """In-app notice always; email too when SMTP is configured. Each reminder goes once per pass end date and
+    stage; buying again moves pass_until, which re-arms them. A failed email is retried on the next run."""
+    import math
+    from accounts import emails
+    now = now or time.time()
+    counts = {"notices": 0, "emails": 0, "email_failed": 0}
+    for user in store.users_pass_ending_between(now, now + max(REMIND_DAYS) * DAY):
+        until = user.get("pass_until") or 0
+        if max(user.get("inst_seat_until") or 0, user.get("pilot_until") or 0, user.get("team_until") or 0) > until:
+            continue                       # Pro carries on another way, so the pass ending changes nothing
+        days_left = max(1, math.ceil((until - now) / DAY))
+        stage = 1 if days_left <= 1 else 5
+        key = f"{int(until)}:{stage}"
+        when = "tomorrow" if days_left <= 1 else f"in {days_left} days"
+        if user.get("pass_notice_for") != key:
+            store.save_doc("notifications", user["uid"], f"passend_{int(until)}_{stage}", {
+                "kind": "pass_ending", "title": f"Your Pro pass ends {when}",
+                "message": "Buy another pass to keep Pro; the new time is added on top. If you don't, you go back to Free "
+                           "and keep everything you made.",
+                "link": "/pricing#pass-project", "read_at": None, "created_at": now})
+            store.upsert_user(user["uid"], {"pass_notice_for": key})
+            counts["notices"] += 1
+        if email and user.get("pass_email_for") != key:
+            result = emails.send_pass_ending(user, until, days_left)
+            if result.ok:
+                store.upsert_user(user["uid"], {"pass_email_for": key})
+                counts["emails"] += 1
+            else:
+                counts["email_failed"] += 1
+                if result.code in ("not_configured", "auth_failed"):
+                    email = False          # every other send would fail the same way
+    return counts

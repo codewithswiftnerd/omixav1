@@ -28,6 +28,12 @@ def main() -> int:
                 print(f"Old subscriptions closed after plan switches: {paystack.retire_pending(store)}")
         except Exception as exc:
             print("Could not retry old subscriptions:", type(exc).__name__)
+    if store is not None:
+        try:
+            from accounts import passes
+            print("Pass reminders:", passes.send_ending_reminders(store, email=not mailer.config_problems()))
+        except Exception as exc:
+            print("Could not send pass reminders:", type(exc).__name__)
     print(mailer.status_line())
     problems = mailer.config_problems()
     if problems:

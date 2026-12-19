@@ -36,7 +36,7 @@ def plans():
         "pro_team": {"usd": Config.PRICE_USD_TEAM, "ngn": ngn.get("team"), "seats": Config.TEAM_SEATS,
                      "available": bool(Config.PAYSTACK_PLAN_TEAM)},
         "ngn_rate": ngn["rate"],
-        "payments_available": paystack.configured(),
+        "payments_available": paystack.payments_configured(), "subscriptions_available": paystack.configured(),
     }), 200
 
 
@@ -135,7 +135,7 @@ def buy_pass():
     user, err = auth.current_user_record()
     if err:
         return err
-    if not paystack.configured():
+    if not paystack.payments_configured():
         return jsonify({"error": "Payments are not available yet."}), 503
     if not user.get("email"):
         return jsonify({"error": "Your account needs an email address to pay."}), 400

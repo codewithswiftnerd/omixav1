@@ -204,6 +204,29 @@ def pro_expiring(name: str | None, expires: float | None, days_left: int, will_r
     return subject, text, _wrap(subject, html, _billing_footer())
 
 
+def pass_receipt(name: str | None, pass_name: str, amount_text: str, until: float | None) -> tuple[str, str, str]:
+    """Receipt for a one-off Pro pass."""
+    subject = f"Your Omixa {pass_name} is active"
+    day = format_date(until)
+    lines = [f"Thanks. Your payment{f' of {amount_text}' if amount_text else ''} went through and your {pass_name} is now active.",
+             f"You have everything in Omixa Pro until {day}." if day else "You have everything in Omixa Pro.",
+             "This was a one-off payment. It won't renew and you won't be charged again."]
+    text, html = _paragraphs(_hello(name), lines, ("Open your dashboard", f"{site_url()}/dashboard"), "Questions about billing? Write to")
+    return subject, text, _wrap(subject, html, _billing_footer())
+
+
+def pass_ending(name: str | None, until: float | None, days_left: int) -> tuple[str, str, str]:
+    """A one-off Pro pass is about to end. It never renews, so this is the only nudge to buy again."""
+    when = "tomorrow" if days_left <= 1 else f"in {days_left} days"
+    subject = f"Your Omixa Pro pass ends {when}"
+    day = format_date(until)
+    lines = [f"Your Omixa Pro pass ends {when}" + (f" ({day})" if day else "") + ". It won't renew or charge you.",
+             "Want to keep Pro? Buy another pass and the new time is added on top of what you have left.",
+             "If you don't, your account goes back to Free and everything you made stays where it is."]
+    text, html = _paragraphs(_hello(name), lines, ("Buy another pass", f"{site_url()}/pricing#pass-project"), "Questions? Write to")
+    return subject, text, _wrap(subject, html, _billing_footer())
+
+
 def plan_change(name: str | None, title: str, message: str, effective_at: float, grace_until: float | None) -> tuple[str, str, str]:
     """A change to the Free plan that affects this person, sent at least 30 days before it takes effect."""
     subject = f"A change to Omixa Free: {title}"[:120]
