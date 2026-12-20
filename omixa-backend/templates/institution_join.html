@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Join your university on Omixa{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='css/inst.css') }}">{% endblock %}
+{% block content %}
+<section class="in-join" id="joinBox" data-code="{{ code }}">
+  <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="56" height="56">
+  <h1 id="joinTitle">Checking your invite…</h1>
+  <p id="joinText"></p>
+  <div id="joinActions"></div>
+</section>
+<script src="{{ url_for('static', filename='js/institution-join.js') }}" defer></script>
+{% endblock %}

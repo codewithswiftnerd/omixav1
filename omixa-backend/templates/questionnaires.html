@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% set pro_shell = true %}
+{% block title %}Questionnaires – Omixa{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='css/qnr.css') }}">{% endblock %}
+{% block content %}
+<div class="qn-head">
+  <div>
+    <h1>Questionnaires</h1>
+    <p class="qn-sub">Build a form, share the link, and get answers that are tidy from the start.</p>
+  </div>
+  <button type="button" class="kz-btn" id="qnNew">New questionnaire</button>
+</div>
+<div id="qnMsg" class="alert hidden" role="status"></div>
+<div id="qnList" class="qn-list" aria-live="polite"><p class="hint">Loading your questionnaires…</p></div>
+<p class="qn-usage" id="qnUsage"></p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/qnr-list.js') }}"></script>{% endblock %}

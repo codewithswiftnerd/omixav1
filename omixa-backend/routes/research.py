@@ -1,0 +1,366 @@
+"""Omixa Research: projects, datasets, automated analysis, supervisor sharing and expert help (/api/research),
+plus the pages (/research, /research/<id>) and the Paystack return for expert-help payments."""
+import io
+import logging
+import re
+
+from flask import Blueprint, jsonify, redirect, render_template, request, send_file
+
+from accounts import auth, features
+from config import Config
+from research import analysis, projects, services
+
+logger = logging.getLogger(__name__)
+research_api = Blueprint("research_api", __name__)
+research_pages = Blueprint("research_pages", __name__)
+
+
+def _err(exc):
+    body = {"error": exc.message, **getattr(exc, "extra", {})}
+    return jsonify(body), exc.status
+
+
+def _user():
+    return auth.current_user_record()
+
+
+def _body():
+    return request.get_json(silent=True) or {}
+
+
+def _client():
+    from routes import billing
+    return billing._client
+
+
+def _base_url():
+    return Config.PUBLIC_BASE_URL or request.host_url.rstrip("/")
+
+
+# ------------------------------------------------------------------ projects
+@research_api.get("/")
+def list_projects():
+    user, err = _user()
+    if err:
+        return err
+    data = projects.list_for(user["uid"])
+    return jsonify({**data, "levels": list(projects.LEVELS.items()), "stages": list(projects.STAGES.items()),
+                    "services": [{"key": k, "label": v[0], "about": v[1]} for k, v in services.SERVICES.items()],
+                    "packages": services.packages(),
+                    "limit": features.limit(user, "research.projects"), "is_pro": features.tier(user) == "pro"}), 200
+
+
+@research_api.post("/")
+def create_project():
+    user, err = _user()
+    if err:
+        return err
+    b = _body()
+    try:
+        p = projects.create(user, b.get("title"), b.get("level") or "undergraduate", b.get("field") or "", b.get("summary") or "")
+        return jsonify({"project": projects.summary(p)}), 201
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.get("/<pid>")
+def get_project(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        v = projects.view(user["uid"], pid)
+        who = "client" if v["role"] == "owner" else "supervisor"
+        v["requests"] = [services.public_view(r, who) for r in services.for_project(pid)]
+        v["comments"] = projects.comments(user["uid"], pid)
+        v["tools"] = {"frequencies": features.can(user, "research.basic_stats"), "crosstab": features.can(user, "research.basic_stats"),
+                      "compare_groups": features.can(user, "research.advanced_stats"), "correlation": features.can(user, "research.advanced_stats")}
+        v["services"] = [{"key": k, "label": a, "about": b} for k, (a, b) in services.SERVICES.items()]
+        v["packages"] = services.packages()
+        v["levels"], v["stages"] = list(projects.LEVELS.items()), list(projects.STAGES.items())
+        if v["role"] == "owner":
+            from accounts.store import get_store
+            from questionnaires import service as qs
+            v["questionnaires"] = [{"id": q["id"], "title": q.get("title"), "responses": q.get("responses", 0)}
+                                   for q in qs.list_for(get_store(), user)["questionnaires"]]
+        return jsonify({"project": v}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>")
+def update_project(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"project": projects.summary(projects.update(user["uid"], pid, _body()))}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>/delete")
+def delete_project(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        projects.delete(user["uid"], pid)
+        return jsonify({"ok": True}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+# ------------------------------------------------------------------ datasets
+@research_api.post("/<pid>/datasets")
+def add_dataset(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        if "file" in request.files:
+            f = request.files["file"]
+            data = f.read(25 * 1024 * 1024 + 1)
+            if len(data) > 25 * 1024 * 1024:
+                return jsonify({"error": "Datasets can be up to 25 MB."}), 413
+            d = projects.add_upload(user["uid"], pid, f.filename or "data.csv", data)
+        else:
+            b = _body()
+            if b.get("questionnaire"):
+                d = projects.add_from_questionnaire(user, pid, str(b["questionnaire"])[:40])
+            elif b.get("job"):
+                d = projects.add_from_job(user, pid, str(b["job"])[:40])
+            else:
+                return jsonify({"error": "Choose where the data comes from."}), 400
+        return jsonify({"dataset": {k: d.get(k) for k in ("id", "name", "source", "rows", "columns", "added_at")}}), 201
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>/datasets/<did>/remove")
+def remove_dataset(pid, did):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        projects.remove_dataset(user["uid"], pid, did[:40])
+        return jsonify({"ok": True}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.get("/<pid>/datasets/<did>/download")
+def download_dataset(pid, did):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        data, d = projects.dataset_bytes_for_owner(user["uid"], pid, did[:40])
+    except projects.ProjectError as exc:
+        return _err(exc)
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{re.sub(r'[^A-Za-z0-9 _-]+', '', d['name'])[:80] or 'dataset'}.{d['ext']}")
+
+
+@research_api.get("/<pid>/datasets/<did>/variables")
+def dataset_variables(pid, did):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        df, d, _ = projects.dataset_frame(user["uid"], pid, did[:40])
+        return jsonify({"variables": analysis.variables(df), "rows": len(df)}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>/datasets/<did>/analyse")
+def analyse(pid, did):
+    user, err = _user()
+    if err:
+        return err
+    b = _body()
+    tool = str(b.get("tool") or "")
+    need = "research.basic_stats" if tool in analysis.FREE_TOOLS else "research.advanced_stats"
+    if not features.can(user, need):
+        return jsonify({"error": "Comparing groups and correlation come with Omixa Pro.", "upgrade_required": True}), 402
+    try:
+        df, d, _ = projects.dataset_frame(user["uid"], pid, did[:40])
+        result = analysis.run(df, tool, b.get("args") or {})
+        features.use(user, need)
+        return jsonify({"result": result, "automated": True}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+    except analysis.AnalysisError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+# ------------------------------------------------------------------ supervisor sharing and comments
+@research_api.post("/<pid>/share")
+def share(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"supervisor": projects.share(user["uid"], pid, _body().get("email"))}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>/unshare")
+def unshare(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        projects.unshare(user["uid"], pid, str(_body().get("uid") or ""))
+        return jsonify({"ok": True}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>/comments")
+def comment(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"comment": projects.add_comment(user, pid, _body().get("text"))}), 201
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+# ------------------------------------------------------------------ expert help
+@research_api.post("/<pid>/requests")
+def new_request(pid):
+    user, err = _user()
+    if err:
+        return err
+    b = _body()
+    try:
+        deadline = None
+        if b.get("deadline"):
+            from datetime import datetime, timezone
+            deadline = datetime.strptime(str(b["deadline"]), "%Y-%m-%d").replace(hour=23, minute=59, tzinfo=timezone.utc).timestamp()
+        r = services.request(user, pid, str(b.get("service") or ""), b.get("details"), deadline, b.get("share_datasets") or [],
+                             package=str(b.get("package") or "") or None)
+        return jsonify({"request": services.public_view(r)}), 201
+    except ValueError:
+        return jsonify({"error": "Use a date like 2027-02-01."}), 400
+    except (projects.ProjectError, services.ServiceError) as exc:
+        return _err(exc)
+
+
+def _request_action(rid, fn):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"request": services.public_view(fn(user, rid[:40]))}), 200
+    except services.ServiceError as exc:
+        return _err(exc)
+
+
+@research_api.post("/requests/<rid>/cancel")
+def request_cancel(rid):
+    return _request_action(rid, lambda u, r: services.cancel(u["uid"], r))
+
+
+@research_api.post("/requests/<rid>/approve")
+def request_approve(rid):
+    return _request_action(rid, lambda u, r: services.approve(u["uid"], r))
+
+
+@research_api.post("/requests/<rid>/changes")
+def request_changes(rid):
+    note = _body().get("note")
+    return _request_action(rid, lambda u, r: services.ask_changes(u["uid"], r, note))
+
+
+@research_api.post("/requests/<rid>/pay")
+def request_pay(rid):
+    user, err = _user()
+    if err:
+        return err
+    from accounts import paystack
+    if not paystack.payments_configured():
+        return jsonify({"error": "Payments are not available yet."}), 503
+    if not user.get("email"):
+        return jsonify({"error": "Your account needs an email address to pay."}), 400
+    try:
+        out = services.start_payment(user, rid[:40], _client(), _base_url() + "/research/pay/return")
+        return jsonify(out), 200
+    except services.ServiceError as exc:
+        return _err(exc)
+    except Exception:
+        logger.exception("Paystack initialize failed for research payment")
+        return jsonify({"error": "Could not start the payment. Please try again."}), 502
+
+
+@research_api.get("/requests/<rid>/files/<fid>")
+def request_file(rid, fid):
+    """The client and supervisors on the project download deliverables; the client also their own uploads."""
+    user, err = _user()
+    if err:
+        return err
+    try:
+        r = services.get(rid[:40])
+        _, role = projects.get_for(user["uid"], r["project"])
+        data, f = services.file_bytes(r, fid[:40])
+        if role != "owner" and f["kind"] != "deliverable":
+            raise services.ServiceError("Not found.", 404)
+    except (projects.ProjectError, services.ServiceError) as exc:
+        return _err(exc)
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f["name"])
+
+
+@research_api.post("/requests/<rid>/files")
+def request_upload(rid):
+    """The client adds a brief or a draft (for example their chapters) to a request."""
+    user, err = _user()
+    if err:
+        return err
+    try:
+        r = services.owned_request(user["uid"], rid[:40])
+        if r["status"] in ("completed", "declined", "cancelled", "refunded"):
+            raise services.ServiceError("This request is closed.")
+        f = request.files.get("file")
+        if not f:
+            raise services.ServiceError("Choose a file.")
+        out = services.add_file(user["uid"], r, "brief", f.filename or "file", f.read(25 * 1024 * 1024 + 1))
+        return jsonify({"file": {k: out[k] for k in ("id", "name", "kind", "size", "at")}}), 201
+    except services.ServiceError as exc:
+        return _err(exc)
+
+
+# ------------------------------------------------------------------ pages
+@research_pages.get("/research")
+def page_list():
+    return render_template("research.html")
+
+
+@research_pages.get("/research/<pid>")
+def page_project(pid):
+    return render_template("research_project.html", pid=pid[:40])
+
+
+@research_pages.get("/research/pay/return")
+def pay_return():
+    """Paystack sends the browser here. Never trust the query string: verify with Paystack, then apply."""
+    from accounts.store import get_store
+    reference = (request.args.get("reference") or request.args.get("trxref") or "").strip()
+    uid = auth.current_uid()
+    store = get_store()
+    rec = store.get_payment(reference) if reference and store else None
+    if not uid or not rec or rec.get("uid") != uid or rec.get("kind") != "research":
+        return redirect("/research?payment=unknown")
+    try:
+        r = services.get(rec["request"])
+        data = _client().verify(reference)
+    except Exception:
+        return redirect("/research?payment=pending")
+    if (data.get("metadata") or {}).get("uid") != uid:
+        return redirect("/research?payment=unknown")
+    if data.get("status") == "success":
+        services.apply_payment(store, data)
+        return redirect(f"/research/{r['project']}?payment=success")
+    return redirect(f"/research/{r['project']}?payment=failed")

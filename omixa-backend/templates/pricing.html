@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Pricing: Free and Pro Plans | Omixa{% endblock %}
+{% block description %}Omixa is free to start. Pro comes as a pass you pay for once in naira, by transfer, USSD or card. Nothing renews.{% endblock %}
+{% block content %}
+<div class="dash-header center kz-page-head kz-page-head-center">
+  <p class="kz-eyebrow">Pricing</p>
+  <h1>Start free. Pay once when you need Pro.</h1>
+  <p>Questionnaires, cleaning and research projects are free. When you need more, buy a pass for as long as your project runs. No subscription, nothing to cancel.</p>
+</div>
+
+<div class="pricing-grid pricing-3 pricing-4" data-stagger>
+  <article class="card price-card">
+    <h2>Free</h2>
+    <p class="price">₦0</p>
+    <p class="hint">Clean my file</p>
+    <ul class="price-list">
+      <li><strong>{{ free_cleans }} cleans a day</strong>, no account needed</li>
+      <li>CSV, XLSX and XLS, one file at a time (up to {{ free_mb }} MB)</li>
+      <li>Full cleaning engine: duplicates, spaces, dates, phones, emails, currencies</li>
+      <li>Data health score and before / after preview</li>
+      <li>Try every Pro feature on your own file (preview)</li>
+    </ul>
+    <a class="btn btn-secondary btn-block" href="{{ url_for('workspace.index') }}">Clean a file</a>
+  </article>
+
+{% for p in passes %}
+  <article class="card price-card{% if p.key == 'project' %} featured{% endif %}" id="pass-{{ p.key }}">
+    <h2>{{ p.name }}</h2>
+    <p class="price">₦{{ '{:,}'.format(p.price) }}</p>
+    <p class="hint">Paid once for {{ p.months }} month{{ 's' if p.months != 1 }} of Pro{% if p.months > 1 %} (about ₦{{ '{:,}'.format((p.price / p.months) | round | int) }} a month){% endif %}</p>
+    {% if loop.first %}
+    <p class="price-lead">Everything in Free, plus:</p>
+    <ul class="price-list">
+      <li><strong>Unlimited cleaning</strong>, files up to {{ pro_mb }} MB</li>
+      <li><strong>{{ qn_pro_live }} live questionnaires</strong> and conditional logic</li>
+      <li><strong>Thesis pack</strong>, Stata export, codebook and cleaning certificate</li>
+      <li>Advanced analysis in Research, and Pro courses in the Academy</li>
+      <li>Google Forms and KoboToolbox cleaned automatically</li>
+      <li><strong>Batch processing:</strong> up to {{ batch_files }} files at once</li>
+    </ul>
+    <a class="price-more" href="#compare">See every Pro feature</a>
+    {% else %}
+    <ul class="price-list">
+      <li><strong>Everything in Pro:</strong> unlimited cleaning, {{ qn_pro_live }} live questionnaires, the thesis pack and advanced analysis</li>
+      <li>{% if p.key == 'project' %}Long enough for data collection, Chapter 4 and your defence{% else %}A full year, for postgraduate work or a busy lab{% endif %}</li>
+      <li>Buy again later and the time is added on</li>
+    </ul>
+    {% endif %}
+    <button class="btn {{ 'btn-primary' if p.key == 'project' else 'btn-secondary' }} btn-block" data-pass="{{ p.key }}" type="button">Get the {{ p.name | lower }}</button>
+  </article>
+{% endfor %}
+</div>
+
+<div class="pay-note card" data-reveal>
+  <p><strong>Pay once, by bank transfer, USSD, card or Opay.</strong> Nothing renews and nothing is saved, so there’s nothing to cancel. When your pass ends you go back to Free and keep everything you made.</p>
+</div>
+
+<div class="pricing-extra" data-stagger>
+  <article class="card price-card" id="team">
+    <h2>Team or department</h2>
+    <p class="price">₦{{ '{:,}'.format(team_price) }}<span>/month</span></p>
+    <p class="hint">Pro for up to {{ team_seats }} people: NGOs, research groups and project teams. For a whole department, see <a href="/#universities">Omixa for universities</a>.</p>
+    <a class="btn btn-secondary" href="/contact">Talk to us</a>
+  </article>
+  {% if subscriptions_on %}
+  <article class="card price-card">
+    <h2>Prefer it to renew by itself?</h2>
+    <p class="hint">Card only. Cancel any time from your account.</p>
+    <div class="price-actions">
+      <button class="btn btn-secondary" data-plan="pro_monthly" type="button">Monthly{% if ngn_monthly %}: ₦{{ '{:,}'.format(ngn_monthly) }}{% endif %}</button>
+      <button class="btn btn-secondary" data-plan="pro_annual" type="button">Yearly{% if ngn_annual %}: ₦{{ '{:,}'.format(ngn_annual) }}{% endif %}</button>
+    </div>
+  </article>
+  {% endif %}
+</div>
+<section class="spotlight" data-reveal>
+  <span class="badge badge-plan-pro">Pro</span>
+  <h2>Batch processing, your way</h2>
+  <p>Drop up to {{ batch_files }} files. Omixa checks each one, shows what it found, and lets you decide what happens before anything is cleaned.</p>
+  <ol class="flow4">
+    <li><strong>Choose</strong><span>Drop your files</span></li>
+    <li><strong>Review</strong><span>Scores, findings, flagged values</span></li>
+    <li><strong>Decide</strong><span>Rules, dates, phones, empty cells, per file</span></li>
+    <li><strong>Download</strong><span>One by one or as a ZIP</span></li>
+  </ol>
+</section>
+
+<section class="compare" id="compare" data-reveal>
+  <h2 class="center">Free and Pro side by side</h2>
+  <div class="compare-scroll"><table>
+    <thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead>
+    <tbody>
+      <tr class="compare-group"><th colspan="3">Cleaning</th></tr>
+      <tr><th>Cleans per day</th><td>{{ free_cleans }}</td><td>Unlimited</td></tr>
+      <tr><th>Largest file</th><td>{{ free_mb }} MB</td><td>{{ pro_mb }} MB</td></tr>
+      <tr><th>Files at a time</th><td>1</td><td>Up to {{ batch_files }}, download one by one or as a ZIP</td></tr>
+      <tr><th>Cleaning rules and options</th><td>Full engine</td><td>Full engine, per batch and per file</td></tr>
+      <tr><th>Review flagged values</th><td>Yes</td><td>Yes, for every file</td></tr>
+      <tr><th>Nigeria-first cleaning and merging look-alike records</th><td>–</td><td>Yes</td></tr>
+      <tr><th>Recipes: clean the same way again, undo any column</th><td>–</td><td>Yes</td></tr>
+      <tr class="compare-group"><th colspan="3">Research and surveys</th></tr>
+      <tr><th>Google Forms &amp; Kobo live cleaning, with email summaries</th><td>–</td><td>Yes</td></tr>
+      <tr><th>Thesis pack (Chapter 4 tables, charts and notes in Word)</th><td>Preview</td><td>Yes</td></tr>
+      <tr><th>Ask your data in plain English</th><td>Preview</td><td>Yes</td></tr>
+      <tr><th>Cleaning certificate anyone can verify</th><td>Preview</td><td>Yes</td></tr>
+      <tr><th>SPSS file (.sav) and SPSS syntax</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Stata file and full codebook</th><td>–</td><td>Yes</td></tr>
+      <tr class="compare-group"><th colspan="3">Questionnaires (Omixa Forms)</th></tr>
+      <tr><th>Questionnaires in your account, drafts included</th><td>Up to 500</td><td>Up to 500</td></tr>
+      <tr><th>Forms open at the same time</th><td>{{ qn_free_live }}</td><td>{{ qn_pro_live }}</td></tr>
+      <tr><th>Responses a month</th><td>{{ qn_free_responses }}</td><td>{{ qn_pro_responses }}</td></tr>
+      <tr><th>Skip logic, pages, summary, CSV, Excel and SPSS downloads</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Send responses straight to cleaning</th><td>Yes, counts as one clean</td><td>Yes</td></tr>
+      <tr><th>Hide "Made with Omixa" on your form</th><td>–</td><td>Yes</td></tr>
+      <tr class="compare-group"><th colspan="3">Quality and reports</th></tr>
+      <tr><th>Quality Profiles and PASS / WARNING / FAIL</th><td>–</td><td>Yes</td></tr>
+      <tr><th>Column-level scores and "What changed?" change log</th><td>–</td><td>Yes</td></tr>
+      <tr><th>PDF quality report and saved history</th><td>–</td><td>Yes</td></tr>
+      <tr><th>Account needed</th><td>No</td><td>Yes</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<p class="hint center" id="priceMsg" role="status"></p>
+{% if not payments_available %}<p class="hint center">Online payments are being set up. Check back soon.</p>{% endif %}
+<p class="hint center">Cancel any time from your dashboard. Uploaded files are deleted automatically (within {{ ttl_minutes }} minutes; Pro batch results after {{ batch_hours }} hours). Pro history keeps quality figures and change summaries, never your rows.</p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pricing.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,220 @@
+/* ============================================================
+   Omixa interactive layer. Loaded after motion.css. Behaviour lives in js/interactive.js.
+
+   What this adds (all of it feedback; nothing is needed to read or use the page):
+   - Landing hero: a small example spreadsheet that cleans itself (messy -> scanning -> clean)
+   - Full-page "drop your file" veil while a file is dragged over the window
+   - Landing steps line that draws as you scroll, before/after values that resolve letter by letter
+   - A confetti burst when a file finishes cleaning
+   - Pro/inner pages: card spotlight + tilt, input focus ring, table row marker, loading placeholders
+
+   The landing page itself is deliberately still: no headline animation, tilt, glow, magnetic buttons or ripples.
+
+   Rules: tokens or the logo rgba() triples only; keyframes only inside prefers-reduced-motion: no-preference;
+   hover-only effects only on fine pointers; everything animates transform/opacity (no layout properties,
+   except the one-off collapse of the removed duplicate row in the demo).
+   ============================================================ */
+
+:root { --i-ease: cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* ---------- Headline: solid colour, no per-word animation (markup is in landing.html) ----------
+   "CSV and Excel files" carries the brand purple; the rest stays ink. */
+.hero-copy h1 .w { display: inline-block; }
+.hero-copy h1 .hl { color: var(--omixa-glow); }
+
+/* ---------- Example spreadsheet (built by initDemo below) ----------
+   Reads as a small spreadsheet: file bar, row-number gutter, a header row, ruled cells, a status bar.
+   Structure: .ld-bar / .ld-head / .ld-body > .ld-row.r > .ld-cell x4 / .ld-foot. The gutter numbers are CSS counters,
+   so the duplicate row that is removed also drops out of the numbering, as it would in a real sheet. */
+.live-demo { position: relative; margin: 0 0 16px; max-width: none; border-radius: var(--r-lg); overflow: hidden; text-align: left; cursor: pointer;
+  background: var(--white); border: 1px solid var(--border); box-shadow: var(--shadow-card); -webkit-user-select: none; user-select: none; }
+.live-demo:empty { display: none; }
+body.has-file .live-demo { display: none; }
+
+.ld-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--gray-50); border-bottom: 1px solid var(--border); }
+.ld-bar > i { display: none; }
+.ld-title { font-size: 0.82rem; font-weight: 700; color: var(--ink); }
+.ld-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: var(--r-sm);
+  transition: background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease); }
+.ld-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ld-badge.is-messy { background: var(--danger-bg); color: var(--danger-ink); }
+.ld-badge.is-scan { background: var(--info-bg); color: var(--info-ink); }
+.ld-badge.is-clean { background: var(--success-bg); color: var(--success-ink); }
+
+.ld-row { display: grid; grid-template-columns: 34px 1fr 1.5fr 1.15fr 0.95fr; gap: 0; padding: 0; }
+.ld-head { background: var(--gray-100); border-bottom: 1px solid var(--gray-200); }
+.ld-head::before { content: ""; border-right: 1px solid var(--gray-200); }
+.ld-head > span { min-width: 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; color: var(--gray-600); padding: 7px 10px; border-right: 1px solid var(--gray-200); }
+.ld-head > span:last-child { border-right: 0; }
+
+.ld-body { position: relative; padding: 0; overflow: hidden; counter-reset: ldrow; }
+.ld-row.r { max-height: 40px; transition: opacity 0.3s var(--ease), max-height 0.35s var(--ease); }
+.ld-row.r::before { counter-increment: ldrow; content: counter(ldrow); display: flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 600;
+  color: var(--gray-300); background: var(--gray-50); border-right: 1px solid var(--gray-200); border-bottom: 1px solid var(--gray-200); font-variant-numeric: tabular-nums; }
+.ld-row.gone { opacity: 0; max-height: 0; overflow: hidden; }
+.ld-row.gone::before { counter-increment: none; }
+.ld-row.dup .ld-cell { background: var(--warning-bg); color: var(--warning); }
+
+.ld-cell { min-width: 0; font-size: 0.82rem; font-weight: 500; padding: 9px 10px; border-radius: 0; border-right: 1px solid var(--gray-200); border-bottom: 1px solid var(--gray-200);
+  background: var(--white); white-space: pre; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-variant-numeric: tabular-nums;
+  transition: background-color 0.4s var(--ease), color 0.4s var(--ease); }
+.ld-row > .ld-cell:last-child { border-right: 0; }
+.ld-cell.bad { background: var(--danger-bg); color: var(--danger-ink); }
+.ld-cell.fixed { background: var(--success-bg); color: var(--success-ink); }
+
+/* The scan: a flat band with a solid leading edge, no gradient */
+.ld-beam { position: absolute; left: 0; right: 0; top: 0; height: 46px; opacity: 0; pointer-events: none; background: rgba(104, 52, 214, 0.08); border-bottom: 2px solid var(--omixa-glow); }
+.ld-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 12px; background: var(--gray-50); border-top: 1px solid var(--border); font-size: 0.78rem; color: var(--gray-600); }
+.ld-sum { font-weight: 700; color: var(--ink); }
+@media (max-width: 559px) {
+  .ld-row { grid-template-columns: 28px 0.95fr 1.3fr 1.15fr; }
+  .ld-row > :nth-child(4) { display: none; }
+  .ld-cell { font-size: 0.76rem; padding: 9px 6px; }
+  .ld-head > span { padding: 7px 6px; }
+}
+
+/* ---------- Spotlight + tilt (fine pointers only) ---------- */
+[data-spot] { position: relative; }
+[data-spot]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-base) var(--ease);
+  background: radial-gradient(260px circle at var(--px, 50%) var(--py, 50%), rgba(165, 84, 247, 0.16), transparent 70%); }
+@media (hover: hover) and (pointer: fine) {
+  [data-spot]:hover::after { opacity: 1; }
+}
+
+/* ---------- Buttons (no magnetic pull) + press ripple on .btn ---------- */
+.btn-upload, .btn-main { position: relative; overflow: hidden; }
+.ripple { position: absolute; border-radius: 50%; pointer-events: none; background: rgba(255, 255, 255, 0.35); transform: scale(0); opacity: 1; }
+.tab, .btn { position: relative; overflow: hidden; }
+.btn-main[aria-busy="true"]::after { content: ""; position: static; inset: auto; opacity: 1; transform: none; background: none; }
+
+/* ---------- Drop veil ---------- */
+.drop-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; pointer-events: none; visibility: hidden; opacity: 0;
+  background: rgba(14, 5, 36, 0.55); transition: opacity 0.2s var(--ease), visibility 0s linear 0.2s; }
+.drop-veil.on { visibility: visible; opacity: 1; transition: opacity 0.2s var(--ease), visibility 0s; }
+.drop-veil-card { text-align: center; padding: 34px 40px; border-radius: var(--r-lg); background: var(--white); border: 2px dashed var(--omixa-indigo); box-shadow: var(--shadow-lg); max-width: 420px; }
+.drop-veil-card svg { width: 52px; height: 52px; padding: 13px; margin-bottom: 14px; border-radius: var(--r-md); background: var(--omixa-indigo); fill: none; stroke: var(--white); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.drop-veil-card strong { display: block; font-size: 1.3rem; color: var(--ink); letter-spacing: -0.01em; }
+.drop-veil-card span { display: block; margin-top: 6px; font-size: 0.92rem; color: var(--gray-600); }
+
+/* ---------- Confetti ---------- */
+.confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 85; pointer-events: none; }
+
+/* ---------- Landing steps: a line that draws as the section scrolls into view ---------- */
+@media (min-width: 761px) {
+  html.i-ready .steps3 { position: relative; }
+  html.i-ready .steps3::before, html.i-ready .steps3::after { content: ""; position: absolute; left: calc((100% - 40px) / 6); right: calc((100% - 40px) / 6); top: 19px; height: 2px; border-radius: 2px; z-index: 1; pointer-events: none; }
+  html.i-ready .steps3::before { background: var(--omixa-violet-light); }
+  html.i-ready .steps3::after { background: var(--omixa-indigo); transform-origin: left center; transform: scaleX(var(--p, 0)); }
+}
+
+/* ---------- Brand mark ---------- */
+
+/* ============================================================
+   Everything below moves. Skipped entirely under reduced motion.
+   ============================================================ */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes i-word { from { opacity: 0; transform: translateY(0.45em); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }   /* inner-page headings only */
+  @keyframes i-ripple { to { transform: scale(1); opacity: 0; } }
+  @keyframes i-veil-card { from { transform: scale(0.97); } to { transform: none; } }
+
+  .ripple { animation: i-ripple 620ms var(--ease-out) forwards; }
+
+  .drop-veil.on .drop-veil-card { animation: i-veil-card 240ms var(--i-ease) backwards; }
+
+  .steps3::after { transition: transform 120ms linear; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+  .ld-row.r, .ld-cell { transition: none; }
+}
+
+@media print { .confetti, .drop-veil, .live-demo { display: none !important; } }
+
+/* ============================================================
+   Inner pages: dashboard, sign-in, pricing, batch, quality report, profile editor
+   ============================================================ */
+
+/* Focus: a soft ring on every field, and the label follows */
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px rgba(165, 84, 247, 0.16); }
+.field:focus-within > label { color: var(--omixa-indigo); }
+.field > label { transition: color var(--dur-fast) var(--ease); }
+
+/* Tables: a violet marker on the row under the pointer */
+tbody tr { transition: background-color var(--dur-fast) var(--ease); }
+tbody td:first-child { transition: box-shadow var(--dur-base) var(--ease-out); }
+@media (hover: hover) { tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--omixa-violet); } }
+
+/* Tilting cards keep their own hover transitions for everything except the tilt */
+.price-card.is-tilting, .stat-card.is-tilting { transition: transform 90ms linear, box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease); }
+.stat-card, .price-card { will-change: auto; }
+
+/* Sign-in: show/hide password */
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 68px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; padding: 8px 10px; border-radius: 8px;
+  font-family: inherit; font-size: 0.82rem; font-weight: 700; color: var(--omixa-indigo); }
+.pw-toggle:hover { background: var(--gray-100); }
+.pw-toggle:focus-visible { outline: var(--focus-outline); outline-offset: 1px; }
+.pw-toggle:active { transform: translateY(-50%) scale(0.96); }
+
+/* Dashboard: placeholders while the numbers, profiles and history load (they vanish when the app fills the block) */
+#usage:empty::before, #profiles:empty::before, #history:empty::before {
+  content: ""; display: block; grid-column: 1 / -1; border-radius: 16px;
+  background: linear-gradient(100deg, var(--gray-100) 30%, rgba(244, 238, 253, 0.9) 50%, var(--gray-100) 70%); background-size: 220% 100%; }
+#usage:empty::before { height: 84px; }
+#profiles:empty::before, #history:empty::before { height: 96px; }
+
+/* Pro badge: a single sheen */
+.badge-plan-pro { position: relative; overflow: hidden; }
+.badge-plan-pro::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transform: translateX(-100%);
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes i-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  @keyframes i-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+  @keyframes i-swap { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes i-badge-sheen { 0% { opacity: 1; transform: translateX(-100%); } 100% { opacity: 1; transform: translateX(100%); } }
+  @keyframes i-field-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+  /* Page heading words (inner pages). The header keeps a simple fade so the two don't stack. */
+  html.i-ready .dash-header { animation: m-fade 380ms var(--i-ease) backwards; }
+  .dash-header h1 .w { display: inline-block; animation: i-word 640ms var(--i-ease) calc(80ms + var(--wi, 0) * 80ms) backwards; }
+
+  /* Cards rise as they scroll in (class added by JS, removed again after the transition) */
+  html.i-ready .i-rv { opacity: 0; transform: translateY(22px); }
+  html.i-ready .i-rv.i-in { opacity: 1; transform: none; transition: opacity 600ms var(--i-ease) var(--rd, 0ms), transform 600ms var(--i-ease) var(--rd, 0ms); }
+
+  /* Table rows arrive in sequence */
+  .card > table tbody tr:nth-child(2) { animation-delay: 40ms; }
+  .card > table tbody tr:nth-child(3) { animation-delay: 80ms; }
+  .card > table tbody tr:nth-child(4) { animation-delay: 120ms; }
+  .card > table tbody tr:nth-child(5) { animation-delay: 160ms; }
+  .card > table tbody tr:nth-child(6) { animation-delay: 200ms; }
+  .card > table tbody tr:nth-child(7) { animation-delay: 240ms; }
+  .card > table tbody tr:nth-child(n + 8) { animation-delay: 280ms; }
+
+  /* Loading placeholders */
+  #usage:empty::before, #profiles:empty::before, #history:empty::before { animation: i-shimmer 1.4s linear infinite; }
+
+  /* Sign-in */
+  .auth-card.shake { animation: i-shake 480ms var(--ease-out); }
+  #loginTitle.swap { animation: i-swap 280ms var(--ease-out); }
+  #nameField:not(.hidden) { animation: i-field-in 300ms var(--ease-out) backwards; }
+
+  /* Pro badge sheen, once */
+  .badge-plan-pro::after { animation: i-badge-sheen 1.1s var(--ease) 1.2s 1 backwards; }
+
+  /* Files chosen on the batch page, profile-editor rows: arrive when added */
+  #batchList li { animation: m-rise 320ms var(--ease-out) backwards; }
+  #batchList li:nth-child(2) { animation-delay: 50ms; }
+  #batchList li:nth-child(3) { animation-delay: 100ms; }
+  #batchList li:nth-child(4) { animation-delay: 150ms; }
+  #batchList li:nth-child(n + 5) { animation-delay: 200ms; }
+  #typeRows > *, #missRows > *, #allowRows > * { animation: i-field-in 280ms var(--ease-out) backwards; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-toggle:active { transform: translateY(-50%); }
+}
+@media print { html.i-ready .i-rv { opacity: 1 !important; transform: none !important; } }

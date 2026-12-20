@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Verify a cleaning certificate – Omixa{% endblock %}
+{% block description %}Check that a file matches its Omixa cleaning certificate. The check runs in your browser; the file is never uploaded.{% endblock %}
+{% block content %}
+<article class="guide-page verify-page">
+  <header class="kz-page-head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('pages.landing') }}">Omixa</a> <span aria-hidden="true">/</span> <span>Verify</span></nav>
+    <h1>Verify a cleaning certificate</h1>
+    <p class="guide-lead">Certificate <strong>{{ cert_id }}</strong>. Drop in the cleaned file to check it hasn't been changed since Omixa cleaned it. The check runs on your device; the file is never uploaded.</p>
+  </header>
+  {% if cert %}
+  <section class="vf-grid">
+    <div class="vf-card">
+      <p class="kz-eyebrow">Certificate found</p>
+      <h2>{{ cert.file_name }}</h2>
+      <dl class="vf-dl">
+        <dt>Rows</dt><dd>{{ cert.rows_in }} uploaded, {{ cert.rows_out }} after cleaning</dd>
+        <dt>Columns</dt><dd>{{ cert.columns }}</dd>
+        <dt>Data health</dt><dd>{{ cert.score_before }} to <strong>{{ cert.score_after }}</strong> / 100</dd>
+      </dl>
+      {% if cert.fixed %}<h3>What Omixa fixed</h3><ul class="vf-list">{% for f in cert.fixed %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+      {% if cert.left %}<h3>Left for a person to decide</h3><ul class="vf-list vf-left">{% for f in cert.left %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+      <p class="hint vf-hash">Fingerprint (SHA-256): <code>{{ cert.sha256 }}</code></p>
+    </div>
+    <div class="vf-card vf-drop" id="vfDrop" data-sha="{{ cert.sha256 }}" role="button" tabindex="0" aria-label="Choose the cleaned file to check">
+      <div class="vf-state" id="vfState">
+        
+        <h2>Drop the cleaned file here</h2>
+        <p>or tap to choose it. Nothing is uploaded.</p>
+      </div>
+      <input type="file" id="vfFile" class="hidden" aria-label="Cleaned file to verify">
+    </div>
+  </section>
+  {% else %}
+  <div class="alert alert-error">No certificate with ID {{ cert_id }}. Check the ID on the certificate.</div>
+  {% endif %}
+</article>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/verify.js') }}"></script>{% endblock %}

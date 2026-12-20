@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set pro_shell = true %}
+{% block title %}Dashboard – Omixa{% endblock %}
+{% block content %}
+<div class="dash-header dh">
+  <div class="dh-top">
+    <div><p class="dh-hello" id="dhHello">Hello</p><p id="who" class="hint"></p></div>
+    <button class="btn btn-ghost btn-sm" id="signOutBtn" type="button">Sign out</button>
+  </div>
+  <div class="dh-balance">
+    <div>
+      <span class="dh-label">Your plan</span>
+      <b id="dhPlan">Free</b>
+      <span class="dh-sub" id="dhPlanSub"></span>
+    </div>
+    <div class="dh-right">
+      <span class="cr-pill" data-credits></span>
+      <a class="kz-btn kz-btn-light" href="/clean">Clean a file</a>
+    </div>
+  </div>
+  <div class="dh-grid" data-stagger>
+    <a class="dh-tile" href="/clean"><span class="dh-ico" aria-hidden="true">{{ icon("clean") }}</span><b>Clean a file</b></a>
+    <a class="dh-tile" href="/batch"><span class="dh-ico" aria-hidden="true">{{ icon("batch") }}</span><b>Batch</b></a>
+    <a class="dh-tile" href="/connect"><span class="dh-ico" aria-hidden="true">{{ icon("stack") }}</span><b>Google Forms</b></a>
+    <a class="dh-tile" href="/questionnaires"><span class="dh-ico" aria-hidden="true">{{ icon("forms") }}</span><b>Your forms</b></a>
+    <a class="dh-tile" href="/research"><span class="dh-ico" aria-hidden="true">{{ icon("chart") }}</span><b>Research</b></a>
+    <a class="dh-tile" href="/academy"><span class="dh-ico" aria-hidden="true">{{ icon("book") }}</span><b>Academy</b></a>
+    <a class="dh-tile" href="/profiles/new" id="quickProfile"><span class="dh-ico" aria-hidden="true">{{ icon("shield") }}</span><b>Standards</b></a>
+    <a class="dh-tile" href="/team"><span class="dh-ico" aria-hidden="true">{{ icon("team") }}</span><b>Team</b></a>
+  </div>
+</div>
+<section class="omx-pillars" id="omxPillars" aria-label="Your Omixa this month" hidden></section>
+
+
+
+<section class="invite-card hidden" id="inviteCard">
+  <h2>Invite a friend, you both get <span data-invite-bonus>3</span> free cleans</h2>
+  <p>Share your link in your class or WhatsApp group. When they sign up, you both get extra cleans. <span data-invite-joined>0</span> joined so far.</p>
+  <div class="invite-row"><input data-invite-link readonly aria-label="Your invite link"><button type="button" class="kz-btn kz-btn-light" data-copy-invite>Copy link</button></div>
+</section>
+
+<div id="payBanner" class="alert hidden" role="status"></div>
+
+<section class="card" id="planCard" data-free-mb="{{ free_mb }}">
+  <div class="card-title-row"><h2>Your plan</h2><span class="badge badge-plan-free" id="planBadge">Free</span></div>
+  <p id="planText" class="hint"></p>
+  <div class="stat-grid" id="usage"></div>
+  <div id="planActions"></div>
+</section>
+
+<section class="card pro-upsell hidden" id="proUpsell">
+  <div class="card-title-row"><h2>Get more from Omixa with Pro</h2><span class="badge badge-plan-pro">Pro</span></div>
+  <p class="hint">Free cleans your file. Pro helps you set a data-quality standard, check every dataset against it, and prove the result.</p>
+  <ul class="pro-upsell-list">
+    <li>Quality Profiles: set your standard once</li>
+    <li>PASS / WARNING / FAIL checks against a profile</li>
+    <li>Batch processing: up to {{ batch_files }} files at once</li>
+    <li>"What changed?" report and change log</li>
+    <li>Professional quality report (PDF)</li>
+    <li>Saved history and files up to {{ pro_mb }} MB</li>
+  </ul>
+  <div class="pro-upsell-actions"><a class="btn btn-primary" href="/pricing">Upgrade to Pro</a><a class="btn btn-ghost" href="/#quality">See how quality checks work</a></div>
+</section>
+
+<section class="card" id="profilesCard">
+  <div class="card-title-row"><h2>Quality Profiles</h2><a class="btn btn-primary btn-sm hidden" id="newProfileBtn" href="/profiles/new">New profile</a></div>
+  <p class="hint">Set your standard once. Omixa checks every dataset against it.</p>
+  <div id="profiles"></div>
+</section>
+
+<section class="card hidden" id="batchesCard">
+  <div class="card-title-row"><h2>Recent batches</h2><a class="btn btn-secondary btn-sm" href="/batch">New batch</a></div>
+  <div id="batches"></div>
+</section>
+
+<section class="card" id="historyCard">
+  <div class="card-title-row"><h2>Processing history</h2><span><a class="btn btn-secondary btn-sm" href="/batch">Batch processing</a> <a class="btn btn-secondary btn-sm" href="/clean">Clean a file</a></span></div>
+  <div id="history"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pillars.js') }}"></script>
+{% endblock %}

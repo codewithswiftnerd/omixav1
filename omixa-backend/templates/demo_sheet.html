@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} – practice sheet{% endblock %}
+{% block content %}
+<div class="ds-wrap">
+  <p class="kz-eyebrow">Practice Google Sheet</p>
+  <h1 class="ds-title">{{ title }}</h1>
+  <nav class="ds-tabs" aria-label="Tabs">{% for t in tabs %}<a href="?tab={{ t|urlencode }}" class="{{ 'on' if t == tab }}">{{ t }}</a>{% endfor %}</nav>
+  <div class="ds-grid">
+    <table>
+      {% for r in rows %}<tr>{% if loop.first %}<th class="ds-n"></th>{% for c in r %}<th>{{ c }}</th>{% endfor %}{% else %}<td class="ds-n">{{ loop.index }}</td>{% for c in r %}<td>{{ c }}</td>{% endfor %}{% endif %}</tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% set pro_shell = true %}
+{% block title %}My university – Omixa{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='css/qnr.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/inst.css') }}">{% endblock %}
+{% block content %}
+<div id="inRoot" class="in-root"><p class="qn-sub">Loading…</p></div>
+<dialog class="in-dialog" id="inDialog"><form method="dialog" id="inDialogForm"><h2 id="inDialogTitle"></h2><div id="inDialogBody"></div><p class="in-err" id="inDialogErr" hidden></p>
+  <div class="in-dialog-actions"><button type="button" class="kz-btn kz-btn-soft" id="inDialogCancel">Cancel</button><button class="kz-btn" id="inDialogOk">Save</button></div></form></dialog>
+<script src="{{ url_for('static', filename='js/institution.js') }}" defer></script>
+{% endblock %}

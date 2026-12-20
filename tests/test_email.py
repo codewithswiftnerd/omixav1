@@ -24,7 +24,7 @@ from config import Config
 from utils import mailer, security
 
 PASSWORD = "S3cret-Pass-Word-XYZ"
-USER = "support@getomixa.com"
+USER = "omixa.team@gmail.com"
 _TMP = tempfile.mkdtemp(prefix="omixa-mail-test-")
 CERT, KEY = os.path.join(_TMP, "cert.pem"), os.path.join(_TMP, "key.pem")
 
@@ -396,7 +396,7 @@ class ContactFormTests(MailTestCase):
         self.configure(self.server("ssl"))
         html = self.client.get("/contact").get_data(as_text=True)
         self.assertIn('id="contactForm"', html)
-        self.assertIn("mailto:support@getomixa.com", html)
+        self.assertIn("mailto:omixa.team@gmail.com", html)
         self.assertNotIn(PASSWORD, html)
         self.assertNotIn("SMTP", html)
 
@@ -404,7 +404,7 @@ class ContactFormTests(MailTestCase):
         Config.SMTP_PASSWORD = ""
         html = self.client.get("/contact").get_data(as_text=True)
         self.assertNotIn('id="contactForm"', html)
-        self.assertIn("mailto:support@getomixa.com", html)
+        self.assertIn("mailto:omixa.team@gmail.com", html)
 
     def test_valid_submission_is_delivered_to_support_with_reply_to(self):
         srv = self.server("ssl")
@@ -414,7 +414,7 @@ class ContactFormTests(MailTestCase):
         self.assertTrue(r.get_json()["ok"])
         self.assertEqual(len(srv.messages), 1)
         m = srv.messages[0]
-        self.assertEqual(m["To"], "support@getomixa.com")
+        self.assertEqual(m["To"], "omixa.team@gmail.com")
         self.assertEqual(m["Reply-To"], "ada@example.com")
         self.assertIn("[Omixa contact] Question about dates", m["Subject"])
         self.assertIn("day-first dates", m.get_body(("plain",)).get_content())
@@ -506,7 +506,7 @@ class ContactFormTests(MailTestCase):
         self.assertEqual(r.status_code, 503)
         body = r.get_data(as_text=True)
         self.assertNotIn('"ok"', body)
-        self.assertIn("support@getomixa.com", body)
+        self.assertIn("omixa.team@gmail.com", body)
         for secret in ("wrong-Password-123", PASSWORD, "535", "SMTP"):
             self.assertNotIn(secret, body)
 
@@ -524,7 +524,7 @@ class ContactFormTests(MailTestCase):
     def test_footer_and_about_link_to_support_address(self):
         for path in ("/about", "/pricing"):
             h = self.client.get(path).get_data(as_text=True)
-            self.assertIn("mailto:support@getomixa.com", h)
+            self.assertIn("mailto:omixa.team@gmail.com", h)
             self.assertIn('href="/contact"', h)
 
 

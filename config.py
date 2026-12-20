@@ -379,7 +379,7 @@ class Config:
     # MAIL_DEFAULT_SENDER are set in Railway Variables, never in code or git.
     # Port 465 = implicit SSL (SMTP_USE_SSL=true, SMTP_USE_TLS=false).
     # Port 587 = STARTTLS     (SMTP_USE_SSL=false, SMTP_USE_TLS=true). Never both.
-    SUPPORT_EMAIL = os.environ.get("OMIXA_SUPPORT_EMAIL", "support@getomixa.com").strip()
+    SUPPORT_EMAIL = os.environ.get("OMIXA_SUPPORT_EMAIL", "omixa.team@gmail.com").strip()
     SMTP_HOST = os.environ.get("SMTP_HOST", "mail.privateemail.com").strip()
     SMTP_PORT = _env_int("SMTP_PORT", 465)
     SMTP_USERNAME = os.environ.get("SMTP_USERNAME", "").strip()

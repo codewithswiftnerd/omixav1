@@ -1,0 +1,57 @@
+Timestamp,Email Address,Gender,Age,Level,State of Origin,Department,Hours of study per week,Online classes improve my understanding,I have reliable internet access,Lecturers respond to questions quickly,I would recommend blended learning
+2024/04/11 9:44,student1@gmail.com,F,20,100,Akwa-Ibom,Computer Science,15,N,strongly agree,SD,agree
+2024/03/28 12:45,student2@gmail.com,female,26,300,Oyo,Economics,14,Strongly Agree,Neutral,Disagree,agree
+2024/05/19 16:41,student3@gmail.com,female,19,400L,FCT,Computer Science,6,disagree,A,Neutral,Neutral
+2024/03/18 15:54,student4@gmail.com,Male,19,100,FCT,Accounting,12,Neutral,Strongly Disagree,Agree ,Strongly Agree
+2024/04/22 16:27,student5@gmail.com,Female,20,300 Level,Cross River,Accounting,14,Neutral,,,Agree
+2024/05/11 15:59,student6@gmail.com,female,31,300 Level,Kaduna,Computer Science,10 hrs,A,SD,A,strongly agree
+2024/04/21 17:33,student7@gmail.com,female,29,200,Delta,Accounting,10 hrs,A,Neutral,N,Neutral
+2024/03/18 16:33,student8@gmail.com,F,29,200L,PH,Biochemistry,14,Neutral,strongly agree,N,Neutral
+2024/03/21 15:56,student9@gmail.com,Male,22,200L,Lag,Economics,10 hrs,SD,disagree,Strongly Agree,Neutral
+2024/05/20 9:56,student10@gmail.com,female,24,300 Level,Lag,Economics,8,Strongly Agree,Neutral,Agree,A
+2024/05/20 9:56,student10@gmail.com,female,24,300 Level,Lag,Economics,8,Strongly Agree,Neutral,Agree,A
+2024/03/16 8:26,student11@gmail.com,female,24,400,Enugu,Accounting,8,Strongly Agree,Neutral,Disagree,Strongly Agree
+2024/05/10 20:19,student12@gmail.com,FEMALE,20,400L,Oyo,Mass Communication,9,Agree,Strongly Agree,Agree,Agree
+2024/05/26 17:42,student13@gmail.com,Male,23,100 level,Edo,Accounting,20,Strongly Disagree,Strongly Disagree,Strongly Disagree,Strongly Agree
+2024/03/16 18:29,student14@gmail.com,female,24,300,Anambra,Economics,10 hrs,Strongly Agree,Agree,Strongly Agree,disagree
+2024/04/27 15:38,student15@gmail.com,F,18,300 Level,Enugu,Mass Communication,20,strongly agree,Strongly Agree,Disagree,Agree
+2024/03/27 16:46,student16@gmail.com,F,24,200L,Lag,Economics,15,,Strongly Agree,Strongly Agree,Strongly Agree
+2024/03/11 16:55,student17@gmail.com,F,27,200,Ogun,Economics,10,Strongly Disagree,Strongly Agree,Agree,N
+2024/04/17 15:16,student18@gmail.com,female,26,300 Level,Delta,Accounting,20,strongly agree,Disagree,Agree,Agree 
+2024/05/22 16:52,student19@gmail.com,Female,19,400,FCT,economics,8,disagree,Strongly Disagree,Strongly Disagree,Strongly Agree
+2024/03/17 16:59,,male,29,100 level,Lag,Biochemistry,5,Agree,Strongly Agree,Strongly Agree,Agree
+2024/04/14 8:55,student21@gmail.com,Male,20,300 Level,Akwa-Ibom,Biochemistry,11,Agree,Disagree,Neutral,disagree
+2024/04/27 8:50,,Male,22yrs,400,Delta,Accounting,11,Strongly Agree,Strongly Agree,Agree,Strongly Agree
+2024/04/22 9:40,student23@gmail.com,M,25,100 level,lagos state,Economics,6,Neutral,Neutral,Agree,Neutral
+2024/04/24 15:59,student24@gmail.com,male,22,400,FCT,Accounting,5,N,Agree,SD,Neutral
+2024/05/26 12:17,student25@gmail.com,male,22yrs,400,Delta,Accounting,15,Neutral,Agree,,Neutral
+2024/03/19 12:33,student26@gmail.com,female,31,300 Level,Lag,Accounting,11,A,Neutral,Strongly Disagree,Neutral
+2024/05/22 16:45,student27@gmail.com,Female,21 ,200,lagos state,Accounting,10 hrs,Agree ,Disagree,Agree,Neutral
+2024/04/27 18:35,student28@gmail.com,female,22,300,Lag,Accounting,20,Strongly Agree,strongly agree,Strongly Agree,Agree
+2024/04/22 14:57,student29@gmail.com,Female,31,300 Level,Abuja,Computer Science,10 hrs,Agree,Agree,Strongly Agree,Agree
+2024/03/14 8:37,student30@gmail.com,FEMALE,22yrs,400L,Delta,accounting,20,Disagree,N,Strongly Agree,Disagree
+2024/03/14 11:46,student31@gmail.com,FEMALE,18,100 level,oyo,Biochemistry,9,Agree,Agree,,Agree
+2024/03/25 16:25,student32@gmail.com,F,29,100,Kano,Mass Communication,5,Strongly Agree,Agree,SA,Neutral
+2024/04/26 9:23,student33@gmail.com,Female,21 ,400,FCT,Economics,10,Agree,Strongly Agree,Disagree,Strongly Agree
+2024/03/14 14:13,student34@gmail.com,Female,21,300,Kaduna,Mass Communication,,agree,Strongly Agree,Strongly Agree,Agree
+2024/04/12 13:36,student35@gmail.com,Female,19,200,Cross River,Economics,15,Agree,Neutral,Neutral,Neutral
+2024/05/22 8:34,,female,21 ,200,lagos state,Computer Science,7,Agree,Neutral,,Neutral
+2024/03/13 15:55,student37@gmail.com,Female,18,300 Level,Abuja,Accounting,8,Agree ,Disagree,Agree,agree
+2024/03/25 16:44,student38@gmail.com,Female,29,300 Level,Oyo,Mass Communication,7,Neutral,agree,Neutral,Disagree
+2024/04/18 17:27,student39@gmail.com,FEMALE,22,100 level,Rivers,Economics,10,Agree,Agree ,A,Neutral
+2024/04/21 8:28,student40@gmail.com,female,22yrs,100,Rivers,Biochemistry,10,Strongly Disagree,Agree,SD,disagree
+2024/03/16 8:30,student41@gmail.com,female,22,200L,Ogun,Computer Science,10,Strongly Agree,Agree,Strongly Agree,Agree
+2024/04/11 12:57,student42@gmail.com,M,22,200L,Kano,Mass Communication,9,Strongly Agree,Strongly Agree,Disagree,SA
+2024/04/12 17:49,student43@gmail.com,female,29,300,oyo,Economics,20,D,Disagree,Strongly Agree,D
+2024/05/15 18:24,student44@gmail.com,M,27,400,Delta,Economics,5,Agree,strongly agree,Neutral,SD
+2024/04/23 12:47,student45@gmail.com,FEMALE,29,300 Level,Anambra,Accounting,8,Strongly Agree,Agree,Neutral,Strongly Agree
+2024/05/26 18:12,,FEMALE,25,300,Lag,Mass Communication,11,N,,Strongly Agree,Neutral
+2024/03/17 9:32,student47@gmail.com,FEMALE,21 ,100 level,Ogun,Biochemistry,12,Disagree,Strongly Disagree,disagree,Agree 
+2024/04/13 20:43,,Male,20,200L,Edo,Biochemistry,,N,Agree,Strongly Disagree,Neutral
+2024/04/26 12:29,student49@gmail.com,M,18,200L,Lagos,Economics,8,Agree,Neutral,SA,Agree
+2024/04/28 10:23,student50@gmail.com,Male,27,400L,Ogun,Economics,,agree,Disagree,Strongly Agree,Agree
+2024/04/17 10:10,,male,31,100,Kaduna,Economics,5,SD,strongly agree,Neutral,Agree
+2024/05/25 19:44,,M,18,300 Level,Edo,Accounting,8,strongly agree,Strongly Agree,Strongly Disagree,Agree
+2024/04/16 9:42,,male,22,100 level,PH,Economics,8,Neutral,N,Disagree,Agree
+2024/03/22 17:47,student54@gmail.com,F,21 ,300,oyo,computer science,6,agree,SA,SD,Strongly Agree
+2024/05/22 9:25,student55@gmail.com,M,19,200,lagos state,computer science,11,Neutral,Strongly Agree,,Strongly Agree

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Sign in – Omixa{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+<aside class="auth-side" aria-label="Why sign in">
+  <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="48" height="48">
+  <h2><span class="w">Messy data,</span> <span class="w">handled.</span></h2>
+  <p>One free account for everything in Omixa.</p>
+  <ul data-stagger>
+    <li><strong>Questionnaires</strong><span>Build one, share the link, see answers come in</span></li>
+    <li><strong>Research</strong><span>Your project, your data and your supervisor’s comments together</span></li>
+    <li><strong>Academy</strong><span>Short courses on methods, SPSS and Chapter 4</span></li>
+  </ul>
+</aside>
+<div class="auth-card">
+  <h1 id="loginTitle">Sign in</h1>
+  <p class="hint">You need an account for questionnaires, research projects, courses and joining your university. Cleaning a single file works without one.</p>
+  <button type="button" class="btn btn-secondary btn-block" id="googleBtn">Continue with Google</button>
+  <form id="authForm" novalidate>
+    <div class="field hidden" id="nameField"><label for="displayName">Name</label><input id="displayName" type="text" autocomplete="name" maxlength="80"></div>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="6"></div>
+    <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Sign in</button>
+  </form>
+  <p class="hint" id="loginMsg" role="alert"></p>
+  <p class="auth-switch"><a href="#" id="switchLink">New to Omixa? Create an account</a> · <a href="#" id="resetLink">Forgot password?</a></p>
+</div>
+</div>
+<script type="application/json" id="fb-config">{{ firebase_config | tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='js/login.js') }}"></script>
+{% endblock %}

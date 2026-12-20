@@ -99,7 +99,7 @@ def test_structured_data_is_home_only_valid_json_and_has_no_invented_claims(clie
     for forbidden in ("aggregaterating", "review", "award", "foundingdate", "ratingvalue", "potentialaction"):
         assert forbidden not in keys
     org = blocks[0]
-    assert org["email"] == "support@getomixa.com"
+    assert org["email"] == "omixa.team@gmail.com"
     assert org["sameAs"] == ["https://x.com/omixahq", "https://www.tiktok.com/@omixahq",
                              "https://www.facebook.com/profile.php?id=61593523481913"]   # only profiles the team gave us
     app_block = blocks[2]
@@ -158,7 +158,7 @@ def test_every_public_page_is_linked_from_the_footer_and_home(client):
 
 def test_contact_details_are_shown_with_all_three_profiles(client):
     h = client.get("/about").get_data(as_text=True)
-    assert "mailto:support@getomixa.com" in h and "https://x.com/omixahq" in h and "tiktok.com/@omixahq" in h
+    assert "mailto:omixa.team@gmail.com" in h and "https://x.com/omixahq" in h and "tiktok.com/@omixahq" in h
     assert "facebook.com/profile.php?id=61593523481913" in h
 
 
