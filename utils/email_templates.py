@@ -40,7 +40,7 @@ def _wrap(title: str, body_html: str, footer_note: str) -> str:
 <body style="margin:0;padding:0;background:{LAVENDER};font-family:Urbanist,'Segoe UI',Helvetica,Arial,sans-serif;color:{INK}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{LAVENDER};padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid {BORDER};border-radius:12px;overflow:hidden">
-<tr><td style="background:{INDIGO};padding:20px 28px"><span style="color:#ffffff;font-size:22px;font-weight:800;letter-spacing:.2px">Omixa</span></td></tr>
+<tr><td style="background:{INDIGO};padding:20px 28px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;vertical-align:middle"><img src="{escape(site_url())}/static/brand/omixa-icon.png" width="32" height="32" alt="" style="display:block;border:0;width:32px;height:32px"></td><td style="vertical-align:middle"><span style="color:#ffffff;font-size:22px;font-weight:800;letter-spacing:.2px">Omixa</span></td></tr></table></td></tr>
 <tr><td style="padding:28px;font-size:15px;line-height:1.6">{body_html}</td></tr>
 <tr><td style="padding:16px 28px 24px;border-top:1px solid {BORDER};font-size:12px;line-height:1.5;color:{MUTED}">{footer_note}<br>
 Omixa &middot; <a href="{escape(site_url())}" style="color:{MUTED}">{escape(site_url().split('//', 1)[-1])}</a> &middot; <a href="mailto:{escape(Config.SUPPORT_EMAIL)}" style="color:{MUTED}">{escape(Config.SUPPORT_EMAIL)}</a></td></tr>
