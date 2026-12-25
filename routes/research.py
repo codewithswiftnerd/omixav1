@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, send_f
 
 from accounts import auth, features
 from config import Config
-from research import analysis, projects, services
+from research import analysis, history, plan, projects, services, spec
 
 logger = logging.getLogger(__name__)
 research_api = Blueprint("research_api", __name__)
@@ -111,6 +111,53 @@ def delete_project(pid):
         return _err(exc)
 
 
+# ------------------------------------------------------------------ study details, plan and history
+def _workspace(fn):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"workspace": fn(user)}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.get("/<pid>/workspace")
+def get_workspace(pid):
+    return _workspace(lambda u: plan.workspace(u["uid"], pid))
+
+
+@research_api.post("/<pid>/details")
+def save_details(pid):
+    b = _body()
+
+    def go(u):
+        spec.save(u, pid, b.get("spec"), b.get("version"))
+        return plan.workspace(u["uid"], pid)
+    return _workspace(go)
+
+
+@research_api.post("/<pid>/plan/approve")
+def approve_plan(pid):
+    return _workspace(lambda u: plan.approve(u, pid, _body().get("version")))
+
+
+@research_api.post("/<pid>/plan/steps/<key>")
+def mark_step(pid, key):
+    return _workspace(lambda u: plan.mark(u, pid, key[:30], _body().get("done") is True))
+
+
+@research_api.get("/<pid>/details/versions")
+def detail_versions(pid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"versions": spec.versions(user["uid"], pid)}), 200
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
 # ------------------------------------------------------------------ datasets
 @research_api.post("/<pid>/datasets")
 def add_dataset(pid):
@@ -187,6 +234,8 @@ def analyse(pid, did):
         df, d, _ = projects.dataset_frame(user["uid"], pid, did[:40])
         result = analysis.run(df, tool, b.get("args") or {})
         features.use(user, need)
+        history.add(pid, user, "analysis", f"{(result.get('test') or {}).get('name') or 'Frequencies'}: {result['title']}, on {d['name']}",
+                    dataset=d["id"], tool=tool)
         return jsonify({"result": result, "automated": True}), 200
     except projects.ProjectError as exc:
         return _err(exc)

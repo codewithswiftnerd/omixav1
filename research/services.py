@@ -174,7 +174,7 @@ def owned_request(uid: str, rid: str) -> dict:
 def cancel(uid: str, rid: str) -> dict:
     r = owned_request(uid, rid)
     if r["status"] not in ("submitted", "quoted"):
-        raise ServiceError("Paid requests can’t be cancelled here. Write to support@getomixa.com about a refund.")
+        raise ServiceError("Paid requests can’t be cancelled here. Write to omixa.team@gmail.com about a refund.")
     return _move(r, "cancelled", uid, "Cancelled by you")
 
 
@@ -193,7 +193,7 @@ def ask_changes(uid: str, rid: str, note: str) -> dict:
     if r["status"] != "delivered":
         raise ServiceError("You can ask for changes once something is delivered.")
     if (r.get("revisions") or 0) >= MAX_REVISIONS:
-        raise ServiceError(f"This request has had {MAX_REVISIONS} rounds of changes. Write to support@getomixa.com if something is still wrong.")
+        raise ServiceError(f"This request has had {MAX_REVISIONS} rounds of changes. Write to omixa.team@gmail.com if something is still wrong.")
     note = str(note or "").strip()[:2000]
     if len(note) < 10:
         raise ServiceError("Say what should change.")

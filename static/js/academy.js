@@ -21,7 +21,7 @@
     root.replaceChildren(...[
       h('div', { class: 'qn-head' }, h('div', {}, h('h1', {}, 'Omixa Academy'), h('p', { class: 'qn-sub', text: 'Short, practical courses on research methods, data analysis and SPSS, made for Nigerian students and researchers.' })),
         D.is_instructor ? h('a', { class: 'kz-btn kz-btn-soft', href: '/academy/teach' }, 'Teach') : null),
-      pay === 'unknown' ? h('p', { class: 'in-err', text: 'We couldn’t match that payment. If you were charged, write to support@getomixa.com with your Paystack receipt.' }) : null,
+      pay === 'unknown' ? h('p', { class: 'in-err', text: 'We couldn’t match that payment. If you were charged, write to omixa.team@gmail.com with your Paystack receipt.' }) : null,
       D.mine.length ? h('section', {}, h('h2', { class: 'rs-h2', text: 'Your courses' }), h('div', { class: 'rs-grid' }, D.mine.map((c) => card(c, true)))) : null,
       h('section', {}, h('h2', { class: 'rs-h2', text: 'All courses' }),
         h('div', { class: 'ac-cats' }, [{ id: '', name: 'Everything' }, ...D.categories].map((c) => h('button', { type: 'button', class: 'ac-chip' + (cat === c.id ? ' is-on' : ''), onclick: () => { cat = c.id; load(); } }, c.name))),

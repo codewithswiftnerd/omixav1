@@ -184,7 +184,7 @@ def answer_quiz(user: dict, cid: str, lid: str, answers: dict) -> dict:
         raise LearnError("That isn’t a quiz.")
     rec = dict((e.get("quizzes") or {}).get(lid) or {})
     if (rec.get("attempts") or 0) >= MAX_QUIZ_ATTEMPTS and not rec.get("passed"):
-        raise LearnError(f"You’ve used all {MAX_QUIZ_ATTEMPTS} attempts. Write to support@getomixa.com to reset it.")
+        raise LearnError(f"You’ve used all {MAX_QUIZ_ATTEMPTS} attempts. Write to omixa.team@gmail.com to reset it.")
     qs = lesson["quiz"]["questions"]
     results, right = [], 0
     for q in qs:

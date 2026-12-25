@@ -269,6 +269,8 @@ def delete_user(admin: dict, uid: str, confirm_email: str, acknowledge_paid: boo
         raise AdminError("This account has an active paid plan. Tick the box to confirm you still want to delete it.", 409)
     if user.get("team_owner") is None and any(u.get("team_owner") == uid for u in all_users(fresh=True)):
         raise AdminError("This account owns a Team with members. Remove its members first.", 409)
+    from research import projects as research_projects
+    research_projects.forget_user(uid)      # before the account goes: its projects, dataset files and history
     store.delete_user_everything(uid)
     metadata_db.forget_user_metadata(uid)
     metadata_db.audit(admin["actor"], "user.deleted", uid, meta={"email_domain": email.split("@")[-1],

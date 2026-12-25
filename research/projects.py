@@ -21,7 +21,7 @@ from typing import Optional
 
 import pandas as pd
 
-from research import files
+from research import files, history
 
 PROJECTS, COMMENTS, SHARES = "research_projects", "research_comments", "research_shares"
 LEVELS = {"undergraduate": "Undergraduate project", "masters": "Master’s", "phd": "PhD", "other": "Other research"}
@@ -100,9 +100,11 @@ def create(user: dict, title: str, level: str = "undergraduate", field: str = ""
     count = len([p for p in store.rec_find(PROJECTS, {"owner": user["uid"]}, limit=1000) if not p.get("deleted")])
     if count >= features.limit(user, "research.projects"):
         raise ProjectError("You’ve reached the number of research projects on your plan. Omixa Pro allows more.", 402, upgrade_required=True)
-    return store.rec_put(PROJECTS, None, {"owner": user["uid"], "title": title, "level": level, "field": _clean(field, 120),
-                                          "stage": "planning", "summary": _clean(summary_text, 3000), "shared_with": [],
-                                          "datasets": [], "deleted": False})
+    p = store.rec_put(PROJECTS, None, {"owner": user["uid"], "title": title, "level": level, "field": _clean(field, 120),
+                                       "stage": "planning", "summary": _clean(summary_text, 3000), "shared_with": [],
+                                       "datasets": [], "deleted": False})
+    history.add(p["id"], user, "created", f"Project started: {title}")
+    return p
 
 
 def update(uid: str, pid: str, raw: dict) -> dict:
@@ -124,7 +126,42 @@ def update(uid: str, pid: str, raw: dict) -> dict:
     for k, n in (("field", 120), ("summary", 3000)):
         if k in raw:
             patch[k] = _clean(raw[k], n)
-    return _store().rec_put(PROJECTS, p["id"], patch, merge=True)
+    out = _store().rec_put(PROJECTS, p["id"], patch, merge=True)
+    if patch.get("title", p["title"]) != p["title"]:
+        history.add(p["id"], _store().get_user(uid), "title", f"Title changed to: {patch['title']}")
+    if patch.get("stage", p["stage"]) != p["stage"]:
+        history.add(p["id"], _store().get_user(uid), "stage", f"Stage set to {STAGES[patch['stage']]}")
+    return out
+
+
+def _erase_contents(p: dict) -> None:
+    """Dataset files, sharing, comments, study details and history. The caller deals with the project record itself."""
+    from research import spec
+    store = _store()
+    for d in p.get("datasets") or []:
+        files.delete(p["id"], d["file"], d["ext"])
+    for s in p.get("shared_with") or []:
+        store.rec_delete(SHARES, f"{p['id']}__{s}")
+    for c in store.rec_find(COMMENTS, {"project": p["id"]}, limit=5000):
+        store.rec_delete(COMMENTS, c["id"])
+    spec.delete_all(p["id"])
+    history.delete_all(p["id"])
+
+
+def forget_user(uid: str) -> int:
+    """Account deletion: removes every research project this person owns, with its files, and takes them off projects
+    shared with them. Expert-help requests stay, because they are payment records. Returns how many projects went."""
+    store = _store()
+    mine = store.rec_find(PROJECTS, {"owner": uid}, limit=5000)
+    for p in mine:
+        _erase_contents(p)
+        store.rec_delete(PROJECTS, p["id"])
+    for sh in store.rec_find(SHARES, {"uid": uid}, limit=5000):
+        p = store.rec_get(PROJECTS, sh["project"])
+        if p:
+            store.rec_put(PROJECTS, p["id"], {"shared_with": [s for s in p.get("shared_with") or [] if s != uid]}, merge=True)
+        store.rec_delete(SHARES, sh["id"])
+    return len(mine)
 
 
 def delete(uid: str, pid: str) -> None:
@@ -132,10 +169,7 @@ def delete(uid: str, pid: str) -> None:
     from research import services
     if any(r["status"] in services.OPEN for r in services.for_project(p["id"])):
         raise ProjectError("This project has expert help in progress. Finish or cancel it first.")
-    for d in p.get("datasets") or []:
-        files.delete(p["id"], d["file"], d["ext"])
-    for s in p.get("shared_with") or []:
-        _store().rec_delete(SHARES, f"{p['id']}__{s}")
+    _erase_contents(p)
     _store().rec_put(PROJECTS, p["id"], {"deleted": True, "datasets": [], "shared_with": [], "deleted_at": time.time()}, merge=True)
 
 
@@ -188,6 +222,7 @@ def share(uid: str, pid: str, email: str) -> dict:
             "kind": "research_shared", "title": "A research project was shared with you",
             "message": f"{(store.get_user(uid) or {}).get('name') or 'A student'} shared “{p['title']}” so you can follow it and leave comments.",
             "link": f"/research/{p['id']}", "read_at": None})
+        history.add(p["id"], store.get_user(uid), "shared", f"Shared with {target.get('name') or target.get('email')}")
     return {"uid": target["uid"], "name": target.get("name"), "email": target.get("email")}
 
 
@@ -195,6 +230,9 @@ def unshare(uid: str, pid: str, other: str) -> None:
     p = owned(uid, pid)
     _store().rec_put(PROJECTS, p["id"], {"shared_with": [s for s in p.get("shared_with") or [] if s != other]}, merge=True)
     _store().rec_delete(SHARES, f"{p['id']}__{other}")
+    if other in (p.get("shared_with") or []):
+        o = _store().get_user(other) or {}
+        history.add(p["id"], _store().get_user(uid), "shared", f"Stopped sharing with {o.get('name') or o.get('email') or 'someone'}")
 
 
 def comments(uid: str, pid: str) -> list[dict]:
@@ -243,6 +281,8 @@ def _add_dataset(p: dict, name: str, source: dict, data: bytes, ext: str) -> dic
     d = {"id": files.new_id(), "file": fid, "ext": ext, "name": _clean(name, 120) or "Dataset", "source": source,
          "rows": int(len(df)), "columns": [str(c) for c in df.columns][:300], "added_at": time.time()}
     _store().rec_put(PROJECTS, p["id"], {"datasets": list(p.get("datasets") or []) + [d]}, merge=True)
+    where = {"questionnaire": "from a questionnaire", "cleaned": "cleaned in Omixa", "upload": "uploaded"}.get(source.get("kind"), "")
+    history.add(p["id"], _store().get_user(p["owner"]), "dataset", f"Data added: {d['name']} ({d['rows']:,} rows, {where})", dataset=d["id"])
     return d
 
 
@@ -299,6 +339,7 @@ def remove_dataset(uid: str, pid: str, did: str) -> None:
         raise ProjectError("Not found.", 404)
     files.delete(p["id"], gone["file"], gone["ext"])
     _store().rec_put(PROJECTS, p["id"], {"datasets": [d for d in p.get("datasets") or [] if d["id"] != did]}, merge=True)
+    history.add(p["id"], _store().get_user(uid), "dataset", f"Data removed: {gone['name']}", dataset=did)
 
 
 def dataset_frame(uid: str, pid: str, did: str) -> tuple[pd.DataFrame, dict, str]:

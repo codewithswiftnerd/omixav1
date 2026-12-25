@@ -15,6 +15,14 @@ Students create a project for a final-year project, MSc or PhD. It holds the tit
 
 The number of projects is set in the admin dashboard: 3 on Free and 50 on Pro by default.
 
+## Study details, plan and history
+
+- **Study details** (`research/spec.py`): objectives, variables, population, sample and design. Every save is a new version. `research/topic.py` reads the title with fixed rules and suggests a start.
+- **Plan** (`research/plan.py`): steps are done only on evidence, or when the owner ticks one that happens outside Omixa. Changing the details after approval asks for approval again.
+- **History** (`research/history.py`): what changed, when and by whom. No rows of data are stored in it.
+
+Supervisors can read all three. Only the owner can change them. All of it is free.
+
 ## Automated analysis (`research/analysis.py`)
 
 | Tool | Test | Plan |

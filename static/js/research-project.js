@@ -3,14 +3,14 @@
   const { h, ask, post, day, naira, toast, field } = RUI;
   const root = document.getElementById('rpRoot');
   const pid = root.dataset.pid;
-  let P = null, tab = new URLSearchParams(location.search).get('tab') || 'overview', lastResult = null;
+  let P = null, W = null, tab = new URLSearchParams(location.search).get('tab') || 'overview', lastResult = null;
   const owner = () => P.role === 'owner';
 
   async function load() {
-    const r = await Omixa.api(`/api/research/${pid}`);
+    const [r, w] = await Promise.all([Omixa.api(`/api/research/${pid}`), Omixa.api(`/api/research/${pid}/workspace`)]);
     if (r.status === 401) { Omixa.goLogin(); return; }
     if (!r.ok) { root.replaceChildren(h('div', { class: 'in-card' }, h('p', {}, 'This project doesn’t exist or isn’t shared with you.'), h('a', { class: 'kz-btn kz-btn-soft kz-btn-sm', href: '/research' }, 'Back to Research'))); return; }
-    P = r.json.project;
+    P = r.json.project; W = w.ok ? w.json.workspace : null;
     ['levels', 'stages'].forEach((k) => { if (Array.isArray(P[k])) P[k] = Object.fromEntries(P[k]); });
     if (Array.isArray(P.services)) P.services = Object.fromEntries(P.services.map((x) => [x.key, x]));
     P.packages = P.packages || [];
@@ -19,7 +19,7 @@
 
   function render() {
     const pay = new URLSearchParams(location.search).get('payment');
-    const tabs = [['overview', 'Overview'], ['data', `Data (${P.datasets.length})`], ['analyse', 'Analyse'], ['help', `Expert help${P.requests.length ? ` (${P.requests.length})` : ''}`], ['feedback', `Supervisor${P.comments.length ? ` (${P.comments.length})` : ''}`]];
+    const tabs = [['overview', 'Overview'], ['details', 'Study details'], ['data', `Data (${P.datasets.length})`], ['analyse', 'Analyse'], ['help', `Expert help${P.requests.length ? ` (${P.requests.length})` : ''}`], ['feedback', `Supervisor${P.comments.length ? ` (${P.comments.length})` : ''}`], ['history', 'History']];
     root.replaceChildren(...[
       h('a', { class: 'qn-back', href: '/research' }, 'All research'),
       h('div', { class: 'qn-head' }, h('div', {}, h('h1', { text: P.title }),
@@ -29,29 +29,34 @@
       pay === 'failed' ? h('div', { class: 'omx-notice' }, h('div', {}, h('b', { text: 'The payment didn’t go through' }), h('p', { text: 'Nothing was charged. You can try again from Expert help.' }))) : null,
       h('nav', { class: 'qe-tabs', role: 'tablist' }, tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': tab === k ? 'true' : 'false', onclick: () => { tab = k; render(); } }, label))),
       h('div', { id: 'rpBody' })].filter(Boolean));
-    ({ overview, data, analyse, help, feedback })[tab](document.getElementById('rpBody'));
+    const views = { overview, details, data, analyse, help, feedback, history };
+    if (!views[tab]) tab = 'overview';
+    views[tab](document.getElementById('rpBody'));
+    const on = root.querySelector('[role=tab][aria-selected=true]'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
-  // ---------------------------------------------------------------- overview
-  function overview(body) {
-    if (!owner()) {
-      body.append(h('section', { class: 'in-card' }, h('h2', { text: 'About this project' }), h('p', { text: P.summary || 'No summary yet.' })));
-      return;
-    }
+  // ---------------------------------------------------------------- overview, study details, history (research-plan.js)
+  const go = (t) => { tab = t; render(); window.scrollTo({ top: 0 }); };
+  const missing = (body) => body.append(h('div', { class: 'in-card' }, h('p', { text: 'This part couldn’t load. Reload the page to try again.' })));
+  const reload = async (w, top) => { W = w; await load(); if (top) window.scrollTo({ top: 0 }); };
+  function overview(body) { if (!W) { missing(body); return; } RPlan.plan(body, W, { pid, go, reload, summary: owner() ? '' : P.summary }); }
+  function history(body) { if (!W) { missing(body); return; } RPlan.history(body, W); }
+  function details(body) {
+    if (!W) { missing(body); return; }
+    if (!owner()) { RPlan.details(body, W, { pid }); return; }
     const title = h('input', { class: 'qe-input', value: P.title, maxlength: 160 });
     const fieldIn = h('input', { class: 'qe-input', value: P.field || '', maxlength: 120 });
     const level = h('select', { class: 'qe-input' }, Object.entries(P.levels).map(([k, v]) => h('option', { value: k, selected: k === P.level }, v)));
     const stage = h('select', { class: 'qe-input' }, Object.entries(P.stages).map(([k, v]) => h('option', { value: k, selected: k === P.stage }, v)));
-    const summary = h('textarea', { class: 'qe-input', rows: 6, maxlength: 3000, placeholder: 'Your research question, objectives and method in a few lines. Your supervisor and any specialist read this first.' }, P.summary || '');
-    body.append(h('section', { class: 'in-card' }, h('div', { class: 'rs-two' }, field('Title', title), field('Subject', fieldIn), field('Level', level), field('Stage', stage)),
-      field('Summary', summary),
-      h('div', { class: 'in-inline' }, h('button', { class: 'kz-btn', type: 'button', onclick: async (e) => {
-        e.target.disabled = true;
-        try { await post(`/api/research/${pid}`, { title: title.value, field: fieldIn.value, level: level.value, stage: stage.value, summary: summary.value }); toast('Saved.'); await load(); }
-        catch (ex) { toast(ex.message); e.target.disabled = false; }
-      } }, 'Save'),
-        h('button', { class: 'in-link in-danger', type: 'button', onclick: () => ask('Delete this project?', [h('p', {}, 'Its datasets and comments are deleted. Your questionnaires and files elsewhere in Omixa aren’t affected.')], 'Delete',
-          async () => { await post(`/api/research/${pid}/delete`); location.href = '/research'; }) }, 'Delete project'))));
+    const summary = h('textarea', { class: 'qe-input', rows: 4, maxlength: 3000, placeholder: 'A few lines your supervisor or a specialist can read first.' }, P.summary || '');
+    const basics = h('div', {}, field('Title', title), h('div', { class: 'rs-two' }, field('Subject', fieldIn), field('Level', level), field('Stage', stage)), field('Summary', summary));
+    basics.save = async () => {
+      const now = { title: title.value, field: fieldIn.value, level: level.value, stage: stage.value, summary: summary.value };
+      if (Object.entries(now).some(([k, v]) => v !== (P[k] || ''))) await post(`/api/research/${pid}`, now);
+    };
+    RPlan.details(body, W, { pid, reload, basics });
+    body.append(h('p', {}, h('button', { class: 'in-link in-danger', type: 'button', onclick: () => ask('Delete this project?', [h('p', {}, 'Its study details, datasets, comments and history are deleted. Your questionnaires and files elsewhere in Omixa aren’t affected.')], 'Delete',
+      async () => { window.onbeforeunload = null; await post(`/api/research/${pid}/delete`); location.href = '/research'; }) }, 'Delete project')));
   }
 
   // ---------------------------------------------------------------- data
@@ -114,6 +119,7 @@
       e.target.disabled = false;
       if (!r.ok) { out.replaceChildren(h('p', { class: 'in-err', text: r.json.error || 'Could not run that.' })); return; }
       lastResult = r.json.result; out.replaceChildren(result(lastResult));
+      Omixa.api(`/api/research/${pid}/workspace`).then((w) => { if (w.ok) W = w.json.workspace; });
     } }, 'Run');
     body.append(h('section', { class: 'in-card' }, h('h2', { text: 'Run an analysis' }),
       h('p', { class: 'in-muted', text: 'Omixa picks the usual test for your data and explains the result in plain words. These are automated results: check them with your supervisor.' }),

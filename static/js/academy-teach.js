@@ -10,7 +10,7 @@
   async function list() {
     const r = await Omixa.api('/api/academy/teach');
     if (r.status === 401) { Omixa.goLogin(); return; }
-    if (!r.ok) { root.replaceChildren(h('div', { class: 'in-card' }, h('h1', {}, 'Teach on Omixa Academy'), h('p', { text: 'Teaching is by invitation. If you’d like to teach research methods, statistics or SPSS, write to support@getomixa.com.' }))); return; }
+    if (!r.ok) { root.replaceChildren(h('div', { class: 'in-card' }, h('h1', {}, 'Teach on Omixa Academy'), h('p', { text: 'Teaching is by invitation. If you’d like to teach research methods, statistics or SPSS, write to omixa.team@gmail.com.' }))); return; }
     const d = r.json;
     root.replaceChildren(h('div', { class: 'qn-head' }, h('div', {}, h('h1', {}, 'Your courses'), h('p', { class: 'qn-sub', text: 'Build a course, send it for review, and Omixa puts it live.' })),
       h('button', { class: 'kz-btn', type: 'button', onclick: () => {

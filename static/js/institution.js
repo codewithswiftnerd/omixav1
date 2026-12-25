@@ -53,7 +53,7 @@
     root.replaceChildren(h('div', { class: 'qn-head' }, h('div', {}, h('h1', {}, 'My university'),
       h('p', { class: 'qn-sub', text: 'You’re not part of a university on Omixa yet.' }))),
       h('section', { class: 'in-card' }, h('p', {}, 'If your university uses Omixa, ask your lecturer or your institution admin for an invite link. Joining gives you Omixa Pro while your university’s plan runs.'),
-        h('p', { class: 'in-muted' }, 'Universities interested in a pilot can write to support@getomixa.com.')));
+        h('p', { class: 'in-muted' }, 'Universities interested in a pilot can write to omixa.team@gmail.com.')));
   }
 
   function statusLine() {
