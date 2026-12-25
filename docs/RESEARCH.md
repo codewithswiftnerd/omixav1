@@ -29,6 +29,13 @@ Supervisors can read all three. Only the owner can change them. All of it is fre
 - **Saving** (`research/sources.py`): the browser sends only the DOI or PubMed number and Omixa fetches the record again, so saved details are the registered ones. Typed or edited details are marked as not checked.
 - **References** (`research/cite.py`): APA 7, Harvard, MLA 9, Vancouver. Missing parts are listed, never filled in.
 
+## Datasets (`research/datasets.py`, `research/simulate.py`)
+
+- **Versions:** a newer file, the latest responses or a cleaned copy is added as a new version, up to 15. Older ones can be downloaded or used again. Data added before versions existed counts as version 1.
+- **Cleaning:** "Clean it" opens the file in Omixa Data. Adding the result to the same project brings it back as a new version with the cleaner's summary.
+- **Check:** compares columns and row count with the study details and lists unusual values. It never changes the file.
+- **Simulated data:** made from the study's variables with a stored seed. Every row says SIMULATED, the label is recognised if the file is uploaded again, it can't be mixed with real data, and it never completes a step in the plan.
+
 ## Automated analysis (`research/analysis.py`)
 
 | Tool | Test | Plan |

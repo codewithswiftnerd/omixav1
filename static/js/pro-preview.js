@@ -170,6 +170,7 @@ window.OmixaPreview = (function () {
     const sel = document.createElement('select');
     sel.className = 'qe-input pv-rs-select';
     sel.innerHTML = (d.mine || []).map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('') + '<option value="__new">New project…</option>';
+    try { const want = sessionStorage.getItem('omx-clean-for'); if (want && [...sel.options].some((o) => o.value === want)) sel.value = want; } catch (ex) { /* private window */ }
     const go = document.createElement('button');
     go.type = 'button'; go.className = 'kz-btn kz-btn-sm'; go.textContent = 'Add';
     go.addEventListener('click', async () => {

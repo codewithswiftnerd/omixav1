@@ -578,7 +578,7 @@ def api_research_get(rid):
     view = services.public_view(r, "staff")
     view["owner_email"] = r.get("owner_email")
     view["project"] = {k: p.get(k) for k in ("title", "level", "field", "stage", "summary")}
-    view["datasets"] = [{"id": d["id"], "name": d["name"], "rows": d["rows"], "columns": d["columns"][:60]}
+    view["datasets"] = [{"id": d["id"], "name": d["name"] + (" (simulated)" if d.get("origin") == "simulated" and "simulated" not in d["name"].lower() else ""), "rows": d["rows"], "columns": d["columns"][:60]}
                         for d in p.get("datasets") or [] if d["id"] in (r.get("share_datasets") or [])]
     view["history"] = r.get("history") or []
     return jsonify({"request": view}), 200

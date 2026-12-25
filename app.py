@@ -8,6 +8,7 @@ Profiles and saved history. Job API: routes/upload.py, process.py, download.py, 
 Admin dashboard: routes/admin.py. See docs/ARCHITECTURE.md.
 """
 
+import hashlib
 import logging
 import os
 import secrets
@@ -155,6 +156,24 @@ def create_app():
 
     from utils import canonical_host
     canonical_host.init_app(app)   # before every other before_request hook
+
+    # Every script and style link carries a short fingerprint of the file (?v=ab12cd34ef). When a file changes its address
+    # changes, so nobody keeps running yesterday's script from their browser's or Cloudflare's saved copy after a deploy.
+    fingerprints: dict = {}
+
+    @app.url_defaults
+    def _static_version(endpoint, values):
+        name = values.get("filename")
+        if endpoint != "static" or not name or "v" in values or not name.endswith((".js", ".css")):
+            return
+        if name not in fingerprints or app.debug:
+            try:
+                with open(os.path.join(app.static_folder, *name.split("/")), "rb") as f:
+                    fingerprints[name] = hashlib.sha256(f.read()).hexdigest()[:10]
+            except OSError:
+                fingerprints[name] = None
+        if fingerprints[name]:
+            values["v"] = fingerprints[name]
 
     # Correlation ID: honoured from the edge/load balancer when well-formed, else generated.
     # Stored on the job at creation so API and worker logs for one job can be joined.

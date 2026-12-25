@@ -17,11 +17,11 @@ Audited against the live GitHub code (commit dadca26) and the working copy. This
 |---|---|---|---|
 | Research intelligence | Title, level, summary | Study details with versions, title reading, open questions, consistency checks, plan with approval | |
 | Discovery | Nothing | Search of Crossref, PubMed and DataCite (OpenAlex with a key), saved sources, four reference styles, retraction warnings | Government and World Bank data |
-| Data acquisition | Upload, Omixa Forms, cleaned files | | Public datasets, simulated data |
-| Preparation | Strong cleaning engine, change log, quality score | | Link the change log to the project |
+| Data acquisition | Upload, Omixa Forms, cleaned files | Dataset search, origin of each dataset, labelled simulated data | One-tap import of public datasets |
+| Preparation | Strong cleaning engine, change log, quality score | Cleaning round trip from a project, summary kept with the version, check against the study | |
 | Analysis | Frequencies, chi-square, t-test/ANOVA, correlation | Suggested tests with reasons and assumptions | Regression, assumption checks, saved results |
 | Documentation | Chapter 4 Word pack | Word pack library fix | References, methodology, proposal |
-| Integrity | Nothing per project | History of every change | Dataset versions, evidence labels |
+| Integrity | Nothing per project | History, dataset versions, checked/not checked sources, simulated label | |
 
 ## Problems found and fixed
 
@@ -44,7 +44,7 @@ Firestore collections `research_specs`, `research_spec_versions`, `research_even
 
 1. **Foundation** (done): study details, plan, approval, history.
 2. **Discovery** (done): Crossref, PubMed and DataCite search, OpenAlex when `OMIXA_OPENALEX_KEY` is set; saved sources; APA, Harvard, MLA and Vancouver lists in Word and RIS.
-3. **Data**: dataset versions and origin, cleaning log attached to the project, simulated data always labelled.
+3. **Data** (done): dataset versions and origin, cleaning summary attached to the version, check against the study, simulated data always labelled.
 4. **Analysis**: saved and repeatable runs, assumption checks, regression, charts.
 5. **Documents**: proposal, methodology and results sections built from the project's own records, in Word.
 

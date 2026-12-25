@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, send_f
 
 from accounts import auth, features
 from config import Config
-from research import analysis, cite, history, plan, projects, scholar, services, sources, spec
+from research import analysis, cite, datasets, history, plan, projects, scholar, services, simulate, sources, spec
 
 logger = logging.getLogger(__name__)
 research_api = Blueprint("research_api", __name__)
@@ -260,7 +260,7 @@ def add_dataset(pid):
                 d = projects.add_from_job(user, pid, str(b["job"])[:40])
             else:
                 return jsonify({"error": "Choose where the data comes from."}), 400
-        return jsonify({"dataset": {k: d.get(k) for k in ("id", "name", "source", "rows", "columns", "added_at")}}), 201
+        return jsonify({"dataset": datasets.public(d)}), 201
     except projects.ProjectError as exc:
         return _err(exc)
 
@@ -286,7 +286,82 @@ def download_dataset(pid, did):
         data, d = projects.dataset_bytes_for_owner(user["uid"], pid, did[:40])
     except projects.ProjectError as exc:
         return _err(exc)
-    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{re.sub(r'[^A-Za-z0-9 _-]+', '', d['name'])[:80] or 'dataset'}.{d['ext']}")
+    return _send_dataset(data, d, d["ext"])
+
+
+def _send_dataset(data, d, ext, n=None):
+    name = re.sub(r"[^A-Za-z0-9 _-]+", "", d["name"])[:80].strip() or "dataset"
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{'SIMULATED ' if datasets.is_simulated(d) else ''}{name}{f' version {n}' if n else ''}.{ext}")
+
+
+def _dataset(fn, status=200):
+    """Runs one dataset action and answers with the dataset as it now stands."""
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify({"dataset": datasets.public(fn(user))}), status
+    except projects.ProjectError as exc:
+        return _err(exc)
+
+
+@research_api.post("/<pid>/datasets/<did>/versions")
+def add_dataset_version(pid, did):
+    def go(u):
+        if "file" in request.files:
+            f = request.files["file"]
+            data = f.read(25 * 1024 * 1024 + 1)
+            if len(data) > 25 * 1024 * 1024:
+                raise projects.ProjectError("Datasets can be up to 25 MB.", 413)
+            return datasets.replace_with_file(u, pid, did[:40], f.filename or "data.csv", data)
+        b = _body()
+        if b.get("refresh"):
+            return datasets.refresh(u, pid, did[:40])
+        if isinstance(b.get("use"), int) and not isinstance(b.get("use"), bool):
+            return datasets.use_version(u, pid, did[:40], b["use"])
+        raise projects.ProjectError("Choose where the new version comes from.")
+    return _dataset(go, 201)
+
+
+@research_api.get("/<pid>/datasets/<did>/versions/<int:n>/download")
+def download_dataset_version(pid, did, n):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        data, d, v = datasets.version_bytes(user["uid"], pid, did[:40], n)
+    except projects.ProjectError as exc:
+        return _err(exc)
+    return _send_dataset(data, d, v["ext"], n)
+
+
+@research_api.post("/<pid>/datasets/<did>/origin")
+def dataset_origin(pid, did):
+    b = _body()
+    return _dataset(lambda u: datasets.set_origin(u, pid, did[:40], b.get("origin"), b.get("note")))
+
+
+@research_api.post("/<pid>/datasets/<did>/clean")
+def clean_dataset(pid, did):
+    return _sources(lambda u: datasets.send_to_cleaning(u, pid, did[:40]), 201)
+
+
+@research_api.get("/<pid>/datasets/<did>/check")
+def check_dataset(pid, did):
+    return _sources(lambda u: {"check": datasets.check(u["uid"], pid, did[:40])})
+
+
+@research_api.get("/<pid>/simulate")
+def simulate_defaults(pid):
+    def go(u):
+        projects.owned(u["uid"], pid)
+        return simulate.defaults(spec.record(pid)["spec"])
+    return _sources(go)
+
+
+@research_api.post("/<pid>/simulate")
+def simulate_data(pid):
+    return _dataset(lambda u: datasets.add_simulated(u, pid, _body()), 201)
 
 
 @research_api.get("/<pid>/datasets/<did>/variables")
@@ -296,7 +371,7 @@ def dataset_variables(pid, did):
         return err
     try:
         df, d, _ = projects.dataset_frame(user["uid"], pid, did[:40])
-        return jsonify({"variables": analysis.variables(df), "rows": len(df)}), 200
+        return jsonify({"variables": analysis.variables(datasets.without_label(df)), "rows": len(df)}), 200
     except projects.ProjectError as exc:
         return _err(exc)
 
@@ -313,10 +388,13 @@ def analyse(pid, did):
         return jsonify({"error": "Comparing groups and correlation come with Omixa Pro.", "upgrade_required": True}), 402
     try:
         df, d, _ = projects.dataset_frame(user["uid"], pid, did[:40])
-        result = analysis.run(df, tool, b.get("args") or {})
+        result = analysis.run(datasets.without_label(df), tool, b.get("args") or {})
+        result["simulated"], result["version"] = datasets.is_simulated(d), datasets.versions(d)[-1]["n"]
+        if result["simulated"]:
+            result["warnings"] = ["This is simulated practice data. Use it to learn the test. Don’t report these numbers as findings."] + list(result.get("warnings") or [])
         features.use(user, need)
-        history.add(pid, user, "analysis", f"{(result.get('test') or {}).get('name') or 'Frequencies'}: {result['title']}, on {d['name']}",
-                    dataset=d["id"], tool=tool)
+        history.add(pid, user, "analysis", f"{(result.get('test') or {}).get('name') or 'Frequencies'}: {result['title']}, on {d['name']}, version {result['version']}",
+                    dataset=d["id"], tool=tool, version=result["version"])
         return jsonify({"result": result, "automated": True}), 200
     except projects.ProjectError as exc:
         return _err(exc)

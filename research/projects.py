@@ -136,10 +136,11 @@ def update(uid: str, pid: str, raw: dict) -> dict:
 
 def _erase_contents(p: dict) -> None:
     """Dataset files, sharing, comments, sources, study details and history. The caller deals with the project record itself."""
-    from research import sources, spec
+    from research import datasets, sources, spec
     store = _store()
     for d in p.get("datasets") or []:
-        files.delete(p["id"], d["file"], d["ext"])
+        for f, ext in datasets.all_files(d):
+            files.delete(p["id"], f, ext)
     for s in p.get("shared_with") or []:
         store.rec_delete(SHARES, f"{p['id']}__{s}")
     for c in store.rec_find(COMMENTS, {"project": p["id"]}, limit=5000):
@@ -178,7 +179,8 @@ def view(uid: str, pid: str) -> dict:
     p, role = get_for(uid, pid)
     out = {k: p.get(k) for k in ("id", "title", "level", "field", "stage", "summary", "created_at", "updated_at")}
     out["role"] = role
-    out["datasets"] = [{k: d.get(k) for k in ("id", "name", "source", "rows", "columns", "added_at")} for d in p.get("datasets") or []]
+    from research import datasets
+    out["datasets"] = [datasets.public(d) for d in p.get("datasets") or []]
     store = _store()
     out["supervisors"] = [{"uid": s, "name": (store.get_user(s) or {}).get("name"), "email": (store.get_user(s) or {}).get("email")}
                           for s in p.get("shared_with") or []]
@@ -275,15 +277,13 @@ def _frame(data: bytes, ext: str) -> pd.DataFrame:
 
 
 def _add_dataset(p: dict, name: str, source: dict, data: bytes, ext: str) -> dict:
+    from research import datasets
     if len(p.get("datasets") or []) >= MAX_DATASETS:
         raise ProjectError(f"A project can hold up to {MAX_DATASETS} datasets. Remove one first.")
-    df = _frame(data, ext)
-    fid = files.put(p["id"], ext, data)
-    d = {"id": files.new_id(), "file": fid, "ext": ext, "name": _clean(name, 120) or "Dataset", "source": source,
-         "rows": int(len(df)), "columns": [str(c) for c in df.columns][:300], "added_at": time.time()}
+    d = datasets.new_record(p, _clean(name, 120) or "Dataset", source, data, ext)
     _store().rec_put(PROJECTS, p["id"], {"datasets": list(p.get("datasets") or []) + [d]}, merge=True)
     where = {"questionnaire": "from a questionnaire", "cleaned": "cleaned in Omixa", "upload": "uploaded"}.get(source.get("kind"), "")
-    history.add(p["id"], _store().get_user(p["owner"]), "dataset", f"Data added: {d['name']} ({d['rows']:,} rows, {where})", dataset=d["id"])
+    history.add(p["id"], _store().get_user(p["owner"]), "dataset", f"Data added: {d['name']} ({d['rows']:,} rows, {where}{', simulated' if d['origin'] == 'simulated' else ''})", dataset=d["id"], version=1)
     return d
 
 
@@ -330,6 +330,10 @@ def add_from_job(user: dict, pid: str, job_id: str) -> dict:
     name = (metadata_db.get_job_filename(job_id) or "Cleaned data").rsplit(".", 1)[0]
     ext = (metadata_db.get_job_filename(job_id) or "x.csv").rsplit(".", 1)[-1].lower()
     ext = ext if ext in ("csv", "xlsx", "xls") else "csv"
+    from research import datasets
+    sent = datasets.waiting_for(p, job_id)       # it left from this project to be cleaned: it comes back as a new version
+    if sent:
+        return datasets.add_version(user, p, sent, {"kind": "cleaned", "job": job_id}, data, ext)
     return _add_dataset(p, f"{name} (cleaned)", {"kind": "cleaned", "job": job_id}, data, ext)
 
 
@@ -338,7 +342,9 @@ def remove_dataset(uid: str, pid: str, did: str) -> None:
     gone = next((d for d in p.get("datasets") or [] if d["id"] == did), None)
     if not gone:
         raise ProjectError("Not found.", 404)
-    files.delete(p["id"], gone["file"], gone["ext"])
+    from research import datasets
+    for f, e in datasets.all_files(gone):
+        files.delete(p["id"], f, e)
     _store().rec_put(PROJECTS, p["id"], {"datasets": [d for d in p.get("datasets") or [] if d["id"] != did]}, merge=True)
     history.add(p["id"], _store().get_user(uid), "dataset", f"Data removed: {gone['name']}", dataset=did)
 

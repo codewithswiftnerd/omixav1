@@ -22,10 +22,12 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, pap
     defined = bool(r["version"]) and not must
     approved = r["approved"] or None
     current = bool(approved and approved.get("version") == r["version"])
-    datasets = p.get("datasets") or []
+    from research import datasets as D
+    everything = p.get("datasets") or []
+    datasets = [d for d in everything if not D.is_simulated(d)]       # practice data is never evidence that a step is done
     runs = [e for e in events if e["kind"] == "analysis"]
-    have = {d["id"] for d in datasets}
-    runs_now = [e for e in runs if (e.get("meta") or {}).get("dataset") in have]
+    current_version = {d["id"]: D.versions(d)[-1]["n"] for d in datasets}
+    runs_now = [e for e in runs if (m := e.get("meta") or {}).get("dataset") in current_version and (m.get("version") or 1) == current_version[m["dataset"]]]
     out = []
 
     def add(key, title, note, done=False, after=(), manual=False, tab=None, link=None, state=None):
@@ -62,7 +64,7 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, pap
         collect_after = before
         if s["design"] in ("survey", "mixed") and s["source"] != "secondary":
             add("instrument", "Prepare your questionnaire", "Build it in Omixa or use your own, and test it on a few people first.",
-                done=any((d.get("source") or {}).get("kind") == "questionnaire" for d in datasets), after=["approve"], manual=True, link="/questionnaires")
+                done=any(D.was(d, "questionnaire") for d in datasets), after=["approve"], manual=True, link="/questionnaires")
             collect_after = before + ["instrument"]
         elif s["design"] == "qualitative":
             add("instrument", "Prepare your interview guide", "Test it on one or two people first.", after=["approve"], manual=True)
@@ -78,15 +80,15 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, pap
         else:
             most = max((d.get("rows") or 0 for d in datasets), default=0)
             if not datasets:
-                note = "Add your responses or a file."
+                note = "You only have practice data so far. Add your real responses or a file." if everything else "Add your responses or a file."
             elif s["sample_size"] and most < s["sample_size"]:
                 note = f"Your largest dataset has {most:,} rows. You planned for {s['sample_size']:,}."
             else:
                 note = f"{len(datasets)} dataset{'s' if len(datasets) != 1 else ''} added, {most:,} rows in the largest."
             enough = bool(datasets) and not (s["sample_size"] and most < s["sample_size"])
             add("data", "Add your data", note, done=enough, after=collect_after, manual=bool(datasets), tab="data")
-            add("clean", "Check and clean it", "Clean the file in Omixa, then use “Add to research”. Tick this if it’s already clean.",
-                done=any((d.get("source") or {}).get("kind") == "cleaned" for d in datasets), after=["data"], manual=True, link="/clean")
+            add("clean", "Check and clean it", "In Data, choose Clean it. The cleaned copy comes back as a new version. Tick this if it’s already clean.",
+                done=any((d.get("source") or {}).get("kind") == "cleaned" for d in datasets), after=["data"], manual=True, tab="data")
             add("analyse", "Run your analysis", f"{len(runs_now)} analys{'es' if len(runs_now) != 1 else 'is'} run on your current data."
                 if runs_now else "Pick a test, or start with the ones suggested in your study details.",
                 done=bool(runs_now), after=["clean"], tab="analyse")

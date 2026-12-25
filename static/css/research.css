@@ -100,3 +100,11 @@
 .sr-miss { font-size: .92rem; color: var(--danger-ink); }
 .sr-note { margin: 10px 0 0 !important; }
 @media (max-width: 560px) { .sr-opts { grid-template-columns: 1fr 1fr; } .sr-opts > :first-child { grid-column: 1 / -1; } }
+/* Data */
+.rd-in { padding: 0; } .rd-add { margin: 0 0 10px; padding: 0; }
+.rd-changed { margin: 8px 0 0; font-size: .93rem; } .rd-changed .rp-list { gap: 2px; margin: 2px 0; }
+.rd-note { margin: 8px 0 0 !important; font-size: .93rem; color: var(--omixa-indigo); }
+.rd-old { list-style: none; margin: 4px 0 0; padding: 0; } .rd-old > li { padding: 8px 0; border-top: 1px solid var(--border); } .rd-old > li:first-child { border-top: 0; }
+.rd-check { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: .95rem; } .rd-check p { margin: 0 0 8px; } .rd-check .rp-list { gap: 4px; margin: 2px 0 10px; }
+.rd-var { padding: 10px 0; border-top: 1px solid var(--border); } .rd-var > .in-link { padding: 0; }
+.rd-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 0 8px; }

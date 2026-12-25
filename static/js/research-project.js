@@ -60,31 +60,8 @@
       async () => { window.onbeforeunload = null; await post(`/api/research/${pid}/delete`); location.href = '/research'; }) }, 'Delete project')));
   }
 
-  // ---------------------------------------------------------------- data
-  function data(body) {
-    if (owner()) {
-      const file = h('input', { type: 'file', accept: '.csv,.xlsx,.xls', class: 'rs-file' });
-      const qsel = h('select', { class: 'qe-input' }, h('option', { value: '' }, P.questionnaires.length ? 'Choose a questionnaire' : 'You have no questionnaires yet'),
-        P.questionnaires.map((q) => h('option', { value: q.id }, `${q.title || 'Untitled'} (${q.responses} responses)`)));
-      body.append(h('section', { class: 'in-card' }, h('h2', { text: 'Add data' }),
-        h('div', { class: 'rs-add' },
-          h('div', {}, h('b', { text: 'From your questionnaire' }), h('p', { class: 'in-muted', text: 'A copy of the responses as they are now.' }), qsel,
-            h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: async (e) => { if (!qsel.value) return; e.target.disabled = true;
-              try { await post(`/api/research/${pid}/datasets`, { questionnaire: qsel.value }); toast('Added.'); await load(); } catch (ex) { toast(ex.message); e.target.disabled = false; } } }, 'Add responses')),
-          h('div', {}, h('b', { text: 'A file' }), h('p', { class: 'in-muted', text: 'CSV or Excel, up to 25 MB. Cleaned it in Omixa Data? Use “Add to research” there.' }), file,
-            h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: async (e) => { if (!file.files[0]) return; e.target.disabled = true;
-              const fd = new FormData(); fd.append('file', file.files[0]);
-              const r = await fetch(`/api/research/${pid}/datasets`, { method: 'POST', body: fd, credentials: 'include' });
-              const j = await r.json().catch(() => ({}));
-              if (r.ok) { toast('Added.'); await load(); } else { toast(j.error || 'Could not add the file.'); e.target.disabled = false; } } }, 'Upload')))));
-    }
-    body.append(h('section', { class: 'in-card' }, h('h2', { text: 'Datasets' }), P.datasets.length ? h('ul', { class: 'in-invites' }, P.datasets.map((d) => h('li', {},
-      h('div', {}, h('b', { text: d.name }), h('small', { text: `${d.rows.toLocaleString()} rows · ${d.columns.length} columns · ${({ questionnaire: 'from a questionnaire', cleaned: 'cleaned in Omixa Data', upload: 'uploaded' })[d.source.kind] || ''} · ${day(d.added_at)}` }),
-        h('small', { class: 'rs-cols', text: d.columns.slice(0, 12).join(', ') + (d.columns.length > 12 ? ', …' : '') })),
-      h('span', { class: 'in-inline' }, h('button', { class: 'kz-btn kz-btn-soft kz-btn-sm', type: 'button', onclick: () => { tab = 'analyse'; render(); } }, 'Analyse'),
-        owner() ? h('a', { class: 'kz-btn kz-btn-soft kz-btn-sm', href: `/api/research/${pid}/datasets/${d.id}/download` }, 'Download') : null,
-        owner() ? h('button', { class: 'in-link', type: 'button', onclick: async () => { try { await post(`/api/research/${pid}/datasets/${d.id}/remove`); await load(); } catch (ex) { toast(ex.message); } } }, 'Remove') : null)))) : h('p', { class: 'in-muted', text: owner() ? 'No data yet. Add your questionnaire responses or a file.' : 'No data yet.' })));
-  }
+  // ---------------------------------------------------------------- data (research-data.js)
+  function data(body) { RData.show(body, P, { pid, owner: owner(), go, reload: load }); }
 
   // ---------------------------------------------------------------- analyse (automated)
   const TOOLS = {
@@ -95,7 +72,7 @@
   };
   async function analyse(body) {
     if (!P.datasets.length) { body.append(h('div', { class: 'in-card' }, h('p', { text: 'Add a dataset first.' }))); return; }
-    const ds = h('select', { class: 'qe-input' }, P.datasets.map((d) => h('option', { value: d.id }, d.name)));
+    const ds = h('select', { class: 'qe-input' }, P.datasets.map((d) => h('option', { value: d.id, selected: d.id === P.pick }, d.name + (d.version > 1 ? `, version ${d.version}` : ''))));
     const tool = h('select', { class: 'qe-input' }, Object.entries(TOOLS).map(([k, t]) => h('option', { value: k }, t.label + (P.tools[k] ? '' : ' (Pro)'))));
     const argBox = h('div', { class: 'rs-two' });
     const out = h('div', {});
@@ -131,9 +108,9 @@
   function result(r) {
     const tbl = h('div', { class: 'in-table-wrap' }, h('table', { class: 'in-table' }, h('thead', {}, h('tr', {}, r.columns.map((c) => h('th', { text: c })))),
       h('tbody', {}, r.rows.map((row) => h('tr', {}, row.map((c, i) => h('td', { class: i ? 'in-num' : null, text: c == null ? '–' : typeof c === 'number' ? c.toLocaleString() : c })))))));
-    return h('section', { class: 'in-card rs-result' }, h('div', { class: 'rs-result-head' }, h('h2', { text: r.title }), h('span', { class: 'in-pill', text: 'Automated' })), tbl,
+    return h('section', { class: 'in-card rs-result' }, h('div', { class: 'rs-result-head' }, h('h2', { text: r.title }), h('span', { class: 'in-pill', text: r.simulated ? 'Simulated' : 'Automated' })), r.simulated ? h('p', { class: 'rs-warn', text: r.warnings[0] }) : null, tbl,
       h('p', { class: 'rs-reading', text: r.reading }),
-      ...(r.warnings || []).map((w) => h('p', { class: 'rs-warn', text: w })),
+      ...(r.warnings || []).slice(r.simulated ? 1 : 0).map((w) => h('p', { class: 'rs-warn', text: w })),
       h('p', { class: 'in-muted', text: r.note }),
       h('p', { class: 'rs-learn' }, 'Not sure how to report this? ', h('a', { href: '/academy' }, 'Short courses in Omixa Academy'), ' or ',
         h('button', { class: 'in-link', type: 'button', onclick: () => { tab = 'help'; render(); } }, 'ask a specialist'), '.'));
