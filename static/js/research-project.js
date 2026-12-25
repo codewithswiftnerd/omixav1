@@ -19,7 +19,7 @@
 
   function render() {
     const pay = new URLSearchParams(location.search).get('payment');
-    const tabs = [['overview', 'Overview'], ['details', 'Study details'], ['data', `Data (${P.datasets.length})`], ['analyse', 'Analyse'], ['help', `Expert help${P.requests.length ? ` (${P.requests.length})` : ''}`], ['feedback', `Supervisor${P.comments.length ? ` (${P.comments.length})` : ''}`], ['history', 'History']];
+    const tabs = [['overview', 'Overview'], ['details', 'Study details'], ['sources', 'Sources'], ['data', `Data (${P.datasets.length})`], ['analyse', 'Analyse'], ['help', `Expert help${P.requests.length ? ` (${P.requests.length})` : ''}`], ['feedback', `Supervisor${P.comments.length ? ` (${P.comments.length})` : ''}`], ['history', 'History']];
     root.replaceChildren(...[
       h('a', { class: 'qn-back', href: '/research' }, 'All research'),
       h('div', { class: 'qn-head' }, h('div', {}, h('h1', { text: P.title }),
@@ -29,7 +29,7 @@
       pay === 'failed' ? h('div', { class: 'omx-notice' }, h('div', {}, h('b', { text: 'The payment didn’t go through' }), h('p', { text: 'Nothing was charged. You can try again from Expert help.' }))) : null,
       h('nav', { class: 'qe-tabs', role: 'tablist' }, tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': tab === k ? 'true' : 'false', onclick: () => { tab = k; render(); } }, label))),
       h('div', { id: 'rpBody' })].filter(Boolean));
-    const views = { overview, details, data, analyse, help, feedback, history };
+    const views = { overview, details, sources, data, analyse, help, feedback, history };
     if (!views[tab]) tab = 'overview';
     views[tab](document.getElementById('rpBody'));
     const on = root.querySelector('[role=tab][aria-selected=true]'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -40,6 +40,7 @@
   const missing = (body) => body.append(h('div', { class: 'in-card' }, h('p', { text: 'This part couldn’t load. Reload the page to try again.' })));
   const reload = async (w, top) => { W = w; await load(); if (top) window.scrollTo({ top: 0 }); };
   function overview(body) { if (!W) { missing(body); return; } RPlan.plan(body, W, { pid, go, reload, summary: owner() ? '' : P.summary }); }
+  function sources(body) { RSources.show(body, { pid, spec: W && W.spec, changed: () => Omixa.api(`/api/research/${pid}/workspace`).then((w) => { if (w.ok) W = w.json.workspace; }) }); }
   function history(body) { if (!W) { missing(body); return; } RPlan.history(body, W); }
   function details(body) {
     if (!W) { missing(body); return; }

@@ -135,8 +135,8 @@ def update(uid: str, pid: str, raw: dict) -> dict:
 
 
 def _erase_contents(p: dict) -> None:
-    """Dataset files, sharing, comments, study details and history. The caller deals with the project record itself."""
-    from research import spec
+    """Dataset files, sharing, comments, sources, study details and history. The caller deals with the project record itself."""
+    from research import sources, spec
     store = _store()
     for d in p.get("datasets") or []:
         files.delete(p["id"], d["file"], d["ext"])
@@ -144,6 +144,7 @@ def _erase_contents(p: dict) -> None:
         store.rec_delete(SHARES, f"{p['id']}__{s}")
     for c in store.rec_find(COMMENTS, {"project": p["id"]}, limit=5000):
         store.rec_delete(COMMENTS, c["id"])
+    sources.delete_all(p["id"])
     spec.delete_all(p["id"])
     history.delete_all(p["id"])
 

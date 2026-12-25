@@ -16,7 +16,7 @@ Audited against the live GitHub code (commit dadca26) and the working copy. This
 | Engine | Before | Now | Still missing |
 |---|---|---|---|
 | Research intelligence | Title, level, summary | Study details with versions, title reading, open questions, consistency checks, plan with approval | |
-| Discovery | Nothing | | Search, sources, citations |
+| Discovery | Nothing | Search of Crossref, PubMed and DataCite (OpenAlex with a key), saved sources, four reference styles, retraction warnings | Government and World Bank data |
 | Data acquisition | Upload, Omixa Forms, cleaned files | | Public datasets, simulated data |
 | Preparation | Strong cleaning engine, change log, quality score | | Link the change log to the project |
 | Analysis | Frequencies, chi-square, t-test/ANOVA, correlation | Suggested tests with reasons and assumptions | Regression, assumption checks, saved results |
@@ -38,12 +38,12 @@ Audited against the live GitHub code (commit dadca26) and the working copy. This
 
 ## Data added
 
-Firestore collections `research_specs`, `research_spec_versions`, `research_events`. Nothing existing is changed or migrated. Older projects open with an empty set of study details.
+Firestore collections `research_specs`, `research_spec_versions`, `research_events`, `research_sources`. Nothing existing is changed or migrated. Older projects open with an empty set of study details.
 
 ## Build order
 
 1. **Foundation** (done): study details, plan, approval, history.
-2. **Discovery**: Crossref, OpenAlex and PubMed search; saved sources with DOI, date retrieved and abstract-or-full-text label; APA and other reference lists. All free to use.
+2. **Discovery** (done): Crossref, PubMed and DataCite search, OpenAlex when `OMIXA_OPENALEX_KEY` is set; saved sources; APA, Harvard, MLA and Vancouver lists in Word and RIS.
 3. **Data**: dataset versions and origin, cleaning log attached to the project, simulated data always labelled.
 4. **Analysis**: saved and repeatable runs, assumption checks, regression, charts.
 5. **Documents**: proposal, methodology and results sections built from the project's own records, in Word.

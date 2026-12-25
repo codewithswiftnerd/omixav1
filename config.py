@@ -206,6 +206,9 @@ class Config:
     # Google Forms / Sheets live cleaning (Omixa Pro). Create an OAuth client (type: Web application) in Google Cloud,
     # enable the Google Sheets API, Google Drive API and Google Picker API, add <base>/api/connect/google/callback as
     # an authorised redirect URI. Scope used: drive.file (only the sheets the user picks), so no broad access.
+    # Omixa Research journal search. Crossref, PubMed and DataCite need no key; a free OpenAlex key widens the search.
+    OPENALEX_KEY = os.environ.get("OMIXA_OPENALEX_KEY", "").strip()
+    RATE_LIMIT_SCHOLAR_PER_HOUR = _env_int("OMIXA_RATE_LIMIT_SCHOLAR_PER_HOUR", 60)      # searches and DOI lookups, per person
     GOOGLE_CLIENT_ID = os.environ.get("OMIXA_GOOGLE_CLIENT_ID", "").strip()
     GOOGLE_CLIENT_SECRET = os.environ.get("OMIXA_GOOGLE_CLIENT_SECRET", "").strip()
     GOOGLE_API_KEY = os.environ.get("OMIXA_GOOGLE_API_KEY", "").strip()          # browser key for the Picker

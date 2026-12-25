@@ -16,7 +16,7 @@ from research import history, spec
 from research.projects import ProjectError, get_for, owned
 
 
-def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool) -> list[dict]:
+def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, papers: list[dict] = ()) -> list[dict]:
     s, marks = r["spec"], r["steps"]
     must = [g for g in spec.gaps(s) if g["must"]] if r["version"] else [None]
     defined = bool(r["version"]) and not must
@@ -43,8 +43,11 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool) -> 
     elif approved:
         note = "You changed your study details after approving. Check the plan again and approve it."
     add("approve", "Approve the plan", note, done=current, after=["define"], state="approve")
-    add("literature", "Read what’s already published", "Omixa doesn’t search journals for you yet. Tick this when your reading is done.",
-        after=["define"], manual=True)
+    n, read = len(papers), sum(1 for x in papers if x.get("read") in ("abstract", "full"))
+    add("literature", "Read what’s already published",
+        f"{n} source{'s' if n != 1 else ''} saved, {read} read. Tick this when your reading is done." if n
+        else "Search journals and save what’s useful. Tick this when your reading is done.",
+        after=["define"], manual=True, tab="sources")
 
     if s["design"] == "review":
         add("write", "Write up", "Tick this when your chapters are done.", after=["literature"], manual=True)
@@ -107,23 +110,24 @@ def _resolve(steps: list[dict]) -> list[dict]:
     return out
 
 
-def _evidence(p: dict) -> tuple[list[dict], bool]:
+def _evidence(p: dict) -> tuple[list[dict], bool, list[dict]]:
+    from research import sources
     from research.projects import COMMENTS, _store
     events = history.rows(p["id"])
     commented = any(c.get("author") != p["owner"] for c in _store().rec_find(COMMENTS, {"project": p["id"]}, limit=1000))
-    return events, commented
+    return events, commented, [s for s in sources.rows(p["id"]) if s.get("type") != "dataset"]
 
 
 def workspace(uid: str, pid: str) -> dict:
     """Everything the Overview, Study details and History tabs need. Supervisors can read it too."""
     p, role = get_for(uid, pid)
     r = spec.record(pid)
-    events, commented = _evidence(p)
+    events, commented, papers = _evidence(p)
     s = r["spec"]
     return {"role": role, "version": r["version"], "spec": s, "saved_at": r["updated_at"], "approved": r["approved"],
             "gaps": spec.gaps(s), "checks": spec.checks(s, p["title"]), "tests": spec.tests(s),
             "suggestions": spec.suggestions(s, p["title"]) if role == "owner" else {},
-            "steps": _resolve(_steps(p, r, events, commented)), "history": history.public(events),
+            "steps": _resolve(_steps(p, r, events, commented, papers)), "history": history.public(events),
             "options": {"design": list(spec.DESIGNS.items()), "source": list(spec.SOURCES.items()),
                         "ethics": list(spec.ETHICS.items()), "kinds": list(spec.KINDS.items())}}
 
@@ -146,8 +150,8 @@ def approve(user: dict, pid: str, version) -> dict:
 def mark(user: dict, pid: str, key: str, done: bool) -> dict:
     p = owned(user["uid"], pid)
     r = spec.record(pid)
-    events, commented = _evidence(p)
-    step = next((x for x in _resolve(_steps(p, r, events, commented)) if x["key"] == key), None)
+    events, commented, papers = _evidence(p)
+    step = next((x for x in _resolve(_steps(p, r, events, commented, papers)) if x["key"] == key), None)
     if not step or not step["manual"]:
         raise ProjectError("Omixa works out that step by itself, so it can’t be ticked.")
     marks = dict(r["steps"])

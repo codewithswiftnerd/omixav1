@@ -23,6 +23,12 @@ The number of projects is set in the admin dashboard: 3 on Free and 50 on Pro by
 
 Supervisors can read all three. Only the owner can change them. All of it is free.
 
+## Sources and references
+
+- **Search** (`research/scholar.py`): Crossref and PubMed for papers, DataCite for datasets. No keys needed. A free OpenAlex key in `OMIXA_OPENALEX_KEY` widens it. Answers are kept for a day; each person can do 60 lookups an hour (`OMIXA_RATE_LIMIT_SCHOLAR_PER_HOUR`).
+- **Saving** (`research/sources.py`): the browser sends only the DOI or PubMed number and Omixa fetches the record again, so saved details are the registered ones. Typed or edited details are marked as not checked.
+- **References** (`research/cite.py`): APA 7, Harvard, MLA 9, Vancouver. Missing parts are listed, never filled in.
+
 ## Automated analysis (`research/analysis.py`)
 
 | Tool | Test | Plan |

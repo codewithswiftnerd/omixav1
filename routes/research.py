@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, send_f
 
 from accounts import auth, features
 from config import Config
-from research import analysis, history, plan, projects, services, spec
+from research import analysis, cite, history, plan, projects, scholar, services, sources, spec
 
 logger = logging.getLogger(__name__)
 research_api = Blueprint("research_api", __name__)
@@ -156,6 +156,87 @@ def detail_versions(pid):
         return jsonify({"versions": spec.versions(user["uid"], pid)}), 200
     except projects.ProjectError as exc:
         return _err(exc)
+
+
+# ------------------------------------------------------------------ published work: search, saved sources, references
+def _sources(fn, status=200):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        return jsonify(fn(user)), status
+    except projects.ProjectError as exc:
+        return _err(exc)
+    except scholar.ScholarError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+def _lookup_allowed(u):
+    from utils.security import check_limit
+    ok, wait = check_limit("scholar", u["uid"], Config.RATE_LIMIT_SCHOLAR_PER_HOUR, 3600)
+    if not ok:
+        raise projects.ProjectError(f"You’ve done a lot of searching this hour. Try again in {max(1, round(wait / 60))} minutes.", 429)
+
+
+@research_api.get("/<pid>/search")
+def search_published(pid):
+    def go(u):
+        projects.owned(u["uid"], pid)
+        _lookup_allowed(u)
+        a = request.args
+        return scholar.search(a.get("q"), a.get("what") or "papers", a.get("from"), a.get("to"))
+    return _sources(go)
+
+
+@research_api.get("/<pid>/sources")
+def list_sources(pid):
+    return _sources(lambda u: sources.view(u["uid"], pid, request.args.get("style") or "apa"))
+
+
+@research_api.post("/<pid>/sources")
+def add_source(pid):
+    b = _body()
+
+    def go(u):
+        if b.get("typed") is not None:
+            return {"source": sources.add_typed(u, pid, b["typed"])}
+        projects.owned(u["uid"], pid)
+        if b.get("doi") and not scholar.doi(b["doi"]):
+            raise scholar.ScholarError("That doesn’t look like a DOI. It should start with 10. and have a slash in it.")
+        _lookup_allowed(u)
+        return {"source": sources.add_found(u, pid, b)}
+    return _sources(go, 201)
+
+
+@research_api.post("/<pid>/sources/<sid>")
+def update_source(pid, sid):
+    return _sources(lambda u: {"source": sources.update(u, pid, sid, _body())})
+
+
+@research_api.post("/<pid>/sources/<sid>/remove")
+def remove_source(pid, sid):
+    def go(u):
+        sources.remove(u, pid, sid)
+        return {"ok": True}
+    return _sources(go)
+
+
+@research_api.get("/<pid>/references.<fmt>")
+def download_references(pid, fmt):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        p, _ = projects.get_for(user["uid"], pid)
+    except projects.ProjectError as exc:
+        return _err(exc)
+    rows = sources.rows(pid)
+    if fmt not in ("docx", "ris") or not rows:
+        return jsonify({"error": "Save a source first." if fmt in ("docx", "ris") else "Not found."}), 400 if not rows else 404
+    style = request.args.get("style")
+    data = cite.to_ris(rows).encode("utf-8") if fmt == "ris" else cite.to_docx(p["title"], rows, style if style in cite.STYLES else "apa")
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"references.{fmt}",
+                     mimetype="application/x-research-info-systems" if fmt == "ris" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 # ------------------------------------------------------------------ datasets
