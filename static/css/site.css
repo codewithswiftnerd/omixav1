@@ -981,7 +981,7 @@ body.is-pro-shell { background: var(--kz-bg); }
 .kz-topbar { display: none; }
 .kz-scrim { display: none; }
 @media (max-width: 860px) {
-  .kz-app { grid-template-columns: 1fr; }
+  .kz-app { grid-template-columns: 1fr; align-content: start; }
   .kz-topbar { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 30; padding: 10px 16px;
     min-height: 60px; background: var(--white); border-bottom: 1px solid var(--kz-line); }
   .kz-topbar .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; }

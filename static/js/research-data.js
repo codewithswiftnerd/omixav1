@@ -1,7 +1,7 @@
 // Research project: data. Add it, keep every version, check it against the study, clean it, or make practice data.
 window.RData = (function () {
   const { h, ask, post, toast, field, day } = RUI;
-  const KIND = { questionnaire: 'from a questionnaire', cleaned: 'cleaned in Omixa', upload: 'uploaded', simulated: 'made by Omixa' };
+  const KIND = { questionnaire: 'from a questionnaire', cleaned: 'cleaned in Omixa', upload: 'uploaded', simulated: 'made by Omixa', library: 'from a public library' };
   const many = (n, w) => `${Number(n || 0).toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   async function send(path, file) {
@@ -16,7 +16,7 @@ window.RData = (function () {
     const { pid, owner, go, reload } = ctx;
     const U = `/api/research/${pid}`;
     const busy = async (e, fn, said) => { e.target.disabled = true; try { await fn(); if (said) toast(said); await reload(); } catch (ex) { toast(ex.message); e.target.disabled = false; } };
-    if (owner) body.append(adder());
+    if (owner) body.append(adder(), RLibrary.card(pid, reload));
     body.append(h('section', { class: 'in-card' }, h('h2', { text: 'Your datasets' }), P.datasets.length ? h('ul', { class: 'sr-list' }, P.datasets.map(item))
       : h('p', { class: 'in-muted', text: owner ? 'No data yet. Add your questionnaire responses or a file.' : 'No data yet.' })));
 
@@ -28,6 +28,7 @@ window.RData = (function () {
         h('div', {}, h('b', { text: 'From your questionnaire' }), qsel, h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: (e) => qsel.value && busy(e, () => post(`${U}/datasets`, { questionnaire: qsel.value }), 'Added.') }, 'Add responses')),
         h('div', {}, h('b', { text: 'A file' }), h('p', { class: 'in-muted', text: 'CSV or Excel, up to 25 MB.' }), file, h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: (e) => file.files[0] && busy(e, () => send(`${U}/datasets`, file.files[0]), 'Added.') }, 'Upload'))),
         h('p', { class: 'sr-other' }, 'No data yet? ', h('button', { class: 'in-link', type: 'button', onclick: practice }, 'Make practice data'), ' to try the analysis first.'));
+
     }
 
     function item(d) {
@@ -37,7 +38,7 @@ window.RData = (function () {
         h('p', { class: 'sr-by', text: `${many(d.rows, 'row')}, ${many(v.ncols, 'column')}. ${older.length ? `Version ${d.version}, ${KIND[v.kind] || 'added'}` : cap(KIND[v.kind] || 'added')}, ${day(v.added_at)}.` }),
         d.simulated ? h('p', { class: 'rs-warn' }, 'Simulated. These are not real responses, so don’t report them as findings.',
           d.simulation ? h('details', { class: 'sr-abs' }, h('summary', {}, 'How it was made'), h('p', { text: `${d.simulation.summary.join('. ')}. Seed ${d.simulation.seed}.` })) : null) : null,
-        from ? h('p', { class: 'sr-by', text: from }) : null,
+        from ? h('p', { class: 'sr-by', text: from + (d.library && d.library.licence ? `. Licence: ${d.library.licence}` : d.library ? '. No licence is stated, so ask the owner before you publish from it' : '') + '.' }) : null,
         !d.simulated && !d.origin ? h('p', { class: 'sr-by' }, 'You haven’t said where this came from. ', owner ? h('button', { class: 'in-link rd-in', type: 'button', onclick: () => origin(d) }, 'Add it') : null) : null,
         changed(v),
         d.cleaning_sent && owner ? h('p', { class: 'rd-note', text: 'You opened this in the cleaner. When it’s cleaned, choose “Add to a research project” there and it comes back here as a new version.' }) : null,

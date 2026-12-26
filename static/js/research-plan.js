@@ -16,7 +16,7 @@ window.RPlan = (function () {
       if (!owner) return null;
       const a = [];
       if (s.status === 'approve') a.push(h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: (e) => act(e, '/plan/approve', { version: W.version }) }, 'Approve plan'));
-      if (s.status === 'ready' && s.tab) a.push(h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: () => go(s.tab) }, { sources: 'Open Sources', details: 'Open study details', data: 'Add data', analyse: 'Open Analyse', feedback: 'Open Supervisor' }[s.tab]));
+      if (s.status === 'ready' && s.tab) a.push(h('button', { class: 'kz-btn kz-btn-sm', type: 'button', onclick: () => go(s.tab) }, { sources: 'Open Sources', writeup: 'Open Write-up', details: 'Open study details', data: 'Add data', analyse: 'Open Analyse', feedback: 'Open Supervisor' }[s.tab]));
       if (s.status === 'ready' && s.link) a.push(h('a', { class: 'kz-btn kz-btn-sm', href: s.link }, { '/questionnaires': 'Open questionnaires', '/clean': 'Clean a file' }[s.link]));
       if (s.manual && s.status === 'ready') a.push(h('button', { class: 'kz-btn kz-btn-soft kz-btn-sm', type: 'button', onclick: (e) => act(e, `/plan/steps/${s.key}`, { done: true }) }, 'Mark as done'));
       if (s.manual && s.marked_at) a.push(h('button', { class: 'in-link', type: 'button', onclick: (e) => act(e, `/plan/steps/${s.key}`, { done: false }) }, 'Not done after all'));

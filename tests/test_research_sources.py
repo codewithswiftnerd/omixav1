@@ -111,6 +111,13 @@ def test_dataset_search_and_plain_words_only(net):
     assert calls[0][1]["query"] == "(malaria OR nigeria) AND publicationYear:[2020 TO 2100]"
 
 
+def test_names_registered_the_wrong_way_round():
+    who = lambda *a: scholar._crossref_item({"DOI": "10.1000/x", "title": ["T"], "type": "journal-article", "author": list(a)})["authors"]
+    assert who({"given": "Susan Jacob", "family": "-"}) == [{"family": "Jacob", "given": "Susan"}]           # seen in a live answer
+    assert who({"given": "Khadija"}, {"given": "-", "family": "-"}, {}) == [{"family": "Khadija", "given": ""}]
+    assert who({"name": "World Health Organization"}) == [{"family": "World Health Organization", "given": "", "group": True}]
+
+
 def test_outside_text_is_cleaned():
     assert "<" not in scholar._crossref_item(CR_JUNG)["abstract"]
     assert scholar.link("javascript:alert(1)") == "" and scholar.link("https://a.b/c") and scholar.link("https://a.b/ x") == "" and scholar.link("//evil") == ""

@@ -3,7 +3,7 @@
   const { h, ask, post, day, naira, toast, field } = RUI;
   const root = document.getElementById('rpRoot');
   const pid = root.dataset.pid;
-  let P = null, W = null, tab = new URLSearchParams(location.search).get('tab') || 'overview', lastResult = null;
+  let P = null, W = null, tab = new URLSearchParams(location.search).get('tab') || 'overview';
   const owner = () => P.role === 'owner';
 
   async function load() {
@@ -19,7 +19,7 @@
 
   function render() {
     const pay = new URLSearchParams(location.search).get('payment');
-    const tabs = [['overview', 'Overview'], ['details', 'Study details'], ['sources', 'Sources'], ['data', `Data (${P.datasets.length})`], ['analyse', 'Analyse'], ['help', `Expert help${P.requests.length ? ` (${P.requests.length})` : ''}`], ['feedback', `Supervisor${P.comments.length ? ` (${P.comments.length})` : ''}`], ['history', 'History']];
+    const tabs = [['overview', 'Overview'], ['details', 'Study details'], ['sources', 'Sources'], ['data', `Data (${P.datasets.length})`], ['analyse', 'Analyse'], ['writeup', 'Write-up'], ['help', `Expert help${P.requests.length ? ` (${P.requests.length})` : ''}`], ['feedback', `Supervisor${P.comments.length ? ` (${P.comments.length})` : ''}`], ['history', 'History']];
     root.replaceChildren(...[
       h('a', { class: 'qn-back', href: '/research' }, 'All research'),
       h('div', { class: 'qn-head' }, h('div', {}, h('h1', { text: P.title }),
@@ -29,7 +29,7 @@
       pay === 'failed' ? h('div', { class: 'omx-notice' }, h('div', {}, h('b', { text: 'The payment didn’t go through' }), h('p', { text: 'Nothing was charged. You can try again from Expert help.' }))) : null,
       h('nav', { class: 'qe-tabs', role: 'tablist' }, tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': tab === k ? 'true' : 'false', onclick: () => { tab = k; render(); } }, label))),
       h('div', { id: 'rpBody' })].filter(Boolean));
-    const views = { overview, details, sources, data, analyse, help, feedback, history };
+    const views = { overview, details, sources, data, analyse, writeup, help, feedback, history };
     if (!views[tab]) tab = 'overview';
     views[tab](document.getElementById('rpBody'));
     const on = root.querySelector('[role=tab][aria-selected=true]'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -63,58 +63,10 @@
   // ---------------------------------------------------------------- data (research-data.js)
   function data(body) { RData.show(body, P, { pid, owner: owner(), go, reload: load }); }
 
-  // ---------------------------------------------------------------- analyse (automated)
-  const TOOLS = {
-    frequencies: { label: 'How often each answer came up', args: [['col', 'Question']] },
-    crosstab: { label: 'Are two answers related? (cross-tab, chi-square)', args: [['row', 'First question'], ['col', 'Second question']] },
-    compare_groups: { label: 'Do groups differ on a score? (t-test, ANOVA)', args: [['group', 'Groups'], ['value', 'Score (numbers)']] },
-    correlation: { label: 'Do two scores move together? (correlation)', args: [['x', 'First score'], ['y', 'Second score']] },
-  };
-  async function analyse(body) {
-    if (!P.datasets.length) { body.append(h('div', { class: 'in-card' }, h('p', { text: 'Add a dataset first.' }))); return; }
-    const ds = h('select', { class: 'qe-input' }, P.datasets.map((d) => h('option', { value: d.id, selected: d.id === P.pick }, d.name + (d.version > 1 ? `, version ${d.version}` : ''))));
-    const tool = h('select', { class: 'qe-input' }, Object.entries(TOOLS).map(([k, t]) => h('option', { value: k }, t.label + (P.tools[k] ? '' : ' (Pro)'))));
-    const argBox = h('div', { class: 'rs-two' });
-    const out = h('div', {});
-    let vars = [];
-    async function loadVars() {
-      const r = await Omixa.api(`/api/research/${pid}/datasets/${ds.value}/variables`);
-      vars = r.ok ? r.json.variables.filter((v) => v.kind !== 'identifier' && v.kind !== 'text' || v.distinct <= 30) : [];
-      drawArgs();
-    }
-    function drawArgs() {
-      const t = TOOLS[tool.value];
-      argBox.replaceChildren(...t.args.map(([k, label]) => field(label, h('select', { class: 'qe-input', 'data-arg': k },
-        vars.map((v) => h('option', { value: v.name }, `${v.name} (${v.kind === 'numeric' ? 'numbers' : v.kind === 'likert' ? 'scale' : v.kind})`))))));
-      const sels = argBox.querySelectorAll('select'); if (sels[1] && sels[1].options.length > 1) sels[1].selectedIndex = 1;
-    }
-    ds.onchange = loadVars; tool.onchange = drawArgs;
-    const run = h('button', { class: 'kz-btn', type: 'button', onclick: async (e) => {
-      if (!P.tools[tool.value]) { out.replaceChildren(h('div', { class: 'in-card' }, h('p', {}, 'Comparing groups and correlation come with Omixa Pro.'), h('a', { class: 'kz-btn kz-btn-sm', href: '/pricing' }, 'See Pro'))); return; }
-      const args = {}; argBox.querySelectorAll('select').forEach((s) => { args[s.dataset.arg] = s.value; });
-      e.target.disabled = true;
-      const r = await Omixa.api(`/api/research/${pid}/datasets/${ds.value}/analyse`, { method: 'POST', body: { tool: tool.value, args } });
-      e.target.disabled = false;
-      if (!r.ok) { out.replaceChildren(h('p', { class: 'in-err', text: r.json.error || 'Could not run that.' })); return; }
-      lastResult = r.json.result; out.replaceChildren(result(lastResult));
-      Omixa.api(`/api/research/${pid}/workspace`).then((w) => { if (w.ok) W = w.json.workspace; });
-    } }, 'Run');
-    body.append(h('section', { class: 'in-card' }, h('h2', { text: 'Run an analysis' }),
-      h('p', { class: 'in-muted', text: 'Omixa picks the usual test for your data and explains the result in plain words. These are automated results: check them with your supervisor.' }),
-      h('div', { class: 'rs-two' }, field('Dataset', ds), field('What do you want to know?', tool)), argBox, run), out);
-    await loadVars();
-    if (lastResult) out.replaceChildren(result(lastResult));
-  }
-  function result(r) {
-    const tbl = h('div', { class: 'in-table-wrap' }, h('table', { class: 'in-table' }, h('thead', {}, h('tr', {}, r.columns.map((c) => h('th', { text: c })))),
-      h('tbody', {}, r.rows.map((row) => h('tr', {}, row.map((c, i) => h('td', { class: i ? 'in-num' : null, text: c == null ? '–' : typeof c === 'number' ? c.toLocaleString() : c })))))));
-    return h('section', { class: 'in-card rs-result' }, h('div', { class: 'rs-result-head' }, h('h2', { text: r.title }), h('span', { class: 'in-pill', text: r.simulated ? 'Simulated' : 'Automated' })), r.simulated ? h('p', { class: 'rs-warn', text: r.warnings[0] }) : null, tbl,
-      h('p', { class: 'rs-reading', text: r.reading }),
-      ...(r.warnings || []).slice(r.simulated ? 1 : 0).map((w) => h('p', { class: 'rs-warn', text: w })),
-      h('p', { class: 'in-muted', text: r.note }),
-      h('p', { class: 'rs-learn' }, 'Not sure how to report this? ', h('a', { href: '/academy' }, 'Short courses in Omixa Academy'), ' or ',
-        h('button', { class: 'in-link', type: 'button', onclick: () => { tab = 'help'; render(); } }, 'ask a specialist'), '.'));
-  }
+  // ---------------------------------------------------------------- analyse (research-analyse.js), write-up (research-writeup.js)
+  const refresh = () => Omixa.api(`/api/research/${pid}/workspace`).then((w) => { if (w.ok) W = w.json.workspace; });
+  function analyse(body) { RAnalyse.show(body, P, { pid, owner: owner(), go, changed: refresh, objectives: (W && W.spec.objectives) || [] }); }
+  function writeup(body) { RWriteup.show(body, { pid, go, changed: refresh }); }
 
   // ---------------------------------------------------------------- expert help (people)
   const STEP = ['submitted', 'quoted', 'paid', 'assigned', 'in_progress', 'delivered', 'completed'];

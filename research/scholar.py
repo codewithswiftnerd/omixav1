@@ -117,6 +117,19 @@ def _get(url: str, params: dict | None = None):
     return r
 
 
+def _crossref_person(a: dict) -> dict | None:
+    """Some journals register a dash as the surname and the whole name as the given name, or only one of the two."""
+    def real(v, n):
+        v = text(v, n).strip(" ,;")
+        return v if re.search(r"[^\W\d_]", v) else ""
+    fam, giv, org = real(a.get("family"), 160), real(a.get("given"), 80), real(a.get("name"), 160)
+    if fam:
+        return {"family": fam, "given": giv}
+    if org:
+        return {"family": org, "given": "", "group": True}
+    return _name(giv) if giv else None
+
+
 def _crossref_item(m: dict) -> dict:
     d = next((p for k in ("published-print", "issued", "published-online", "published") for p in [((m.get(k) or {}).get("date-parts") or [[None]])[0]] if p and p[0]), [None])
     title = text((m.get("title") or [""])[0])
@@ -127,8 +140,7 @@ def _crossref_item(m: dict) -> dict:
     retracted = any(str(u.get("type")).lower() in ("retraction", "removal", "withdrawal") for u in m.get("updated-by") or []) \
         or title.upper().startswith("RETRACTED")
     return _rec("crossref", title=re.sub(r"^RETRACTED:\s*", "", title, flags=re.I),
-                authors=[{"family": text(a.get("family") or a.get("name"), 160), "given": text(a.get("given"), 80), **({"group": True} if a.get("name") and not a.get("family") else {})}
-                         for a in people[:60] if a.get("family") or a.get("name")],
+                authors=[x for x in map(_crossref_person, people[:60]) if x],
                 year=_year(d[0]), container=text((m.get("container-title") or [""])[0], 300), volume=text(m.get("volume"), 30), issue=text(m.get("issue"), 30),
                 pages=text(m.get("page") or m.get("article-number"), 40), publisher=text(m.get("publisher"), 200), type=TYPES.get(m.get("type"), "other"),
                 doi=doi(m.get("DOI")), abstract=re.sub(r"^abstract[:\s]+", "", text(m.get("abstract"), 5000), flags=re.I), retracted=retracted)
@@ -256,7 +268,7 @@ def _datacite_item(d: dict) -> dict:
 def _datacite(q, f):
     years = f" AND publicationYear:[{f['from'] or 1400} TO {f['to'] or 2100}]" if f["from"] or f["to"] else ""
     safe = " ".join(re.findall(r"[^\W_]+", q))           # their search box has its own syntax; send plain words only
-    r = _get("https://api.datacite.org/dois", {"query": f"({safe}){years}" if years else safe, "resource-type-id": "dataset", "page[size]": PER_INDEX})
+    r = _get("https://api.datacite.org/dois", {"query": f"({safe}){years}" if years else safe, "resource-type-id": "dataset", "page[size]": 60})
     return [x for x in (_datacite_item(d) for d in r.json().get("data") or []) if x["title"]]
 
 
@@ -356,7 +368,13 @@ def search(q: str, what: str = "papers", year_from=None, year_to=None) -> dict:
         if not got:
             raise ScholarError("The research databases aren’t answering right now. Try again in a few minutes.")
         order = [n for n in ("openalex", "pubmed", "crossref", "datacite") if n in got]
-        rows = _merge([got[n] for n in order])[:40]
+        rows = _merge([got[n] for n in order])
+        if f["what"] == "data":                 # the ones Omixa can open come first, each group still in order of match
+            from research.library import can_open
+            for r in rows:
+                r["can_open"] = can_open(r["doi"])
+            rows.sort(key=lambda r: not r["can_open"])
+        rows = rows[:40]
         return {"results": rows, "used": [NAMES[n] for n in names if n in got], "failed": failed}, not failed
     return _cached(key, make)
 

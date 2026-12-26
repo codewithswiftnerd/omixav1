@@ -43,10 +43,10 @@ FEATURES = {
     "data.spss": ("SPSS file and syntax for a cleaned file", True),
     "data.stata": ("Stata file", False),
     "data.codebook": ("Full codebook", False),
-    "data.thesis_pack": ("Thesis pack (Chapter 4)", False),
+    "data.thesis_pack": ("Thesis pack (Chapter 4), research results chapter and full report", False),
     "data.certificate": ("Cleaning certificate", False),
     "research.basic_stats": ("Research: frequencies and cross-tabs with chi-square", True),
-    "research.advanced_stats": ("Research: compare groups (t-test, ANOVA) and correlation", False),
+    "research.advanced_stats": ("Research: compare groups, correlation, regression and reliability", False),
 }
 
 # Getting your own data out is never a paid feature and can't be put behind a transition.

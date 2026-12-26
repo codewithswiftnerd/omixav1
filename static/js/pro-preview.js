@@ -102,6 +102,8 @@ window.OmixaPreview = (function () {
     box.innerHTML = `<div class="pv-head"><p class="kz-eyebrow">${pro ? 'Your Pro toolkit' : 'Pro preview'}</p>
       <h2>${pro ? 'Everything for this file' : 'This is what Pro does with your file'}</h2>
       ${pro ? '' : '<p class="muted">Real results from your data. The rest unlocks with Omixa Pro.</p>'}</div>
+      <div class="pv-spss"><span><b>Using this for a research project?</b> Keep the cleaned file there. This page only holds it for 30 minutes.</span>
+        <span class="pv-spss-btns"><button type="button" class="kz-btn kz-btn-sm" id="pvToResearch">Add to a research project</button></span></div>
       <div class="pv-grid">${thesisCard(data.thesis, pro)}${askCard(data.ask, pro)}${certCard(data.certificate, pro)}${exportCard(data.codebook, pro)}${moreCard(pro)}</div>
       ${pro ? '' : `<div class="pv-cta"><div><b>Unlock everything for this file</b><span>Unlimited cleaning, thesis packs, certificates, Google Forms.</span></div><a class="kz-btn kz-btn-light kz-btn-lg" href="/pricing">See Pro plans</a></div>`}`;
     wire();
@@ -121,6 +123,7 @@ window.OmixaPreview = (function () {
   }
 
   function wire() {
+    document.getElementById('pvToResearch').addEventListener('click', toResearch);
     const f = document.getElementById('pvAsk');
     if (f) f.addEventListener('submit', e => { e.preventDefault(); const q = document.getElementById('pvQ').value.trim(); if (q) ask(q); });
     el().addEventListener('click', e => {

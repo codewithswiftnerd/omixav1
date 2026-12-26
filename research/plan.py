@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import time
 
-from research import history, spec
+from research import history, spec, writeup
 from research.projects import ProjectError, get_for, owned
 
 
-def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, papers: list[dict] = ()) -> list[dict]:
+def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, papers: list[dict] = (), text: dict = {}) -> list[dict]:
     s, marks = r["spec"], r["steps"]
     must = [g for g in spec.gaps(s) if g["must"]] if r["version"] else [None]
     defined = bool(r["version"]) and not must
@@ -45,6 +45,8 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, pap
     elif approved:
         note = "You changed your study details after approving. Check the plan again and approve it."
     add("approve", "Approve the plan", note, done=current, after=["define"], state="approve")
+    done_text = sum(1 for t in text.values() if t)
+    written = (f"{done_text} of {len(text)} sections written in Omixa. " if done_text else "Omixa puts your records together in Word, and you write the rest. ") + "Tick this when your chapters are done."
     n, read = len(papers), sum(1 for x in papers if x.get("read") in ("abstract", "full"))
     add("literature", "Read what’s already published",
         f"{n} source{'s' if n != 1 else ''} saved, {read} read. Tick this when your reading is done." if n
@@ -52,7 +54,7 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, pap
         after=["define"], manual=True, tab="sources")
 
     if s["design"] == "review":
-        add("write", "Write up", "Tick this when your chapters are done.", after=["literature"], manual=True)
+        add("write", "Write up", written, after=["literature"], manual=True, tab="writeup")
     else:
         people = s["design"] in ("survey", "qualitative", "mixed")
         before = ["approve"]
@@ -92,7 +94,7 @@ def _steps(p: dict, r: dict, events: list[dict], supervisor_commented: bool, pap
             add("analyse", "Run your analysis", f"{len(runs_now)} analys{'es' if len(runs_now) != 1 else 'is'} run on your current data."
                 if runs_now else "Pick a test, or start with the ones suggested in your study details.",
                 done=bool(runs_now), after=["clean"], tab="analyse")
-        add("write", "Write up", "Tick this when your chapters are done.", after=["analyse", "literature"], manual=True)
+        add("write", "Write up", written, after=["analyse", "literature"], manual=True, tab="writeup")
     shared = bool(p.get("shared_with"))
     add("review", "Get your supervisor’s comments", "Your supervisor has commented." if supervisor_commented
         else "Shared. No comments yet." if shared else "Share the project with them, or tick this if you did it in person.",
@@ -129,7 +131,7 @@ def workspace(uid: str, pid: str) -> dict:
     return {"role": role, "version": r["version"], "spec": s, "saved_at": r["updated_at"], "approved": r["approved"],
             "gaps": spec.gaps(s), "checks": spec.checks(s, p["title"]), "tests": spec.tests(s),
             "suggestions": spec.suggestions(s, p["title"]) if role == "owner" else {},
-            "steps": _resolve(_steps(p, r, events, commented, papers)), "history": history.public(events),
+            "steps": _resolve(_steps(p, r, events, commented, papers, writeup.record(pid)["text"])), "history": history.public(events),
             "options": {"design": list(spec.DESIGNS.items()), "source": list(spec.SOURCES.items()),
                         "ethics": list(spec.ETHICS.items()), "kinds": list(spec.KINDS.items())}}
 
@@ -153,7 +155,7 @@ def mark(user: dict, pid: str, key: str, done: bool) -> dict:
     p = owned(user["uid"], pid)
     r = spec.record(pid)
     events, commented, papers = _evidence(p)
-    step = next((x for x in _resolve(_steps(p, r, events, commented, papers)) if x["key"] == key), None)
+    step = next((x for x in _resolve(_steps(p, r, events, commented, papers, writeup.record(pid)["text"])) if x["key"] == key), None)
     if not step or not step["manual"]:
         raise ProjectError("Omixa works out that step by itself, so it can’t be ticked.")
     marks = dict(r["steps"])

@@ -36,6 +36,16 @@ Supervisors can read all three. Only the owner can change them. All of it is fre
 - **Check:** compares columns and row count with the study details and lists unusual values. It never changes the file.
 - **Simulated data:** made from the study's variables with a stored seed. Every row says SIMULATED, the label is recognised if the file is uploaded again, it can't be mixed with real data, and it never completes a step in the plan.
 
+## Existing data (`research/library.py`)
+
+Opens public files by DOI from Figshare, Zenodo and Harvard Dataverse, and builds tables from World Bank figures. Values are never changed. The origin, licence and reference are recorded in the same step. Downloads go only to a fixed list of hosts, and every redirect is checked against it.
+
+## Saved results and the write-up (`research/runs.py`, `charts.py`, `writeup.py`)
+
+- A run stores its choices, the data version and fingerprint, and library versions. Running the same thing again updates one record.
+- The write-up uses only what's on record. Anything missing is marked "[To write: ...]". Simulated data and results from an older data version are left out.
+- Proposal and methodology are free. The results chapter and full report need `data.thesis_pack` (Pro).
+
 ## Automated analysis (`research/analysis.py`)
 
 | Tool | Test | Plan |

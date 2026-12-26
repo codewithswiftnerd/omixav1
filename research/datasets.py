@@ -58,6 +58,7 @@ def all_files(d: dict) -> set:
 def public(d: dict) -> dict:
     vs = versions(d)
     return {**{k: d.get(k) for k in ("id", "name", "rows", "columns", "added_at", "origin_note")}, "source": {"kind": (d.get("source") or {}).get("kind")},
+            "library": next(({"repository": x.get("repository"), "doi": x.get("doi"), "licence": x.get("licence")} for v in vs if (x := v.get("source") or {}).get("kind") == "library"), None),
             "origin": origin(d), "simulated": is_simulated(d), "version": vs[-1]["n"], "can_refresh": was(d, "questionnaire"), "cleaning_sent": bool(d.get("job")),
             "simulation": {k: d["simulation"][k] for k in ("seed", "n", "made_at", "summary")} if d.get("simulation") else None,
             "versions": [{"n": v["n"], "rows": v["rows"], "ncols": v["ncols"], "added_at": v["added_at"], "kind": (v.get("source") or {}).get("kind"),

@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, send_f
 
 from accounts import auth, features
 from config import Config
-from research import analysis, cite, datasets, history, plan, projects, scholar, services, simulate, sources, spec
+from research import analysis, charts, cite, datasets, history, library, plan, projects, runs, scholar, services, simulate, sources, spec, writeup
 
 logger = logging.getLogger(__name__)
 research_api = Blueprint("research_api", __name__)
@@ -73,8 +73,7 @@ def get_project(pid):
         who = "client" if v["role"] == "owner" else "supervisor"
         v["requests"] = [services.public_view(r, who) for r in services.for_project(pid)]
         v["comments"] = projects.comments(user["uid"], pid)
-        v["tools"] = {"frequencies": features.can(user, "research.basic_stats"), "crosstab": features.can(user, "research.basic_stats"),
-                      "compare_groups": features.can(user, "research.advanced_stats"), "correlation": features.can(user, "research.advanced_stats")}
+        v["tools"] = {t: features.can(user, "research.basic_stats" if t in analysis.FREE_TOOLS else "research.advanced_stats") for t in analysis.TOOLS}
         v["services"] = [{"key": k, "label": a, "about": b} for k, (a, b) in services.SERVICES.items()]
         v["packages"] = services.packages()
         v["levels"], v["stages"] = list(projects.LEVELS.items()), list(projects.STAGES.items())
@@ -385,21 +384,124 @@ def analyse(pid, did):
     tool = str(b.get("tool") or "")
     need = "research.basic_stats" if tool in analysis.FREE_TOOLS else "research.advanced_stats"
     if not features.can(user, need):
-        return jsonify({"error": "Comparing groups and correlation come with Omixa Pro.", "upgrade_required": True}), 402
+        return jsonify({"error": "Omixa Pro adds this test. Frequencies and cross-tabs are free.", "upgrade_required": True}), 402
     try:
-        df, d, _ = projects.dataset_frame(user["uid"], pid, did[:40])
-        result = analysis.run(datasets.without_label(df), tool, b.get("args") or {})
-        result["simulated"], result["version"] = datasets.is_simulated(d), datasets.versions(d)[-1]["n"]
-        if result["simulated"]:
-            result["warnings"] = ["This is simulated practice data. Use it to learn the test. Don’t report these numbers as findings."] + list(result.get("warnings") or [])
+        saved = runs.run(user, pid, did[:40], tool, b.get("args") or {})
         features.use(user, need)
-        history.add(pid, user, "analysis", f"{(result.get('test') or {}).get('name') or 'Frequencies'}: {result['title']}, on {d['name']}, version {result['version']}",
-                    dataset=d["id"], tool=tool, version=result["version"])
-        return jsonify({"result": result, "automated": True}), 200
+        return jsonify({"result": saved["result"], "run": saved, "automated": True}), 200
     except projects.ProjectError as exc:
         return _err(exc)
     except analysis.AnalysisError as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+@research_api.get("/<pid>/runs")
+def list_runs(pid):
+    return _sources(lambda u: {"runs": runs.listing(u["uid"], pid)})
+
+
+@research_api.post("/<pid>/runs/<rid>")
+def update_run(pid, rid):
+    return _sources(lambda u: {"run": runs.update(u, pid, rid, _body())})
+
+
+@research_api.post("/<pid>/runs/<rid>/remove")
+def remove_run(pid, rid):
+    def go(u):
+        runs.remove(u, pid, rid)
+        return {"ok": True}
+    return _sources(go)
+
+
+@research_api.get("/<pid>/runs/<rid>/chart.png")
+def run_chart(pid, rid):
+    user, err = _user()
+    if err:
+        return err
+    try:
+        p, r = runs.find(user["uid"], pid, rid)
+    except projects.ProjectError as exc:
+        return _err(exc)
+    x = runs.public(p, r)["result"]
+    if not x.get("chart"):
+        return jsonify({"error": "This result has no chart."}), 404
+    out = send_file(io.BytesIO(charts.png(x["chart"])), mimetype="image/png", as_attachment=request.args.get("save") == "1",
+                    download_name=f"{'SIMULATED ' if x.get('simulated') else ''}{re.sub(r'[^A-Za-z0-9 _-]+', '', x['title'])[:60].strip() or 'chart'}.png")
+    out.headers["Cache-Control"] = "private, max-age=600"
+    return out
+
+
+# ------------------------------------------------------------------ existing data from open libraries
+@research_api.get("/<pid>/library")
+def look_in_library(pid):
+    def go(u):
+        projects.owned(u["uid"], pid)
+        _lookup_allowed(u)
+        f = request.args.get("file")
+        return {"preview": library.peek(request.args.get("doi"), f)} if f else {"dataset": library.public_look(library.look(request.args.get("doi")))}
+    return _sources(go)
+
+
+@research_api.post("/<pid>/library")
+def add_from_library(pid):
+    def go(u):
+        projects.owned(u["uid"], pid)
+        _lookup_allowed(u)
+        return library.add(u, pid, _body().get("doi"), _body().get("file"))
+    return _dataset(go, 201)
+
+
+@research_api.get("/<pid>/world-bank")
+def world_bank_options(pid):
+    def go(u):
+        projects.owned(u["uid"], pid)
+        return library.world_bank_options()
+    return _sources(go)
+
+
+@research_api.post("/<pid>/world-bank")
+def add_world_bank(pid):
+    def go(u):
+        projects.owned(u["uid"], pid)
+        _lookup_allowed(u)
+        return library.world_bank(u, pid, _body())
+    return _dataset(go, 201)
+
+
+# ------------------------------------------------------------------ the write-up
+@research_api.get("/<pid>/writeup")
+def get_writeup(pid):
+    return _sources(lambda u: writeup.view(u["uid"], pid))
+
+
+@research_api.post("/<pid>/writeup/<key>")
+def save_writeup(pid, key):
+    def go(u):
+        writeup.save(u, pid, key[:30], _body().get("text"), _body().get("revision"))
+        return writeup.view(u["uid"], pid)
+    return _sources(go)
+
+
+@research_api.get("/<pid>/writeup/<key>/earlier")
+def earlier_writeup(pid, key):
+    return _sources(lambda u: {"versions": writeup.earlier(u["uid"], pid, key[:30])})
+
+
+@research_api.get("/<pid>/writeup.docx")
+def download_writeup(pid):
+    user, err = _user()
+    if err:
+        return err
+    kind = request.args.get("kind") or "proposal"
+    if kind in writeup.PRO and not features.can(user, "data.thesis_pack"):
+        return jsonify({"error": "The results chapter and full report come with Omixa Pro. The proposal and methodology are free.", "upgrade_required": True}), 402
+    try:
+        data, p = writeup.to_docx(user["uid"], pid, kind, request.args.get("style") or "apa")
+    except projects.ProjectError as exc:
+        return _err(exc)
+    name = re.sub(r"[^A-Za-z0-9 _-]+", "", p["title"])[:60].strip() or "project"
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{writeup.KINDS[kind]} - {name}.docx",
+                     mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 # ------------------------------------------------------------------ supervisor sharing and comments
