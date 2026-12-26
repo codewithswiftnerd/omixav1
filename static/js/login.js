@@ -49,9 +49,15 @@ if (!cfg || !cfg.apiKey) {
     $('loginTitle').textContent = m === 'signin' ? 'Sign in' : 'Create your account';
     $('submitBtn').textContent = m === 'signin' ? 'Sign in' : 'Create account';
     $('nameField').classList.toggle('hidden', m === 'signin');
+    $('loginLead').textContent = m === 'signin' ? 'Use the email you signed up with.' : 'It’s free, and one account covers everything in Omixa.';
+    $('forgotRow').classList.toggle('hidden', m !== 'signin');
+    $('password').setAttribute('autocomplete', m === 'signin' ? 'current-password' : 'new-password');
+    $('sideTitle').textContent = m === 'signin' ? 'Welcome back' : 'Good to have you';
+    $('sideText').textContent = m === 'signin' ? 'Your projects, questionnaires and courses are right where you left them.' : 'Plan your study, collect your data and write it up, all in one place.';
     $('switchLink').textContent = m === 'signin' ? 'New to Omixa? Create an account' : 'Have an account? Sign in';
   }
-  $('switchLink').addEventListener('click', e => { e.preventDefault(); setMode(mode === 'signin' ? 'signup' : 'signin'); });
+  $('switchLink').addEventListener('click', e => { e.preventDefault(); say(''); setMode(mode === 'signin' ? 'signup' : 'signin'); });
+  if (params.get('new') === '1') setMode('signup');
   $('authForm').addEventListener('submit', async e => {
     e.preventDefault(); say('');
     const email = $('email').value.trim(), pw = $('password').value;

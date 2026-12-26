@@ -64,7 +64,8 @@ EXEMPT_PATHS = frozenset({
 })
 # Static files the gate page itself needs. Everything else under /static/ stays behind the gate.
 GATE_STATIC_PATHS = frozenset({
-    "/static/css/app.css", "/static/css/gate.css",
+    "/static/css/app.css", "/static/css/gate.css", "/static/css/auth.css", "/static/css/fonts.css",
+    "/static/fonts/urbanist-latin-wght-normal.woff2", "/static/fonts/urbanist-latin-ext-wght-normal.woff2",
     "/static/brand/omixa-icon.png", "/static/favicon.ico",
     "/static/favicon-16x16.png", "/static/favicon-32x32.png",
     "/static/android-chrome-192x192.png", "/static/apple-touch-icon.png",

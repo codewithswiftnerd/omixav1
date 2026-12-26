@@ -58,25 +58,21 @@ def welcome(name: str | None) -> tuple[str, str, str]:
     text = (
         f"{hello}\n\n"
         "Your Omixa account is ready.\n\n"
-        "Omixa cleans CSV and Excel files and reports on data quality. It finds duplicates and inconsistent formats, "
-        "fixes what is safe to fix, flags what is not, and leaves unclear decisions to you. Your original file is never changed.\n\n"
-        "You can also keep Google Form and Kobo replies clean as they arrive, build questionnaires with Omixa Forms, "
-        "and ask questions about your data in plain English. Research projects, Chapter 4 tables and expert help are "
-        "there when you need them.\n\n"
-        f"Clean a file: {start}\n\n"
+        "It covers your whole research project: plan the study, find papers to cite, build a questionnaire, clean the "
+        "answers, run the tests and write it up. Start wherever you are.\n\n"
+        "If you only have a messy CSV or Excel file, you can clean that too. Your original file is never changed.\n\n"
+        f"Open Omixa: {start}\n\n"
         f"Questions? Reply to this email or write to {Config.SUPPORT_EMAIL}.\n\n"
         "The Omixa team\n"
     )
     body = (
         f"<p style=\"margin:0 0 14px\">{escape(hello)}</p>"
         "<p style=\"margin:0 0 14px\"><strong>Your Omixa account is ready.</strong></p>"
-        "<p style=\"margin:0 0 14px\">Omixa cleans CSV and Excel files and reports on data quality. It finds duplicates and "
-        "inconsistent formats, fixes what is safe to fix, flags what is not, and leaves unclear decisions to you. "
+        "<p style=\"margin:0 0 14px\">It covers your whole research project: plan the study, find papers to cite, build a "
+        "questionnaire, clean the answers, run the tests and write it up. Start wherever you are.</p>"
+        "<p style=\"margin:0 0 14px\">If you only have a messy CSV or Excel file, you can clean that too. "
         "Your original file is never changed.</p>"
-        "<p style=\"margin:0 0 14px\">You can also keep Google Form and Kobo replies clean as they arrive, build questionnaires "
-        "with Omixa Forms, and ask questions about your data in plain English. Research projects, Chapter 4 tables and "
-        "expert help are there when you need them.</p>"
-        + _button("Clean a file", start)
+        + _button("Open Omixa", start)
         + f"<p style=\"margin:0\">Questions? Reply to this email or write to "
           f"<a href=\"mailto:{escape(Config.SUPPORT_EMAIL)}\" style=\"color:{INDIGO}\">{escape(Config.SUPPORT_EMAIL)}</a>.</p>"
     )

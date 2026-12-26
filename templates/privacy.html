@@ -1,17 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Privacy Policy | Omixa{% endblock %}
-{% block description %}How Omixa handles your files and account data: uploads are deleted automatically after {{ ttl_minutes }} minutes, and cell contents are never kept in our records.{% endblock %}
+{% block description %}How Omixa handles your files and account data: files you clean are deleted after {{ ttl_minutes }} minutes, and your projects and answers stay yours until you delete them.{% endblock %}
 {% block content %}
 <article class="guide-page legal-page">
   <header class="kz-page-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('pages.landing') }}">Omixa</a> <span aria-hidden="true">/</span> <span>Privacy Policy</span></nav>
   <h1>Privacy Policy</h1>
-  <p class="legal-meta">Last updated: 9 November 2026</p>
-  <p class="guide-lead">Omixa cleans CSV and Excel files. This page explains what happens to your files and your details when you use it, in plain language. Questions? Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+  <p class="legal-meta">Last updated: 26 December 2026</p>
+  <p class="guide-lead">Omixa is where you plan a study, collect and clean data, analyse it and write it up. This page explains, in plain language, what we keep, for how long and who can see it. Questions? Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
   </header>
 
   <section>
-    <h2 id="files">Your files</h2>
+    <h2 id="files">Files you clean</h2>
+    <p>This is about files you put through the cleaner. Files you add to a research project are kept, as the next sections explain.</p>
     <ul>
       <li>Your file is stored temporarily so it can be processed, and is deleted automatically at most {{ ttl_minutes }} minutes after upload.</li>
       <li>Omixa never edits the file you upload. It makes a separate cleaned copy for you to download.</li>
@@ -22,8 +23,38 @@
   </section>
 
   <section>
+    <h2 id="projects">Research projects</h2>
+    <ul>
+      <li>Your study design, saved sources, data files, results, writing and project history are kept until you delete them, so you can come back to them. Deleting a project removes what’s inside it.</li>
+      <li>A supervisor can open a project only after you share it with them. If you ask for expert help, the specialist who takes it on sees what you send them.</li>
+      <li>When you search for papers or data, the words you type go to public research indexes such as Crossref, PubMed, DOAJ, DataCite, Zenodo and Harvard Dataverse. We don’t send your name or email with them.</li>
+      <li>Text you haven’t saved yet is also kept in your own browser, so a lost connection doesn’t lose your work.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 id="questionnaires">Questionnaires and the people who answer them</h2>
+    <ul>
+      <li>Answers belong to the person who made the questionnaire. They’re kept in that person’s account until they delete them. We don’t sell them.</li>
+      <li>With each response we also keep when it was sent, how long it took and whether it came from a phone or a computer.</li>
+      <li>If you make a questionnaire, you decide what to ask, so please tell people why you’re asking and get their consent.</li>
+      <li>If you answered one and want your answer changed or removed, contact the person who sent it to you. If you can’t reach them, write to us.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 id="connected">Connected Google Forms and KoboToolbox</h2>
+    <p>If you connect a form, Omixa reads its responses so it can clean them. It never changes your form or its responses. For Google Forms it adds a separate clean copy. The access you give us is stored encrypted, and you can disconnect at any time.</p>
+  </section>
+
+  <section>
+    <h2 id="universities">Universities and courses</h2>
+    <p>If you join your university on Omixa, it can see your name, email, role, department and how much you use Omixa, in numbers only. It can’t open your questionnaires, answers, projects or files. In the Academy we keep your progress, your quiz results and your certificates. Anyone you give a certificate code to can check it.</p>
+  </section>
+
+  <section>
     <h2 id="account">Accounts</h2>
-    <p>Free cleaning needs no account. If you sign in for Omixa Pro, we store the details needed to run your account: your email address, your name (if your sign-in provides one), your plan and subscription status, and the Quality Profiles and history you save. Sign-in is handled by Google Firebase Authentication, including “Continue with Google”.</p>
+    <p>Free cleaning needs no account. For everything else we store the details needed to run your account: your email address, your name (if your sign-in provides one), your plan and subscription status, and the Quality Profiles and history you save. Sign-in is handled by Google Firebase Authentication, including “Continue with Google”.</p>
   </section>
 
   <section>
@@ -43,12 +74,12 @@
 
   <section>
     <h2 id="sharing">Who we share data with</h2>
-    <p>We do not sell your data. We use a small number of service providers to run Omixa: hosting and file storage, Firebase (sign-in), Paystack (payments) and an email provider. They process data only to provide those services.</p>
+    <p>We do not sell your data. We use a small number of service providers to run Omixa: hosting and file storage, Firebase (sign-in), Paystack (payments) and an email provider. They process data only to provide those services. Research and course files may be stored in Google Drive, in a folder only Omixa uses.</p>
   </section>
 
   <section>
     <h2 id="choices">Your choices</h2>
-    <p>You can ask us to access, correct or delete the account details we hold about you by emailing <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. Uploaded files are removed automatically on the schedule above.</p>
+    <p>You can ask us to access, correct or delete the account details we hold about you by emailing <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. You can download or delete your questionnaires, answers and projects yourself. If your account is deleted, they’re deleted with it. We keep payment records.</p>
   </section>
 
   <section>

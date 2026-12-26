@@ -1,12 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Join your university on Omixa{% endblock %}
-{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='css/inst.css') }}">{% endblock %}
+{% from "_sign.html" import side %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/inst.css') }}">{% endblock %}
 {% block content %}
-<section class="in-join" id="joinBox" data-code="{{ code }}">
-  <img src="{{ url_for('static', filename='brand/omixa-icon.png') }}" alt="" width="56" height="56">
+<div class="si">
+{{ side("Your university, on Omixa", "Check the details, then join with your Omixa account.") }}
+<section class="auth-card si-form" id="joinBox" data-code="{{ code }}">
   <h1 id="joinTitle">Checking your invite…</h1>
   <p id="joinText"></p>
   <div id="joinActions"></div>
 </section>
+</div>
+<script src="{{ url_for('static', filename='js/sign.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/institution-join.js') }}" defer></script>
 {% endblock %}

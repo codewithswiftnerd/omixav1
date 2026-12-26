@@ -79,3 +79,9 @@
   .gate-input, .gate-button { transition: none; }
   .gate-button:hover { transform: none; }
 }
+
+.gate-si { width: 100%; margin: 0; }
+.gate-si .gate-form-side h1 { margin: 0 0 8px; line-height: 1.1; }
+.gate-si .gate-team { text-align: left; }
+.gate-si .gate-lead { margin-bottom: 20px; }
+.gate-button { font-family: var(--font-sans); }

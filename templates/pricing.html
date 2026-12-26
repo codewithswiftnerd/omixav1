@@ -3,7 +3,6 @@
 {% block description %}Omixa is free to start. Pro comes as a pass you pay for once in naira, by transfer, USSD or card. Nothing renews.{% endblock %}
 {% block content %}
 <div class="dash-header center kz-page-head kz-page-head-center">
-  <p class="kz-eyebrow">Pricing</p>
   <h1>Start free. Pay once when you need Pro.</h1>
   <p>Questionnaires, cleaning and research projects are free. When you need more, buy a pass for as long as your project runs. No subscription, nothing to cancel.</p>
 </div>
@@ -12,8 +11,10 @@
   <article class="card price-card">
     <h2>Free</h2>
     <p class="price">₦0</p>
-    <p class="hint">Clean my file</p>
+    <p class="hint">Start your project today</p>
     <ul class="price-list">
+      <li><strong>Research projects:</strong> plan, sources, writing, proposal and method chapter</li>
+      <li><strong>Questionnaires:</strong> {{ qn_free_live }} live at a time, {{ qn_free_responses }} responses a month</li>
       <li><strong>{{ free_cleans }} cleans a day</strong>, no account needed</li>
       <li>CSV, XLSX and XLS, one file at a time (up to {{ free_mb }} MB)</li>
       <li>Full cleaning engine: duplicates, spaces, dates, phones, emails, currencies</li>
@@ -98,7 +99,12 @@
       <tr><th>Review flagged values</th><td>Yes</td><td>Yes, for every file</td></tr>
       <tr><th>Nigeria-first cleaning and merging look-alike records</th><td>–</td><td>Yes</td></tr>
       <tr><th>Recipes: clean the same way again, undo any column</th><td>–</td><td>Yes</td></tr>
-      <tr class="compare-group"><th colspan="3">Research and surveys</th></tr>
+      <tr class="compare-group"><th colspan="3">Research projects</th></tr>
+      <tr><th>Study plan, saved sources, references and writing</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Share with a supervisor and get comments</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Proposal and method chapter in Word</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Results chapter and full report in Word</th><td>–</td><td>Yes</td></tr>
+      <tr class="compare-group"><th colspan="3">Surveys and data tools</th></tr>
       <tr><th>Google Forms &amp; Kobo live cleaning, with email summaries</th><td>–</td><td>Yes</td></tr>
       <tr><th>Thesis pack (Chapter 4 tables, charts and notes in Word)</th><td>Preview</td><td>Yes</td></tr>
       <tr><th>Ask your data in plain English</th><td>Preview</td><td>Yes</td></tr>
@@ -116,14 +122,14 @@
       <tr><th>Quality Profiles and PASS / WARNING / FAIL</th><td>–</td><td>Yes</td></tr>
       <tr><th>Column-level scores and "What changed?" change log</th><td>–</td><td>Yes</td></tr>
       <tr><th>PDF quality report and saved history</th><td>–</td><td>Yes</td></tr>
-      <tr><th>Account needed</th><td>No</td><td>Yes</td></tr>
+      <tr><th>Account needed</th><td>Not for cleaning a file</td><td>Yes</td></tr>
     </tbody>
   </table></div>
 </section>
 
 <p class="hint center" id="priceMsg" role="status"></p>
 {% if not payments_available %}<p class="hint center">Online payments are being set up. Check back soon.</p>{% endif %}
-<p class="hint center">Cancel any time from your dashboard. Uploaded files are deleted automatically (within {{ ttl_minutes }} minutes; Pro batch results after {{ batch_hours }} hours). Pro history keeps quality figures and change summaries, never your rows.</p>
+<p class="hint center">Files you clean are deleted automatically (within {{ ttl_minutes }} minutes; Pro batch results after {{ batch_hours }} hours). Projects and questionnaires stay until you delete them. Pro history keeps quality figures and change summaries, never your rows.</p>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/pricing.js') }}"></script>

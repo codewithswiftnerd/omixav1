@@ -32,6 +32,11 @@ SOCIAL_FACEBOOK = "https://www.facebook.com/profile.php?id=61593523481913"
 
 # Fixed, truthful descriptions of what the product does today (verified against landing/pricing templates).
 SOFTWARE_FEATURES = (
+    "Research projects with a study plan, saved sources and supervisor comments",
+    "Search for published papers and shared datasets",
+    "Questionnaires with skip logic and SPSS export",
+    "Statistical tests with a plain-English reading",
+    "Chapters written section by section and downloaded in Word",
     "Upload CSV, XLSX and XLS files",
     "Duplicate-row detection and removal",
     "Whitespace, date, phone, email and category standardisation",

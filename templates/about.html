@@ -1,43 +1,80 @@
 {% extends "base.html" %}
 {% from "_social.html" import social_icons with context %}
-{% block title %}About Omixa: Spreadsheet Cleaning and Data Quality{% endblock %}
-{% block description %}Omixa cleans CSV and Excel files and reports on data quality. See who it is for, what it does today, how to try it free, and how to contact the team.{% endblock %}
+{% block title %}About Omixa: One Place for Your Research Project{% endblock %}
+{% block description %}Omixa helps students, researchers and field teams plan a study, find papers, collect and clean data, run tests and write it up. See who it’s for and how it works.{% endblock %}
 {% block content %}
-<article class="guide-page">
-  <header class="kz-page-head">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('pages.landing') }}">Omixa</a> <span aria-hidden="true">/</span> <span>About</span></nav>
-  <h1>About Omixa</h1>
-  <p class="guide-lead">Omixa is a data-cleaning and data-quality tool for spreadsheets. You upload a CSV or Excel file, Omixa shows what is wrong with it, fixes what is safe to fix, flags what is not, and gives you a cleaned copy with a quality report. It is built around trust in your data, so it explains every change and leaves ambiguous decisions to you.</p>
+<article class="ab">
+  <header class="ab-top">
+    <div>
+      <h1>About Omixa</h1>
+      <p class="ab-lead">A research project usually lives in ten places: a form here, a spreadsheet there, notes in a chat, chapters in three versions of the same file. Omixa puts it in one.</p>
+      <p class="ab-lead">Plan the study, find papers, send out your questionnaire, clean the answers, run the tests and write it up. Or use only the part you need.</p>
+      <div class="ab-go"><a class="kz-btn" href="/research">Start a project</a><a class="kz-btn kz-btn-soft" href="{{ url_for('workspace.index') }}">Clean a file</a></div>
+    </div>
+    <img src="{{ url_for('static', filename='img/people/about.webp') }}" alt="Two students and a lecturer talking through printed questionnaires at a library table" width="1344" height="756">
   </header>
 
-  <section>
-    <h2>Who it is for</h2>
-    <p>Data analysts, researchers, university students, NGOs and research organisations, and anyone who works with CSV and Excel files and needs consistent, trustworthy data.</p>
+  <section class="ab-who" aria-labelledby="whoH">
+    <h2 id="whoH">Which one sounds like you?</h2>
+    <div class="ab-chips" role="tablist" aria-labelledby="whoH">
+      <button type="button" role="tab" id="wh-t-student" aria-controls="wh-student" aria-selected="true">Final-year student</button>
+      <button type="button" role="tab" id="wh-t-lecturer" aria-controls="wh-lecturer" aria-selected="false" tabindex="-1">Lecturer or supervisor</button>
+      <button type="button" role="tab" id="wh-t-ngo" aria-controls="wh-ngo" aria-selected="false" tabindex="-1">NGO or field team</button>
+      <button type="button" role="tab" id="wh-t-researcher" aria-controls="wh-researcher" aria-selected="false" tabindex="-1">Researcher</button>
+      <button type="button" role="tab" id="wh-t-business" aria-controls="wh-business" aria-selected="false" tabindex="-1">Small business</button>
+    </div>
+    <div class="ab-panel">
+      <div role="tabpanel" id="wh-student" aria-labelledby="wh-t-student"><p>Start with your topic. Omixa helps you set objectives, find papers to cite, build the questionnaire, clean the answers, run the right test and write each chapter. It shows what’s still missing at every step.</p><a class="pill-btn" href="/research">Start a project</a></div>
+      <div role="tabpanel" id="wh-lecturer" aria-labelledby="wh-t-lecturer" hidden><p>When a student shares a project with you, you can read the plan, the data and the results in one place and leave comments beside them. Departments can also bring a whole class in with one link.</p><a class="pill-btn" href="/#universities">Omixa for universities</a></div>
+      <div role="tabpanel" id="wh-ngo" aria-labelledby="wh-t-ngo" hidden><p>Connect your Google Form or KoboToolbox form once. New answers are cleaned as they come in, the same way every time, and your original form is never changed.</p><a class="pill-btn" href="/connect">Connect a form</a></div>
+      <div role="tabpanel" id="wh-researcher" aria-labelledby="wh-t-researcher" hidden><p>Keep your sources, data versions, tests and writing together. Every result remembers which data it came from and when it was run, so you can explain it months later.</p><a class="pill-btn" href="/research">Open Research</a></div>
+      <div role="tabpanel" id="wh-business" aria-labelledby="wh-t-business" hidden><p>Upload that customer list with three spellings of the same name. You get one tidy copy back, with phone numbers and dates written one way, and a list of what changed.</p><a class="pill-btn" href="/clean">Clean a file</a></div>
+    </div>
   </section>
 
-  <section>
-    <h2>What it does today</h2>
-    <ul>
-      <li>Accepts CSV, XLSX and XLS files, up to {{ free_mb }} MB on Free and {{ pro_mb }} MB with Pro.</li>
-      <li>Trims stray spaces, standardises dates, phones, emails, countries and categories, and fixes inconsistent capitalisation.</li>
-      <li>Finds exact duplicate rows and flags near-duplicates for review.</li>
-      <li>Recognises missing-value placeholders, and fills gaps with estimates only if you choose.</li>
-      <li>Flags values that do not fit their column, and scores data quality with a before and after report.</li>
-      <li>Never changes your original file. Uploads are deleted automatically, at most {{ ttl_minutes }} minutes after upload.</li>
-    </ul>
-    <p>Learn more in the guides: <a href="/clean-csv-files">clean CSV files</a>, <a href="/clean-excel-files">clean Excel files</a>, <a href="/data-quality-assessment">data quality assessment</a>.</p>
+  <section class="ab-drag" aria-labelledby="dragH">
+    <div>
+      <h2 id="dragH">Drag the line</h2>
+      <p>On the left is how answers usually arrive. On the right is what you get back. Same people, same facts, written one way.</p>
+      <p class="muted">Example names and numbers.</p>
+    </div>
+    <div class="ab-ba" id="abBa">
+      <div class="ab-messy"><table><thead><tr><th>Name</th><th>State</th><th>Phone</th><th>Date</th></tr></thead><tbody><tr><td>ada OBI</td><td>lagos</td><td>0803 123-4567</td><td>3rd March 24</td></tr><tr><td>Musa  Bello</td><td>KANO state</td><td>(0706) 555 0142</td><td>2024/3/9</td></tr><tr><td>ngozi eze</td><td>Enugu.</td><td>0812-555-0199</td><td>14 Mar 2024</td></tr></tbody></table></div>
+      <div class="ab-clean" aria-hidden="true"><table><thead><tr><th>Name</th><th>State</th><th>Phone</th><th>Date</th></tr></thead><tbody><tr><td>Ada Obi</td><td>Lagos</td><td>08031234567</td><td>2024-03-03</td></tr><tr><td>Musa Bello</td><td>Kano</td><td>07065550142</td><td>2024-03-09</td></tr><tr><td>Ngozi Eze</td><td>Enugu</td><td>08125550199</td><td>2024-03-14</td></tr></tbody></table></div>
+      <span class="ab-line" aria-hidden="true"><i></i></span>
+      <input type="range" min="0" max="100" value="50" aria-label="Show more of the messy table or more of the clean one">
+    </div>
   </section>
 
-  <section>
-    <h2>How to try it</h2>
-    <p>Cleaning one file at a time is free and needs no account. <a href="{{ url_for('workspace.index') }}">Clean a file</a> or start with a sample. Omixa Pro adds batch processing, Quality Profiles, saved history and PDF quality reports; see <a href="/pricing">pricing</a>.</p>
+  <section aria-labelledby="partsH">
+    <h2 id="partsH">What’s inside</h2>
+    <div class="ab-parts">
+      <a href="/research"><b>Research projects</b><span>Plan, sources, data, tests, writing and supervisor comments in one place.</span></a>
+      <a href="/questionnaires"><b>Questionnaires</b><span>Build one, share a link or a QR code, and watch the answers come in.</span></a>
+      <a href="/clean"><b>File cleaning</b><span>Fix messy CSV and Excel files and see every change before you download.</span></a>
+      <a href="/connect"><b>Live forms</b><span>Google Forms and KoboToolbox answers, cleaned as they arrive.</span></a>
+      <a href="/academy"><b>Academy</b><span>Short courses on methods, SPSS and writing up, with certificates.</span></a>
+      <a href="/#universities"><b>For universities</b><span>Seats for a department, one link per class, and numbers without prying.</span></a>
+    </div>
   </section>
 
-  <section id="contact">
-    <h2>Contact</h2>
-    <p>Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>, or use the <a href="/contact">contact form</a>.</p>
-    <p>Follow Omixa:</p>
+  <section class="ab-qa" aria-labelledby="qaH">
+    <h2 id="qaH">Fair questions</h2>
+    <div>
+      <details open><summary>Will Omixa make up a source or a result?</summary><p>No. Papers come from public research indexes and results come from your own data. If something is missing, Omixa says so and leaves the space for you.</p></details>
+      <details><summary>Will it change my data behind my back?</summary><p>No. Your original file is never touched. You see what was changed, and anything unclear is left for you to decide.</p></details>
+      <details><summary>Who can see my project?</summary><p>You, and the people you share it with. A university on Omixa sees how much its students use it, never their questionnaires, answers or files.</p></details>
+      <details><summary>Do you sell my data?</summary><p>No. We don’t sell your data or the answers people give to your questionnaires.</p></details>
+      <details><summary>Can I leave with my work?</summary><p>Yes. Your answers, your data files, your proposal and your method chapter download for free at any time. The results chapter and the full report in Word come with Pro.</p></details>
+      <p class="muted">The full version is in our <a href="/privacy">privacy policy</a>.</p>
+    </div>
+  </section>
+
+  <section class="ab-talk" id="contact">
+    <div><h2>Talk to us</h2>
+    <p>Tell us what’s missing or what got in your way. Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> or use the <a href="/contact">contact form</a>.</p></div>
     {{ social_icons() }}
   </section>
 </article>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/about.js') }}" defer></script>{% endblock %}

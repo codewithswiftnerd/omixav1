@@ -1,12 +1,15 @@
 {% extends "base.html" %}
+{% from "_sign.html" import side %}
 {% block title %}Admin sign-in, Omixa{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">{% endblock %}
 {% block content %}
-<div class="container-narrow adm-login">
-  <div class="card">
-    <h2>Admin sign-in</h2>
+<div class="si adm-login">
+  {{ side("Omixa team", "Your role decides what you can see and change.") }}
+  <div class="auth-card si-form">
+    <h1>Admin sign-in</h1>
     {% if note %}<div class="alert alert-info">{{ note }}</div>{% endif %}
     {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
-    <p class="muted">Team members sign in with their normal Omixa account. Your role decides what you can see.</p>
+    <p class="si-lead">Team members sign in with their normal Omixa account.</p>
     <a class="btn btn-primary btn-block" href="/login?next=/admin/">Sign in with your Omixa account</a>
 
     <details class="adm-operator"{% if error %} open{% endif %}>
@@ -15,15 +18,16 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="field">
           <label for="username">Username</label>
-          <input type="text" id="username" name="username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username">
+          <div class="si-in"><svg class="si-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c0-3.8 3.2-6.4 7.2-6.4s7.2 2.6 7.2 6.4"/></svg><input type="text" id="username" name="username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"></div>
         </div>
         <div class="field">
           <label for="password">Password</label>
-          <input type="password" id="password" name="password" required autocomplete="current-password">
+          <div class="si-in"><svg class="si-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg><input type="password" id="password" name="password" required autocomplete="current-password"></div>
         </div>
-        <button type="submit" class="btn btn-secondary btn-block">Sign in as operator</button>
+        <button type="submit" class="btn btn-primary btn-block">Sign in as operator</button>
       </form>
     </details>
   </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/sign.js') }}" defer></script>{% endblock %}

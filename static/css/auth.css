@@ -1,0 +1,45 @@
+/* Every sign-in page: a coloured, curved half that greets you and a plain half with the form.
+   Brand tokens only, because the pre-launch page loads this file with app.css alone. */
+.si { --mx: 0; --my: 0; position: relative; display: grid; grid-template-columns: 1fr 1fr; max-width: 980px; min-height: 560px; margin: 24px auto 40px; border-radius: 28px; overflow: hidden; background: var(--white); box-shadow: 0 0 0 1px var(--gray-100), 0 30px 70px rgba(14, 5, 36, 0.12); text-align: left; }
+.si-side { position: relative; display: flex; align-items: center; padding: 48px 72px 48px 48px; color: var(--white); overflow: hidden; border-radius: 0 38% 46% 0 / 0 52% 48% 0; background: linear-gradient(155deg, var(--omixa-glow), var(--omixa-indigo) 55%, var(--omixa-indigo-deep)); }
+.si-say { position: relative; z-index: 2; max-width: 19em; }
+.si-say img { display: block; width: 52px; height: 52px; margin: 0 0 22px; border-radius: 14px; }
+.si-say h2 { margin: 0 0 10px; font-size: clamp(2rem, 3.6vw, 2.7rem); line-height: 1.05; letter-spacing: -.03em; font-weight: 800; color: var(--white); }
+.si-say p { margin: 0; font-size: 1.06rem; line-height: 1.5; font-weight: 500; color: var(--omixa-violet-light); }
+.si-ball { position: absolute; border-radius: 50%; background: linear-gradient(150deg, var(--omixa-violet), var(--omixa-glow) 60%, var(--omixa-indigo)); box-shadow: 0 18px 40px rgba(14, 5, 36, 0.3); transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+.si-b1 { width: 230px; height: 230px; left: -90px; bottom: -110px; transform: translate(calc(var(--mx) * 26px), calc(var(--my) * 26px)); }
+.si-b2 { width: 120px; height: 120px; left: 150px; bottom: -34px; transform: translate(calc(var(--mx) * -38px), calc(var(--my) * -38px)); }
+.si-b3 { width: 170px; height: 170px; right: 6%; top: -96px; opacity: .75; transform: translate(calc(var(--mx) * 18px), calc(var(--my) * 18px)); }
+
+.si .si-form { align-self: center; width: 100%; max-width: 430px; margin: 0 auto; padding: 36px 40px; border: 0; border-radius: 0; background: transparent; box-shadow: none !important; text-align: left; }
+.si-form h1 { margin: 0 0 6px; font-size: 2rem; letter-spacing: -.03em; font-weight: 800; color: var(--omixa-ink); }
+.si-lead { margin: 0 0 18px; color: var(--gray-600); font-weight: 500; }
+.si-form form { margin: 0; }
+.si-form .field { margin: 0 0 14px; }
+.si-form label { display: block; margin: 0 0 6px; font-size: .92rem; font-weight: 700; color: var(--gray-800); }
+.si-in { position: relative; }
+.si-ico { position: absolute; z-index: 1; left: 14px; top: 50%; width: 20px; height: 20px; margin-top: -10px; fill: none; stroke: var(--gray-300); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: stroke .15s; }
+.si-in:focus-within .si-ico { stroke: var(--omixa-indigo); }
+.si-form .si-in input { width: 100%; box-sizing: border-box; min-height: 50px; padding: 0 14px 0 44px; font-size: 16px; font-weight: 500; color: var(--omixa-ink); background: var(--gray-50); border: 1.5px solid transparent; border-radius: 14px; }
+.si-form .si-in input:focus { outline: none; background: var(--white); border-color: var(--omixa-indigo); box-shadow: 0 0 0 4px var(--omixa-violet-light); }
+.si-form .si-in .pw-wrap input { padding-right: 70px; }
+.si-forgot { margin: -4px 0 14px; text-align: right; font-size: .92rem; font-weight: 600; }
+.si-form .btn { min-height: 50px; border-radius: 14px; font-size: 1rem; font-weight: 700; }
+.si-or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--gray-300); font-size: .9rem; font-weight: 600; }
+.si-or::before, .si-or::after { content: ""; flex: 1; height: 1px; background: var(--gray-200); }
+.si-form #loginMsg { margin: 10px 0 0; min-height: 0; } .si-form #loginMsg:empty { display: none; }
+.si-form .auth-switch { margin: 18px 0 0; text-align: center; font-size: .98rem; font-weight: 700; }
+.si-note { margin: 8px 0 0; text-align: center; font-size: .9rem; color: var(--gray-600); }
+.si-form details { margin-top: 18px; } .si-form summary { list-style: none; cursor: pointer; font-weight: 700; color: var(--omixa-indigo); } .si-form details form { margin-top: 14px; }
+.si-form summary::-webkit-details-marker { display: none; } .si-form summary::after { content: " +"; } .si-form details[open] summary::after { content: " \2212"; }
+.si-form .alert { margin: 0 0 14px; }
+
+@media (max-width: 800px) {
+  .si { grid-template-columns: 1fr; min-height: 0; margin: 0 auto 24px; border-radius: 24px; }
+  .si-side { padding: 26px 96px 46px 24px; border-radius: 0 0 50% 50% / 0 0 34px 34px; }
+  .si-say img { width: 42px; height: 42px; margin-bottom: 12px; border-radius: 12px; }
+  .si-say h2 { font-size: 1.8rem; margin-bottom: 6px; } .si-say p { font-size: .98rem; }
+  .si-b1 { width: 110px; height: 110px; left: auto; right: -46px; bottom: 6px; } .si-b2 { width: 44px; height: 44px; left: auto; right: 44px; bottom: 26px; } .si-b3 { width: 96px; height: 96px; right: 36px; top: -58px; }
+  .si .si-form { max-width: none; padding: 24px 20px 26px; }
+}
+@media (prefers-reduced-motion: reduce) { .si-ball { transition: none; transform: none; } }

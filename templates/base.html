@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}Omixa{% endblock %}</title>
-<meta name="description" content="{% block description %}Omixa cleans messy CSV and Excel files and reports on data quality. Upload a file, review what was found, and download a cleaned copy.{% endblock %}">
+<meta name="description" content="{% block description %}Plan your study, find published work, build your questionnaire, clean your data, run the analysis and write your report, all in one place.{% endblock %}">
 <meta name="robots" content="{{ seo_robots }}">
 {% if seo_canonical %}<link rel="canonical" href="{{ seo_canonical }}">
 <meta property="og:site_name" content="Omixa">
@@ -110,7 +110,7 @@
       </a>
 
       <nav class="topnav-links" id="navLinks" aria-label="Main">
-        <a href="{{ url_for('pages.landing') }}#pro">Features</a>
+        <a href="{{ url_for('pages.landing') }}#journey">Features</a>
         <a href="{{ url_for('pages.landing') }}#how-it-works">How it works</a>
         <a href="{{ url_for('pages.landing') }}#guides">Guides</a>
         <a href="/academy"{% if request.path.startswith('/academy') %} aria-current="page"{% endif %}>Academy</a>
@@ -173,7 +173,7 @@
         </nav>
       </div>
       <div class="ft-bottom">
-        <p class="footer-copy">&copy; 2026 Omixa. Let's work messy data.</p>
+        <p class="footer-copy">&copy; 2026 Omixa. One place for your research.</p>
         <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
       </div>
     </div>

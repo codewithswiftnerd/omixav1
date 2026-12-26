@@ -1,0 +1,11 @@
+{# The coloured half of every sign-in page. js/sign.js lets the circles drift a little with the pointer. #}
+{% macro side(title, text) %}
+  <aside class="si-side">
+    <span class="si-ball si-b1" aria-hidden="true"></span><span class="si-ball si-b2" aria-hidden="true"></span><span class="si-ball si-b3" aria-hidden="true"></span>
+    <div class="si-say">
+      <img src="/static/brand/omixa-icon.png" alt="" width="52" height="52">
+      <h2 id="sideTitle">{{ title }}</h2>
+      <p id="sideText">{{ text }}</p>
+    </div>
+  </aside>
+{% endmacro %}

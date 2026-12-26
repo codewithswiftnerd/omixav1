@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_sign.html" import side %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -12,13 +12,14 @@
 <link rel="preload" href="{{ url_for('static', filename='fonts/urbanist-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
 <link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/auth.css">
 <link rel="stylesheet" href="/static/css/gate.css">
 </head>
 <body class="gate-body">
 <main class="gate-wrap">
-  <section class="gate-card" aria-labelledby="gateTitle">
-    <img class="gate-logo" src="/static/brand/omixa-icon.png" alt="" width="64" height="64">
-    <p class="gate-brand">Omixa</p>
+  <div class="si gate-si">
+  {{ side("Omixa", "Your whole research project, in one place.") }}
+  <section class="auth-card si-form gate-form-side" aria-labelledby="gateTitle">
     <h1 id="gateTitle">Omixa is preparing for launch</h1>
     <p class="gate-lead">We're putting the finishing touches on something new. Check back very soon.</p>
 
@@ -36,6 +37,7 @@
     <p class="gate-note">Access is temporarily unavailable. Please try again later.</p>
     {% endif %}
   </section>
+  </div>
   <p class="gate-foot">&copy; 2026 Omixa</p>
 </main>
 </body>
