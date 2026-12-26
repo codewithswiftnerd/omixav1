@@ -42,7 +42,7 @@ window.RLibrary = (function () {
       if (!r.ok) { box.replaceChildren(h('p', { class: 'in-err', text: r.json.error || 'That didn’t open. Try again.' })); return; }
       const p = r.json.preview, wide = p.columns.length > 12;
       box.replaceChildren(h('p', { class: 'sr-by', text: `${p.rows.toLocaleString()} rows, ${p.columns.length} columns${wide ? ' (first 12 shown)' : ''}.` }),
-        h('div', { class: 'in-table-wrap' }, h('table', { class: 'in-table rl-peek' }, h('thead', {}, h('tr', {}, p.columns.slice(0, 12).map((c) => h('th', { text: c })))), h('tbody', {}, p.sample.map((row) => h('tr', {}, row.map((c) => h('td', { text: c }))))))),
+        h('div', { class: 'in-table-wrap' }, h('table', { class: 'in-table rl-peek' }, h('thead', {}, h('tr', {}, p.columns.slice(0, 12).map((c) => h('th', { text: c })))), h('tbody', {}, p.sample.map((row) => h('tr', {}, row.map((c) => h('td', { class: /^[-+]?[\d.,:/%\s-]+$/.test(String(c == null ? '' : c)) ? 'in-num' : null, text: c }))))))),
         wide ? h('details', { class: 'sr-abs' }, h('summary', {}, 'All column names'), h('p', { text: p.columns.join(', ') })) : '');
     }
     async function add(e, doi, f) {

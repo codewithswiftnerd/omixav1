@@ -540,6 +540,14 @@ def writing_desk(pid):
     return _sources(lambda u: writeup.desk(u["uid"], pid, request.args.get("kind") or "proposal", request.args.get("style") or "apa"))
 
 
+@research_api.post("/<pid>/writeup-cited")
+def choose_cited(pid):
+    def go(u):
+        writeup.pick(u, pid, str(_body().get("key") or "")[:160], str(_body().get("source") or "")[:40])
+        return {"ok": True}
+    return _sources(go)
+
+
 @research_api.post("/<pid>/writeup/<key>/mark")
 def mark_writeup(pid, key):
     def go(u):

@@ -352,7 +352,7 @@ def _norm(t) -> str:
 def match(name: str, columns: list[str]):
     """The column that looks like a planned variable, or None. Close spelling counts; a guess doesn't."""
     want = _norm(name)
-    exact = [c for c in columns if _norm(c) == want]
+    exact = [c for c in columns if str(c).strip().lower() == str(name).strip().lower()] or [c for c in columns if _norm(c) == want]     # “Growth (%)” before “Growth”
     if exact:
         return exact[0]
     words = set(want.split())
@@ -423,7 +423,7 @@ def check(uid: str, pid: str, did: str) -> dict:
         elif v.kind == "categorical" and planned.get(c) in ("groups", ""):
             tiny = [str(k) for k, k_n, _ in v.freq if k_n < 5]
             if tiny and len(v.freq) > 1:
-                look.append(f"“{c[:80]}” has groups with fewer than 5 people ({', '.join(x[:30] for x in tiny[:4])}). Comparisons with them won’t be reliable.")
+                look.append(f"“{c[:80]}” has groups with fewer than 5 {'people' if was(d, 'questionnaire') else 'records'} ({', '.join(x[:30] for x in tiny[:4])}). Comparisons with them won’t be reliable.")
     who = [c for c in cols if PERSONAL.search(c.replace("_", " ")) and V[c].valid]
     private = f"This file can identify people ({', '.join(x[:40] for x in who[:5])}). Remove those columns before you share it, unless your ethics approval covers it." if who else None
     score = None

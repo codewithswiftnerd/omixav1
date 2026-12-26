@@ -108,7 +108,7 @@ def describe_column(name: str, series: pd.Series) -> Var:
         return v
     nums = [_num(x) for x in present]
     num_share = sum(x is not None for x in nums) / len(present)
-    is_id_name = _name_has(name, ID_WORDS)
+    is_id_name = _name_has(name, ID_WORDS) and not any(x is not None and x % 1 for x in nums)        # 98.6 “mobile lines per 100 people” is no phone number
     v.demographic = _name_has(name, DEMOGRAPHIC_WORDS) and not is_id_name
     scale = _likert_scale(list(set(present)))
     if scale:

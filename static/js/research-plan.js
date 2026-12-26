@@ -114,7 +114,9 @@ window.RPlan = (function () {
       fold('Who, where and how', some([S.population, S.sample_size ? `sample of ${S.sample_size}` : ''].filter(Boolean).join(', ')), first === 2,
         h('div', { class: 'rs-two' }, field('Who or what you’re studying', input('population', 'Undergraduates')), field('Where', input('location', 'University of Port Harcourt')),
           field('Type of study', pick('design')), field('The data', pick('source')),
+          field('Describe the place (optional)', area('area', 3, 'Where it is, its people, and why you chose it')),
           field('How many exist in total (if known)', input('population_size', 'For example: 1200', true)), field('How many you’ll include', size),
+          field('How you arrived at this number (optional)', area('sample_basis', 3, 'The formula you used, or every record that was available')),
           field('How you’ll choose them', input('sampling', 'Simple random sampling')), field('Ethics approval', pick('ethics'))),
         G.sample_size ? h('p', { class: 'rp-hint' }, `For a population of ${W.spec.population_size.toLocaleString()}, Yamane’s formula at a 5% margin of error gives ${G.sample_size.toLocaleString()}. `,
           h('button', { class: 'in-link', type: 'button', onclick: () => { size.value = G.sample_size; touch(); } }, 'Use this')) : null),
@@ -152,8 +154,8 @@ window.RPlan = (function () {
     if (!W.version) { body.append(h('div', { class: 'in-card' }, h('p', { text: 'No study design yet.' }))); return; }
     const v = (k) => S[k].map((x) => x.name + (x.kind ? ` (${name('kinds', x.kind).toLowerCase()})` : '')).join(', ');
     const rows = [['Aim', S.aim], ['Objectives', S.objectives], ['Research questions', S.questions], ['Hypotheses', S.hypotheses], ['Independent variables', v('iv')], ['Dependent variables', v('dv')], ['Other variables', v('other')],
-      ['Population', S.population], ['Population size', S.population_size && S.population_size.toLocaleString()], ['Location', S.location], ['Type of study', S.design && name('design', S.design)], ['The data', S.source && name('source', S.source)],
-      ['Sample size', S.sample_size && S.sample_size.toLocaleString()], ['Sampling', S.sampling], ['Data collection', S.collection], ['Instruments', S.instruments], ['Groups and treatments', S.treatments], ['Included and left out', S.criteria], ['Where they searched', S.searched], ['Ethics approval', S.ethics && name('ethics', S.ethics)], ['Scope', S.scope], ['Planned analysis', S.methods], ['Limits', S.constraints]].filter(([, x]) => x && x.length !== 0);
+      ['Population', S.population], ['Population size', S.population_size && S.population_size.toLocaleString()], ['Location', S.location], ['The place', S.area], ['Type of study', S.design && name('design', S.design)], ['The data', S.source && name('source', S.source)],
+      ['Sample size', S.sample_size && S.sample_size.toLocaleString()], ['How they arrived at it', S.sample_basis], ['Sampling', S.sampling], ['Data collection', S.collection], ['Instruments', S.instruments], ['Groups and treatments', S.treatments], ['Included and left out', S.criteria], ['Where they searched', S.searched], ['Ethics approval', S.ethics && name('ethics', S.ethics)], ['Scope', S.scope], ['Planned analysis', S.methods], ['Limits', S.constraints]].filter(([, x]) => x && x.length !== 0);
     body.append(h('section', { class: 'in-card' }, h('dl', { class: 'rp-found' }, rows.map(([a, b]) => h('div', {}, h('dt', { text: a }), h('dd', {}, Array.isArray(b) ? h('ol', { class: 'rp-list' }, b.map((x) => h('li', { text: x }))) : String(b)))))));
     if (W.tests.length) body.append(testsCard(W));
   }

@@ -168,6 +168,11 @@ def in_text(s, style, suffix="", number=None) -> str:
     return f"({who}, {str(s['year']) + suffix if s.get('year') else 'no date' + (' ' + suffix if suffix else '')})"
 
 
+def names(s) -> str:
+    F = [a["family"] for a in s["authors"]]
+    return " and ".join(F) if len(F) < 3 else f"{F[0]}, {F[1]} and {len(F) - 2} other{'s' if len(F) > 3 else ''}"
+
+
 def missing(s) -> list[str]:
     out = [] if s["authors"] else ["author"]
     out += [] if s.get("year") else ["year"]

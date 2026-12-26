@@ -114,7 +114,11 @@
 @media (max-width: 560px) { .rs-result .in-table th, .rs-result .in-table td { padding: 8px 6px; font-size: .84rem; } }
 /* Public data, checks, charts and the write-up */
 .rl-list { margin-top: 14px; }
-.rl-peek th, .rl-peek td { font-size: .84rem; padding: 6px 8px; max-width: 180px; }
+.rl-peek th, .rl-peek td { font-size: .84rem; padding: 6px 8px; min-width: 88px; max-width: 200px; }
+/* A heading wraps inside its own column, a word or a number is never cut to make a table fit, and the table scrolls sideways instead */
+.rl-peek th, .rw-paper .in-table th { white-space: normal; vertical-align: bottom; }
+.rl-peek th, .rl-peek td, .rw-paper .in-table th, .rw-paper .in-table td, .rs-result .in-table td { overflow-wrap: break-word; word-break: normal; }
+.rw-paper .in-table th, .rw-paper .in-table td { min-width: 72px; }
 .rl-ticks { max-height: 210px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin: 6px 0 12px; display: grid; gap: 2px; } .rl-ticks b { font-size: .88rem; margin-top: 6px; }
 .ra-many { border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px 10px; margin: 0 0 14px; max-height: 260px; overflow-y: auto; } .ra-many legend { font-size: .9rem; font-weight: 600; padding: 0 4px; }
 .ra-extra { margin: 12px 0; }

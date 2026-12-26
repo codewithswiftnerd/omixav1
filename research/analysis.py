@@ -6,6 +6,7 @@ claim more than the test supports, and every result says it should be checked wi
 
 Tools:
   frequencies(df, col)                    counts and percentages (Free)
+  describe(df, col)                       count, missing, mean, SD, median, lowest and highest of a number column (Free)
   crosstab(df, row, col)                  table + chi-square test of independence, Cramer's V (Free)
   compare_groups(df, value, group)        2 groups: independent t-test (Welch) + Mann-Whitney U;
                                           3+ groups: one-way ANOVA + Kruskal-Wallis (Pro)
@@ -23,6 +24,7 @@ Every result also carries:
 from __future__ import annotations
 
 import math
+from contextvars import ContextVar
 
 import pandas as pd
 
@@ -30,7 +32,16 @@ from protools.describe import describe_column
 
 ALPHA = 0.05
 NOTE = "Automated result. Check the choice of test and the reading with your supervisor before you report it."
-FREE_TOOLS = {"frequencies", "crosstab"}
+FREE_TOOLS = {"frequencies", "describe", "crosstab"}
+_PEOPLE = ContextVar("people", default=False)            # rows are people only when an Omixa questionnaire collected them
+
+
+def _who(n=2) -> str:
+    return ("person" if n == 1 else "people") if _PEOPLE.get() else ("record" if n == 1 else "records")
+
+
+def _all_(verb_people: str, records: str) -> str:
+    return verb_people if _PEOPLE.get() else records
 
 
 class AnalysisError(Exception):
@@ -89,7 +100,7 @@ def _normal(s, what) -> dict:
     if p >= ALPHA:
         return _chk(True, f"{what}: close enough to a normal shape (Shapiro-Wilk W = {w:.2f}, {_p_text(p)}).")
     if len(s) >= 30 and abs(skew) < 1:
-        return _chk(True, f"{what}: not perfectly normal (Shapiro-Wilk {_p_text(p)}), but with {len(s):,} people and little skew the test copes.")
+        return _chk(True, f"{what}: not perfectly normal (Shapiro-Wilk {_p_text(p)}), but with {len(s):,} {_who()} and little skew the test copes.")
     return _chk(False, f"{what}: not a normal shape (Shapiro-Wilk W = {w:.2f}, {_p_text(p)}, skew {skew:.1f}).")
 
 
@@ -110,9 +121,38 @@ def frequencies(df, col) -> dict:
     top = rows[0]
     return {"tool": "frequencies", "title": f"Frequencies: {col}", "columns": ["Answer", "Count", "Percent"], "rows": rows,
             "n": total, "missing": int(len(df) - total),
-            "reading": f"{total} people answered. The most common answer was “{top[0]}” ({top[1]}, {top[2]}%)."
-                       + (f" {len(df) - total} left it blank." if len(df) - total else ""),
-            "chart": {"type": "bar", "x": "Number of people", "bars": [[x[0][:40], x[1]] for x in rows[:12]]} if 2 <= len(rows) <= 25 else None, "checks": [], "warnings": [], "note": NOTE}
+            "reading": f"{total} {_all_('people answered', _who(total))}. The most common answer was “{top[0]}” ({top[1]}, {top[2]}%)."
+                       + (f" {len(df) - total} {_all_('left it blank', 'more had no value')}." if len(df) - total else ""),
+            "chart": {"type": "bar", "x": f"Number of {_who()}", "bars": [[x[0][:40], x[1]] for x in rows[:12]]} if 2 <= len(rows) <= 25 else None, "checks": [], "warnings": [], "note": NOTE}
+
+
+def _num_text(x, places=3) -> str:
+    """2015, 45.2, 1,234,567: no comma in anything that could be a year."""
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "–"
+    x = float(x)
+    if x and abs(x) < .01:
+        return f"{x:.3g}"
+    t = f"{x:,.{places}f}" if abs(x) >= 10000 else f"{x:.{places}f}"
+    return t.rstrip("0").rstrip(".") if places == 3 else t
+
+
+def describe(df, col) -> dict:
+    from protools.describe import _blank
+    raw = _col(df, col)
+    blank = raw.map(_blank).astype(bool)
+    s = _numeric(raw)[~blank]
+    odd, s = int(s.isna().sum()), s.dropna()
+    if s.empty:
+        raise AnalysisError(f"“{col}” has no numbers to describe.")
+    gone, sd = int(blank.sum()), s.std(ddof=1) if len(s) > 1 else None
+    lo, hi, mid = _num_text(s.min()), _num_text(s.max()), _num_text(s.median())
+    return {"tool": "describe", "title": f"Summary: {col}", "columns": ["Measure", "Value"],
+            "rows": [["Count", len(s)], ["Missing", gone], ["Mean", _num_text(s.mean(), 2)], ["Standard deviation", _num_text(sd, 2)], ["Median", mid], ["Lowest", lo], ["Highest", hi]],
+            "n": len(s), "missing": gone, "test": {"name": "Descriptive statistics", "n": len(s)},
+            "reading": f"{len(s)} {_who(len(s))}. The mean of “{col}” was {_num_text(s.mean(), 2)}" + (f" (SD = {_num_text(sd, 2)})" if sd is not None else "") + f" and the median was {mid}. Values ran from {lo} to {hi}."
+                       + (f" {gone} more had no value." if gone else ""),
+            "chart": None, "checks": [], "warnings": [f"{odd} value{'s' if odd != 1 else ''} in this column {'aren’t numbers and were' if odd != 1 else 'isn’t a number and was'} left out."] if odd else [], "note": NOTE}
 
 
 def crosstab(df, row, col) -> dict:
@@ -120,7 +160,7 @@ def crosstab(df, row, col) -> dict:
     a, b = _cats(_col(df, row)), _cats(_col(df, col))
     keep = a.notna() & b.notna()
     if keep.sum() < 5:
-        raise AnalysisError("Too few people answered both questions to compare them.")
+        raise AnalysisError(_all_("Too few people answered both questions to compare them.", "Too few records have both values to compare them."))
     t = pd.crosstab(a[keep], b[keep])
     if t.shape[0] < 2 or t.shape[1] < 2:
         raise AnalysisError("Each column needs at least two different answers to compare.")
@@ -139,10 +179,10 @@ def crosstab(df, row, col) -> dict:
                + " This shows association, not cause.")
     warn = []
     if small > 0.2:
-        warn.append(f"{round(small * 100)}% of cells expect fewer than 5 people, so chi-square may not be reliable. "
+        warn.append(f"{round(small * 100)}% of cells expect fewer than 5 {_who()}, so chi-square may not be reliable. "
                     "Combine small groups, or ask your supervisor about Fisher’s exact test.")
-    checks = [_chk(small <= 0.2 and expected.min() >= 1, f"{round(small * 100)}% of cells expect fewer than 5 people (up to 20% is acceptable), and the smallest expects {expected.min():.1f}."),
-              _chk(None, "Each person should be counted once. Omixa can’t see that from the file, so make sure nobody answered twice.")]
+    checks = [_chk(small <= 0.2 and expected.min() >= 1, f"{round(small * 100)}% of cells expect fewer than 5 {_who()} (up to 20% is acceptable), and the smallest expects {expected.min():.1f}."),
+              _chk(None, f"Each {_who(1)} should be counted once. Omixa can’t see that from the file, so make sure {_all_('nobody answered', 'none appears')} twice.")]
     use = None
     if t.shape == (2, 2):
         _, pf = stats.fisher_exact(t.values)
@@ -166,13 +206,13 @@ def compare_groups(df, value, group) -> dict:
     groups = [(str(k), y[g == k]) for k in sorted(g.unique(), key=str)]
     groups = [(k, s) for k, s in groups if len(s) >= 2]
     if len(groups) < 2:
-        raise AnalysisError(f"“{value}” needs numbers, and “{group}” needs at least two groups with 2+ people each.")
+        raise AnalysisError(f"“{value}” needs numbers, and “{group}” needs at least two groups with 2+ {_who()} each.")
     if len(groups) > 12:
         raise AnalysisError("Too many groups to compare. Pick a column with fewer answers.")
     rows = [[k, len(s), _r(s.mean(), 2), _r(s.std(ddof=1), 2), _r(s.median(), 2)] for k, s in groups]
     n = int(sum(len(s) for _, s in groups))
     if all(s.nunique() < 2 for _, s in groups):
-        raise AnalysisError(f"Everyone in each group has the same “{value}”, so there's nothing to test.")
+        raise AnalysisError(f"{_all_('Everyone', 'Every record')} in each group has the same “{value}”, so there's nothing to test.")
     checks = [_normal(s, f"“{k}”") for k, s in groups]
     lev = float(stats.levene(*[s for _, s in groups], center="median").pvalue)
     even = not (lev < ALPHA)
@@ -216,7 +256,7 @@ def compare_groups(df, value, group) -> dict:
             extra = {"title": "Which groups differ (Tukey HSD)", "columns": ["Pair", "Difference in means", "p"], "rows": pairs}
             reading = reading.replace("ANOVA doesn’t say which: a post-hoc test (for example Tukey) is the next step.",
                                       f"Tukey’s test finds a clear difference between {'; '.join(apart[:6])}." if apart else "Tukey’s test doesn’t single out any one pair.")
-    warn = [f"Some groups have fewer than 10 people; treat the result with care."] if any(len(s) < 10 for _, s in groups) else []
+    warn = [f"Some groups have fewer than 10 {_who()}; treat the result with care."] if any(len(s) < 10 for _, s in groups) else []
     rank = "Mann-Whitney U" if len(groups) == 2 else "Kruskal-Wallis"
     use = f"The assumptions don’t hold well here, so {rank} is the safer one to report." if bent or (len(groups) > 2 and not even) else f"The assumptions look fine, so {'the t-test' if len(groups) == 2 else 'ANOVA'} is the one to report."
     return {"tool": "compare_groups", "title": f"{value} by {group}", "columns": [group, "N", "Mean", "SD", "Median"], "rows": rows,
@@ -230,9 +270,9 @@ def correlation(df, x, y) -> dict:
     keep = a.notna() & b.notna()
     a, b = a[keep], b[keep]
     if len(a) < 5:
-        raise AnalysisError("Both columns need numbers for at least 5 people.")
+        raise AnalysisError(f"Both columns need numbers for at least 5 {_who()}.")
     if a.nunique() < 2 or b.nunique() < 2:
-        raise AnalysisError("A column with the same value for everyone can't be correlated.")
+        raise AnalysisError(f"A column with the same value for {_all_('everyone', 'every record')} can't be correlated.")
     r, p = stats.pearsonr(a, b)
     rho, ps = stats.spearmanr(a, b)
     size = "very weak" if abs(r) < 0.1 else "weak" if abs(r) < 0.3 else "moderate" if abs(r) < 0.5 else "strong"
@@ -268,16 +308,16 @@ def paired(df, before, after) -> dict:
     keep = a.notna() & b.notna()
     a, b = a[keep], b[keep]
     if len(a) < 5:
-        raise AnalysisError("Both columns need numbers for the same 5 people or more.")
+        raise AnalysisError(f"Both columns need numbers for the same 5 {_who()} or more.")
     d = b - a
     if d.nunique() < 2:
-        raise AnalysisError("Everyone changed by the same amount, so there's nothing to test.")
+        raise AnalysisError(_all_("Everyone", "Every record") + " changed by the same amount, so there's nothing to test.")
     t, p = stats.ttest_rel(b, a)
     w, pw = stats.wilcoxon(b, a)
     dz = float(d.mean() / d.std(ddof=1))
     size = "negligible" if abs(dz) < 0.2 else "small" if abs(dz) < 0.5 else "medium" if abs(dz) < 0.8 else "large"
     half = float(stats.t.ppf(0.975, len(d) - 1) * d.std(ddof=1) / math.sqrt(len(d)))
-    checks = [_normal(d, "The differences"), _chk(None, "Both numbers in a row should come from the same person.")]
+    checks = [_normal(d, "The differences"), _chk(None, "Both numbers in a row should come from the same " + _who(1) + ".")]
     return {"tool": "paired", "title": f"{before} and {after}", "columns": ["", "N", "Mean", "SD", "Median"],
             "rows": [[str(k), len(s), _r(s.mean(), 2), _r(s.std(ddof=1), 2), _r(s.median(), 2)] for k, s in ((before, a), (after, b), ("Change", d))],
             "test": {"name": "Paired-samples t-test", "t": _r(t), "df": len(d) - 1, "p": _r(p, 4), "cohens_dz": _r(dz), "ci": [_r(d.mean() - half), _r(d.mean() + half)],
@@ -306,10 +346,10 @@ def reliability(df, items) -> dict:
     X = pd.DataFrame({c: _score(_col(df, c), c) for c in items})
     n0, X = len(X), X.dropna()
     if len(X) < 10:
-        raise AnalysisError("At least 10 people need to have answered every question you chose, on a scale or as numbers.")
+        raise AnalysisError(_all_("At least 10 people need to have answered every question you chose, on a scale or as numbers.", "At least 10 records need a value in every column you chose, on a scale or as numbers."))
     flat = [c for c in items if X[c].nunique() < 2]
     if flat:
-        raise AnalysisError(f"Everyone gave the same answer to “{flat[0]}”. Leave it out.")
+        raise AnalysisError(f"{_all_('Everyone gave the same answer to', 'Every record has the same value for')} “{flat[0]}”. Leave it out.")
 
     def alpha(Z):
         k = Z.shape[1]
@@ -328,9 +368,9 @@ def reliability(df, items) -> dict:
     return {"tool": "reliability", "title": f"Reliability of {len(items)} questions", "columns": ["Question", "Mean", "SD", "Link to the rest", "Alpha if dropped"], "rows": rows,
             "test": {"name": "Cronbach’s alpha", "alpha": _r(a), "items": len(items), "n": len(X)},
             "reading": f"Cronbach’s α = {a:.2f} for {len(items)} questions, N = {len(X)}. That’s usually called {word}. Most departments want 0.70 or more."
-                       + (f" {n0 - len(X)} people who skipped a question were left out." if n0 > len(X) else ""),
+                       + (f" {n0 - len(X)} {_all_('people who skipped a question', 'records with a blank')} were left out." if n0 > len(X) else ""),
             "warnings": [f"{'These questions run' if len(turned) > 1 else 'This question runs'} the opposite way to the others: {', '.join('“' + t + '”' for t in turned[:5])}. If {'they’re' if len(turned) > 1 else 'it’s'} worded negatively, reverse the scores and run this again."] if turned else [],
-            "checks": [_chk(None, "The questions should all measure one idea. That’s your judgement, not something the numbers can show."), _chk(len(X) >= 30, f"{len(X)} people answered every question" + (" (30 or more is better)." if len(X) < 30 else "."))],
+            "checks": [_chk(None, "The questions should all measure one idea. That’s your judgement, not something the numbers can show."), _chk(len(X) >= 30, f"{len(X)} {_all_('people answered every question', 'records have every value')}" + (" (30 or more is better)." if len(X) < 30 else "."))],
             "chart": None, "note": NOTE}
 
 
@@ -374,10 +414,10 @@ def _ready(y, cols, terms, need):
     n0, F = len(F), F.dropna()
     X = F.drop(columns=["y"]).to_numpy(float)
     if len(F) < need:
-        raise AnalysisError(f"Only {len(F)} people have an answer for everything you chose. This needs at least {need}.")
+        raise AnalysisError(f"Only {len(F)} {_all_('people have an answer', 'records have a value')} for everything you chose. This needs at least {need}.")
     flat = [terms[i][1] for i in range(X.shape[1]) if len(set(X[:, i])) < 2]
     if flat:
-        raise AnalysisError(f"“{flat[0]}” is the same for everyone who's left, so it can't explain anything. Leave it out.")
+        raise AnalysisError(f"“{flat[0]}” is the same for {_all_("everyone who's", "every record that's")} left, so it can't explain anything. Leave it out.")
     if np.linalg.matrix_rank(np.column_stack([np.ones(len(X)), (X - X.mean(0)) / X.std(0)])) < X.shape[1] + 1:
         raise AnalysisError("Two of those say exactly the same thing, so their effects can't be told apart. Leave one out.")
     return F["y"].to_numpy(float), X, n0 - len(F)
@@ -417,7 +457,7 @@ def linear(df, outcome, predictors) -> dict:
     pbp = float(stats.chi2.sf(lm, k))
     checks = [_normal(e, "What’s left over (residuals)"), _chk(pbp >= ALPHA, f"The spread of the residuals is {'even' if pbp >= ALPHA else 'uneven'} (Breusch-Pagan {_p_text(pbp)})." + ("" if pbp >= ALPHA else " The p-values may be too confident.")),
               _chk(max(vif) < 5, "The explanations don’t overlap much" + f" (highest VIF {max(vif):.1f})." if max(vif) < 5 else f"Some explanations overlap a lot (highest VIF {max(vif):.1f}), so their separate effects are hard to trust."),
-              _chk(n >= 10 * k, f"{n} people for {k} explanation{'s' if k != 1 else ''}" + (" (at least 10 each is the usual rule)." if n < 10 * k else "."))]
+              _chk(n >= 10 * k, f"{n} {_who()} for {k} explanation{'s' if k != 1 else ''}" + (" (at least 10 each is the usual rule)." if n < 10 * k else "."))]
     sig = [(names[i], beta[i]) for i in range(1, k + 1) if pv[i] < ALPHA]
     others = ", with the others held the same" if k > 1 else ""
     reading = (f"F({k}, {dof}) = {f:.2f}, {_p_text(pf)}, R² = {r2:.2f}, adjusted R² = {1 - (1 - r2) * (n - 1) / dof:.2f}. The model explains {100 * r2:.0f}% of the differences in “{outcome}”. "
@@ -425,7 +465,7 @@ def linear(df, outcome, predictors) -> dict:
                + " This shows a link, not a cause.")
     return {"tool": "linear", "title": f"What goes with {outcome}", "columns": ["Explanation", "B", "SE", "Beta", "t", "p", "95% interval"], "rows": rows,
             "test": {"name": "Linear regression", "f": _r(f), "df": [k, dof], "p": _r(pf, 4), "r2": _r(r2), "adj_r2": _r(1 - (1 - r2) * (n - 1) / dof), "bp_p": _r(pbp, 4), "max_vif": _r(max(vif), 2), "n": n},
-            "reading": reading, "warnings": notes + ([f"{dropped} people with a blank in any of these columns were left out."] if dropped else []), "checks": checks, "use": None,
+            "reading": reading, "warnings": notes + ([f"{dropped} {_who()} with a blank in any of these columns were left out."] if dropped else []), "checks": checks, "use": None,
             "chart": _scatter(pd.Series(X[:, 0]), pd.Series(y), terms[0][1], outcome) if k == 1 and len(set(X[:, 0])) > 2 else
             {"type": "effects", "x": "Effect (B) with 95% interval", "zero": 0, "rows": [[names[i][:40], _r(beta[i]), _r(beta[i] - q * se[i]), _r(beta[i] + q * se[i])] for i in range(1, k + 1)]}, "note": NOTE}
 
@@ -441,7 +481,7 @@ def logistic(df, outcome, predictors) -> dict:
     cols, terms, notes = _design(df, outcome, predictors)
     y, X, dropped = _ready(s.map(lambda v: None if v is None else float(v == yes)).astype(float), cols, terms, max(20, len(terms) + 10))
     if len(set(y)) < 2:
-        raise AnalysisError("After leaving out blanks, everyone has the same outcome.")
+        raise AnalysisError(f"After leaving out blanks, {_all_('everyone', 'every record')} has the same outcome.")
     n, k = X.shape
     mu, sd = X.mean(0), X.std(0)
     A = np.column_stack([np.ones(n), (X - mu) / sd])
@@ -484,15 +524,15 @@ def logistic(df, outcome, predictors) -> dict:
                + " Odds aren’t the same as chances, and this shows a link, not a cause.")
     return {"tool": "logistic", "title": f"What goes with {outcome} = {yes}", "columns": ["Explanation", "B", "SE", "Odds ratio", "95% interval", "p"], "rows": rows,
             "test": {"name": "Logistic regression", "chi2": _r(lr), "df": k, "p": _r(plr, 4), "nagelkerke_r2": _r(r2n), "outcome": yes, "n": n}, "reading": reading,
-            "warnings": notes + ([f"{dropped} people with a blank in any of these columns were left out."] if dropped else []),
-            "checks": [_chk(few >= 10 * k, f"The rarer outcome happened to {few} people, for {k} explanation{'s' if k != 1 else ''} (at least 10 each is the usual rule)."),
+            "warnings": notes + ([f"{dropped} {_who()} with a blank in any of these columns were left out."] if dropped else []),
+            "checks": [_chk(few >= 10 * k, f"The rarer outcome happened to {few} {_who()}, for {k} explanation{'s' if k != 1 else ''} (at least 10 each is the usual rule)."),
                        _chk(max(vif) < 5, f"The explanations don’t overlap much (highest VIF {max(vif):.1f})." if max(vif) < 5 else f"Some explanations overlap a lot (highest VIF {max(vif):.1f}), so their separate effects are hard to trust."),
-                       _chk(None, "Each row should be a different person.")], "use": None,
+                       _chk(None, f"Each row should be a different {_who(1)}.")], "use": None,
             "chart": {"type": "effects", "x": "Odds ratio with 95% interval (log scale)", "zero": 1, "log": True, "rows": [[names[i][:40], _r(np.exp(B[i])), _r(lo[i]), _r(hi[i])] for i in range(k)]}, "note": NOTE}
 
 
 MANY = {"reliability": ("items", 40), "linear": ("predictors", 12), "logistic": ("predictors", 12)}
-TOOLS = {"frequencies": (frequencies, ("col",)), "crosstab": (crosstab, ("row", "col")),
+TOOLS = {"frequencies": (frequencies, ("col",)), "describe": (describe, ("col",)), "crosstab": (crosstab, ("row", "col")),
          "compare_groups": (compare_groups, ("value", "group")), "correlation": (correlation, ("x", "y")), "paired": (paired, ("before", "after")),
          "reliability": (reliability, ("items",)), "linear": (linear, ("outcome", "predictors")), "logistic": (logistic, ("outcome", "predictors"))}
 
@@ -519,9 +559,14 @@ def tidy_args(tool: str, args: dict) -> dict:
     return out
 
 
-def run(df: pd.DataFrame, tool: str, args: dict) -> dict:
+def run(df: pd.DataFrame, tool: str, args: dict, people: bool = False) -> dict:
+    """people: the rows are answers to an Omixa questionnaire. Anything else could be countries or samples, so they’re “records”."""
     args = tidy_args(tool, args)
     df = df.set_axis([str(c) for c in df.columns], axis=1)
     if df.columns.duplicated().any():
         raise AnalysisError("Two columns have the same name. Rename one first.")
-    return TOOLS[tool][0](df, *args.values())
+    was = _PEOPLE.set(people)
+    try:
+        return TOOLS[tool][0](df, *args.values())
+    finally:
+        _PEOPLE.reset(was)

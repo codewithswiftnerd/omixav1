@@ -3,6 +3,7 @@ window.RAnalyse = (function () {
   const { h, ask, post, toast, field, day } = RUI;
   const TOOLS = {
     frequencies: { label: 'How often each answer came up', args: [['col', 'Question']] },
+    describe: { label: 'Mean, median and spread of a number', args: [['col', 'Column (numbers)']] },
     crosstab: { label: 'Are two answers related? (cross-tab, chi-square)', args: [['row', 'First question'], ['col', 'Second question']] },
     compare_groups: { label: 'Do groups differ on a score? (t-test, ANOVA)', args: [['group', 'Groups'], ['value', 'Score (numbers)']] },
     paired: { label: 'Did the same people change? (before and after)', args: [['before', 'Before (numbers)'], ['after', 'After (numbers)']] },
@@ -58,7 +59,8 @@ window.RAnalyse = (function () {
     const purpose = h('select', { class: 'qe-input' }, Object.entries(PURPOSE).map(([k, l]) => h('option', { value: k }, l))), pickBox = h('div', {}), idea = h('div', { role: 'status' });
     gds.value = ds.value; let M = null, gvars = [];
     if (objectives.length) aim.selectedIndex = 1;
-    const guess = () => { const o = M && M.objectives.find((x) => x.objective === aim.value); return o ? M.variables.filter((v) => o.vars.includes(v.name) && v.column) : []; };
+    const guess = () => { const o = M && M.objectives.find((x) => x.objective === aim.value); return o ? M.variables.filter((v) => (o.fill || o.vars).includes(v.name) && v.column) : []; };
+    const named = (v) => { const o = M && M.objectives.find((x) => x.objective === aim.value); return !!o && o.vars.includes(v.name); };
     async function loadGuide() {
       const [a, b] = await Promise.all([Omixa.api(`${U}/datasets/${gds.value}/variables`), Omixa.api(`${U}/datasets/${gds.value}/match`)].map((p) => p.catch(() => ({ ok: false, json: {} }))));
       gvars = a.ok ? a.json.variables.filter((v) => (v.kind !== 'identifier' && v.kind !== 'text') || v.distinct <= 30) : []; M = b.ok ? b.json : null;
@@ -67,11 +69,11 @@ window.RAnalyse = (function () {
     }
     function drawPick() {
       idea.replaceChildren();
-      const [one, more] = ASK[purpose.value], g = guess(), dv = g.find((v) => v.role === 'dv') || (purpose.value === 'describe' ? g[0] : null), rest = g.filter((v) => v !== dv).map((v) => v.column);
+      const [one, more] = ASK[purpose.value], g = guess(), said = purpose.value === 'describe' ? g.filter(named) : g, dv = said.find((v) => v.role === 'dv') || (purpose.value === 'describe' ? said[0] || g.find((v) => v.role === 'dv') || g[0] : null), rest = g.filter((v) => v !== dv).map((v) => v.column);
       const main = one ? h('select', { class: 'qe-input', 'data-main': true, onchange: () => idea.replaceChildren() }, h('option', { value: '' }, 'Choose a column'), gvars.map((v) => h('option', { value: v.name, selected: !!dv && dv.column === v.name }, `${v.name} (${kind(v)})`))) : null;
       pickBox.replaceChildren(...[main ? field(one, main) : null, more ? (purpose.value === 'change' ? field(more, h('select', { class: 'qe-input', 'data-other': true, onchange: () => idea.replaceChildren() }, h('option', { value: '' }, 'Choose a column'), gvars.map((v) => h('option', { value: v.name }, `${v.name} (${kind(v)})`))))
         : h('fieldset', { class: 'ra-many', onchange: () => idea.replaceChildren() }, h('legend', { text: more }), gvars.map((v) => h('label', { class: 'in-check' }, h('input', { type: 'checkbox', value: v.name, checked: rest.includes(v.name) }), `${v.name} (${kind(v)})`)))) : null,
-      g.some((v) => v.state === 'suggested') ? h('p', { class: 'in-muted', text: 'Omixa filled these in from names that look alike. Check they’re the right columns.' }) : null].filter(Boolean));
+      g.some((v) => v.state === 'suggested' && !v.exact) ? h('p', { class: 'in-muted', text: 'Omixa filled these in from names that look alike. Check they’re the right columns.' }) : g.some((v) => !named(v)) ? h('p', { class: 'in-muted', text: 'Your objective doesn’t name every column, so Omixa filled these in from your study design. Change any that aren’t right.' }) : null].filter(Boolean));
     }
     gds.onchange = loadGuide; aim.onchange = drawPick; purpose.onchange = drawPick;
     const suggest = h('button', { class: 'kz-btn', type: 'button', onclick: async () => {

@@ -24,7 +24,7 @@ ETHICS = {"": "Not sure yet", "not_needed": "Not needed for this study", "needed
 KINDS = {"": "Not sure", "numbers": "Numbers", "groups": "Groups or categories", "scale": "Rating scale"}
 LISTS = {"objectives": 300, "questions": 300, "hypotheses": 300}
 TEXTS = {"population": 300, "location": 200, "sampling": 300, "scope": 1500, "methods": 600, "constraints": 1500,
-         "aim": 500, "collection": 1000, "instruments": 1000, "criteria": 1000, "treatments": 1000, "searched": 1000}
+         "aim": 500, "collection": 1000, "instruments": 1000, "criteria": 1000, "treatments": 1000, "searched": 1000, "area": 1500, "sample_basis": 1000}
 # Which extra parts each kind of study usually needs. The others stay out of the way, and anything already typed is kept.
 PARTS = {"": ("collection", "instruments"), "survey": ("collection", "instruments", "criteria"), "experiment": ("treatments", "instruments", "collection"), "secondary": ("collection", "criteria"),
          "qualitative": ("collection", "instruments", "criteria"), "mixed": ("collection", "instruments", "criteria"), "review": ("searched", "criteria")}
@@ -147,7 +147,7 @@ def _carry(pid: str, a: str, b: str) -> None:
 LABELS = {"aim": "aim", "collection": "how data is collected", "instruments": "instruments", "criteria": "who or what is included", "treatments": "groups and treatments", "searched": "where you searched", "objectives": "objectives", "questions": "research questions", "hypotheses": "hypotheses", "iv": "independent variables",
           "dv": "dependent variables", "other": "other variables", "population": "population", "population_size": "population size",
           "location": "location", "design": "study type", "source": "where data comes from", "sample_size": "sample size",
-          "sampling": "sampling", "ethics": "ethics approval", "scope": "scope", "methods": "planned analysis", "constraints": "limits"}
+          "area": "description of the place", "sample_basis": "how the sample size was reached", "sampling": "sampling", "ethics": "ethics approval", "scope": "scope", "methods": "planned analysis", "constraints": "limits"}
 
 
 # ---------------------------------------------------------------- reading the details
@@ -227,10 +227,10 @@ def tests(s: dict) -> list[dict]:
                 continue
             num = ("numbers", "scale")
             if a == "groups" and b == "groups":
-                t = ("Chi-square test", "both are groups", "Each person is counted once, and most cells expect 5 or more people.", "crosstab")
+                t = ("Chi-square test", "both are groups", "Each record is counted once, and most cells expect 5 or more.", "crosstab")
             elif a == "groups" and b in num:
                 t = ("t-test for two groups, ANOVA for three or more", "you’re comparing a score between groups",
-                     "People are independent of each other, and scores are roughly normal in each group. If not, Omixa also reports the rank-based version.", "compare_groups")
+                     "Records are independent of each other, and scores are roughly normal in each group. If not, Omixa also reports the rank-based version.", "compare_groups")
             elif a in num and b in num:
                 t = ("Correlation", "both are scores", "The link is roughly a straight line. If not, use the Spearman result Omixa reports beside it.", "correlation")
             else:

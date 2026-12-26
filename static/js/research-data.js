@@ -118,7 +118,7 @@ window.RData = (function () {
       const r = await Omixa.api(`${U}/datasets/${d.id}/rows`).catch(() => ({ ok: false, json: {} }));
       if (!r.ok) { box.replaceChildren(h('p', { class: 'in-err', text: r.json.error || 'This didn’t open. Try again.' })); return; }
       const x = r.json;
-      box.replaceChildren(h('div', { class: 'rd-check' }, h('p', { class: 'in-muted', text: `The first ${many(x.rows.length, 'row')} of ${x.total.toLocaleString()}.` }), h('div', { class: 'in-table-wrap', tabindex: 0, role: 'region', 'aria-label': `First rows of ${d.name}` }, h('table', { class: 'in-table rl-peek' }, h('thead', {}, h('tr', {}, x.columns.map((c) => h('th', { text: c })))), h('tbody', {}, x.rows.map((row) => h('tr', {}, row.cells.map((c) => h('td', { text: c })))))))));
+      box.replaceChildren(h('div', { class: 'rd-check' }, h('p', { class: 'in-muted', text: `The first ${many(x.rows.length, 'row')} of ${x.total.toLocaleString()}.` }), h('div', { class: 'in-table-wrap', tabindex: 0, role: 'region', 'aria-label': `First rows of ${d.name}` }, h('table', { class: 'in-table rl-peek' }, h('thead', {}, h('tr', {}, x.columns.map((c) => h('th', { text: c })))), h('tbody', {}, x.rows.map((row) => h('tr', {}, row.cells.map((c) => h('td', { class: /^[-+]?[\d.,:/%\s-]+$/.test(String(c == null ? '' : c)) ? 'in-num' : null, text: c })))))))));
     }
     function changed(v) {
       const c = v.cleaning, lines = c ? c.fixed : v.what;

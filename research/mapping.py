@@ -84,7 +84,7 @@ def view(uid: str, pid: str, did: str) -> dict:
     out = []
     for x in plan_vars:
         c, state = column_for(x["name"], cols, said)
-        row = {**x, "role_label": ROLE[x["role"]], "column": c or "", "state": state, "answered": None, "problem": None}
+        row = {**x, "role_label": ROLE[x["role"]], "column": c or "", "state": state, "exact": bool(c) and (state == "confirmed" or datasets._norm(c) == datasets._norm(x["name"])), "answered": None, "problem": None}
         if c:
             v = V[c]
             row["answered"] = v.valid
@@ -99,8 +99,23 @@ def view(uid: str, pid: str, did: str) -> dict:
         out.append(row)
     return {"role": role, "dataset": {"id": did, "name": d["name"], "version": datasets.versions(d)[-1]["n"], "rows": n, "simulated": datasets.is_simulated(d)},
             "columns": [{"name": c, "kind": V[c].kind, "answered": V[c].valid} for c in cols], "variables": out,
-            "objectives": coverage(s, aims(s, raw.get("aims"), [x["name"] for x in plan_vars]), {x["name"]: x for x in out}),
+            "objectives": [{**a, "fill": fill(a, out)} for a in coverage(s, aims(s, raw.get("aims"), [x["name"] for x in plan_vars]), {x["name"]: x for x in out})],
             "to_confirm": sum(1 for x in out if x["state"] in ("suggested", "none", "gone")), "has_variables": bool(plan_vars), "has_objectives": bool(s["objectives"])}
+
+
+def fill(aim: dict, rows: list[dict]) -> list[str]:
+    """The variables a guided analysis starts with. An objective rarely spells a long name out in full, so a part it leaves open
+    (the outcome, or the influences) comes from the study design, but only where the column has exactly that name."""
+    out = list(aim["vars"])
+    if aim["confirmed"]:
+        return out                                       # the owner has said which variables answer it
+    have, roles = _words(aim["objective"]), {x["role"] for x in rows if x["name"] in out}
+    for role in ("dv", "iv"):
+        some = [x["name"] for x in rows if x["role"] == role and x["exact"]] if role not in roles else []
+        own = {n: _words(n) - {w for m in some if m != n for w in _words(m)} for n in some}         # words only this one has
+        some = [n for n in some if {w for w in own[n] & have if len(w) > 3}] or some
+        out += some[:1] if role == "dv" else some
+    return out
 
 
 def coverage(s: dict, links: list[dict], by_name: dict) -> list[dict]:

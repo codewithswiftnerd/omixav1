@@ -65,6 +65,11 @@ def words(t: str) -> list[str]:
     return [stem(w) for w in re.findall(r"[^\W_]+", str(t or "").lower())]
 
 
+def _written(t: str) -> list[str]:
+    """The same words as words(), as they were written."""
+    return re.findall(r"[^\W_]+", str(t or "").lower())
+
+
 _SAME = [(names, [words(n) for n in names]) for names in SAME]
 
 
@@ -135,10 +140,11 @@ _LOOSE = re.compile(r"\b([^\W_]+)-(borne|transmitted|related|associated|based|de
 def judge(rec: dict, found: list[dict], sense=None) -> dict:
     """Which ideas this record mentions, and a number to sort by."""
     title, body = words(rec["title"]), words(rec.get("abstract"))
+    seen = [(title, _written(rec["title"])), (body, _written(rec.get("abstract")))]
     loose = {stem(m.group(1)) for m in _LOOSE.finditer(rec["title"])}
     has, lacks, total, places = [], [], 0.0, []
     for c in found:
-        got = 0.0
+        got, found_as = 0.0, None
         for n, form in enumerate(c["stems"]):
             k = 1 if n == 0 else .9
             at = _at(form, title)
@@ -147,8 +153,11 @@ def judge(rec: dict, found: list[dict], sense=None) -> dict:
                 places.append(at)
             elif _at(form, body) >= 0:
                 got = max(got, .5 * k)
+            for stems, raw in seen:                                    # the words that are really there, what was typed first
+                if found_as is None and (i := _at(form, stems)) >= 0:
+                    found_as = " ".join(raw[i:i + len(form)])
         total += got
-        (has if got else lacks).append(c["label"])
+        (has if got else lacks).append(found_as if got else c["label"])
     n = len(found) or 1
     score = total / n
     if len(found) > 1 and len(places) >= len(found) and max(places) - min(places) <= 5:

@@ -21,7 +21,7 @@ import json
 import re
 import time
 
-from research import charts, cite, datasets, history, prose, runs, sources, spec
+from research import charts, cite, datasets, history, prose, runs, sources, spec, typed
 from research.projects import LEVELS, ProjectError, _store, get_for, owned
 
 DOCS, VERSIONS = "research_writeups", "research_writeup_versions"
@@ -72,7 +72,7 @@ def _title(key: str) -> str:
 def record(pid: str) -> dict:
     r = _store().rec_get(DOCS, pid) or {}
     return {"revision": r.get("revision", 0), "text": {k: (r.get("text") or {}).get(k, "") for k in OWN}, "edited": {k: v for k, v in (r.get("edited") or {}).items() if k in EDIT_KEYS and v},
-            "revs": r.get("revs") or {}, "based": r.get("based") or {}, "finished": r.get("finished") or {}, "kept": r.get("kept") or {}, "noted": r.get("noted") or {}, "at": r.get("at") or {}}
+            "revs": r.get("revs") or {}, "based": r.get("based") or {}, "finished": r.get("finished") or {}, "kept": r.get("kept") or {}, "noted": r.get("noted") or {}, "at": r.get("at") or {}, "picks": r.get("picks") or {}}
 
 
 def _sum(v) -> str:
@@ -82,7 +82,8 @@ def _sum(v) -> str:
 def standing(p: dict, s: dict, results: list[dict]) -> dict:
     """Fingerprints of what sections lean on, as things are now."""
     return {"aims": _sum([p["title"], s["aim"], s["objectives"], s["questions"], s["hypotheses"]]),
-            "design": _sum([s[k] for k in ("design", "source", "sampling", "population", "population_size", "sample_size", "location", "instruments", "collection", "criteria", "treatments", "searched")]),
+            "design": _sum([s[k] for k in ("design", "source", "sampling", "population", "population_size", "sample_size", "location", "instruments", "collection", "criteria", "treatments", "searched")]
+                           + [[k, s[k]] for k in ("area", "sample_basis") if s[k]]),         # only once filled, so older sections aren’t flagged for nothing
             "results": _sum(sorted(r["id"] for r in results))}
 
 
@@ -173,6 +174,16 @@ def mark(user: dict, pid: str, key: str, finished=None, still_fits=False) -> dic
     return record(pid)
 
 
+def pick(user: dict, pid: str, key: str, source: str) -> None:
+    """Which saved source a citation typed by hand means, when more than one fits."""
+    owned(user["uid"], pid)
+    b = Book(user["uid"], pid, "apa")
+    row = next((x for x in b.typed(_texts(build(b, "full") + build(b, "proposal"))) if x["key"] == key and x["options"]), None)
+    if not row or source not in [s["id"].split("__")[-1] for s in row["options"]]:
+        raise ProjectError("That citation or source has changed. Reload the page and choose again.", 409)
+    _store().rec_update(DOCS, pid, lambda r: {"project": pid, "owner": b.p["owner"], "picks": {**((r or {}).get("picks") or {}), key: source}})
+
+
 def earlier(uid: str, pid: str, key: str) -> list[dict]:
     owned(uid, pid)
     vs = _store().rec_find(VERSIONS, {"project": pid, "key": key}, limit=500)
@@ -218,7 +229,7 @@ class Book:
         self.style = style if style in cite.STYLES else "apa"
         self.src = sources.rows(pid)
         self.by_key = {s["id"].split("__")[-1]: s for s in self.src}
-        self.refs, self.left_out = {}, []
+        self.refs, self.left_out, self.by_hand = {}, [], []
         self.list_sources(self.src)
         self.real = [d for d in self.p.get("datasets") or [] if not datasets.is_simulated(d)]
         self.runs = runs.for_report(self.p)
@@ -234,12 +245,17 @@ class Book:
 
     def settle(self, blocks: list, everything=False) -> None:
         """References hold what the document cites. With no citations at all, or when asked, they hold every saved source."""
-        text = " ".join(t for t in _texts(blocks))
+        texts = list(_texts(blocks))
+        text = " ".join(texts)
+        self.by_hand = self.typed(texts)
         ids = list(dict.fromkeys(self.by_key[k]["id"] for k in prose.cited(text) if k in self.by_key))
-        typed = [s for s in self.src if s["id"] not in ids and _typed_in(text, s)]         # “(Okafor, 2020)” written by hand
-        used = [s for s in self.src if s["id"] in ids or s in typed]
+        ids += [i for i in dict.fromkeys(x["source"]["id"] for x in self.by_hand if x["source"]) if i not in ids]       # “(Okafor, 2020)” written by hand
+        used = [s for s in self.src if s["id"] in ids]
         self.left_out = [] if everything or not used else [s for s in self.src if s not in used]
-        self.list_sources(self.src if everything or not used else used, ids + [s["id"] for s in typed])
+        self.list_sources(self.src if everything or not used else used, ids)
+
+    def typed(self, texts) -> list[dict]:
+        return typed.match([prose.plain(t) for t in texts], self.src, self.rec["picks"])
 
     def words(self, t: str) -> str:
         return prose.with_citations(t, self.in_text)
@@ -253,9 +269,17 @@ def _texts(blocks):
             yield from v
 
 
-def _typed_in(text: str, s: dict) -> bool:
-    fam = s["authors"][0]["family"] if s["authors"] else ""
-    return bool(fam and s.get("year") and re.search(re.escape(fam) + r"[^.()]{0,60}?\(?\b" + str(s["year"]) + r"[a-z]?\b", text))
+def _unsettled(b: Book, states=("none", "ask")) -> list[str]:
+    """Citations typed by hand that couldn't be tied to one saved source."""
+    return [f"“{x['text']}” isn’t in your saved sources, so it isn’t in this list. Save the source in Literature, or check the name and year." if x["state"] == "none"
+            else f"“{x['text']}” fits {len(x['options'])} of your saved sources. Choose which one you mean, under References in Writing." for x in b.by_hand if x["state"] in states]
+
+
+def _by_hand(b: Book) -> list[dict]:
+    """The ones the researcher can settle, for the page."""
+    return [{"key": x["key"], "text": x["text"], "chosen": x["source"]["id"].split("__")[-1] if x["source"] else "",
+             "options": [{"key": s["id"].split("__")[-1], "title": s["title"], "about": ", ".join(str(v) for v in (cite.names(s), s.get("year"), s.get("container")) if v)} for s in x["options"]]}
+            for x in b.by_hand if x["options"]]
 
 
 # A block is (kind, value): h1, h2, own, record, gap, list, numbers, run, refs, table
@@ -313,7 +337,7 @@ def _literature(b: Book) -> list:
     return out
 
 
-TESTS = {"frequencies": "frequencies and percentages", "crosstab": "the chi-square test of independence", "correlation": "Pearson and Spearman correlation", "paired": "the paired t-test and Wilcoxon signed-rank test",
+TESTS = {"frequencies": "frequencies and percentages", "describe": "descriptive statistics (mean, standard deviation, median and range)", "crosstab": "the chi-square test of independence", "correlation": "Pearson and Spearman correlation", "paired": "the paired t-test and Wilcoxon signed-rank test",
          "reliability": "Cronbach’s alpha", "linear": "multiple linear regression", "logistic": "binary logistic regression"}
 
 
@@ -336,8 +360,9 @@ def _methods(b: Book, planned: bool) -> list:
     out.append(("record", f"The study {'will use' if planned else 'used'} {kinds[s['design']]}.") if s["design"] else ("gap", "Choose the type of study in Study design."))
     if s["treatments"]:
         out.append(("record", prose.esc(_end(s["treatments"]))))
-    if s["location"]:
-        out += [("h2", "Study area"), ("record", f"The study {'will take' if planned else 'took'} place in {_place(s['location'])}."), ("gap", "Describe the place: where it is, its people, and why you chose it.")]
+    if s["location"] or s["area"]:
+        out += [("h2", "Study area")] + ([("record", f"The study {'will take' if planned else 'took'} place in {_place(s['location'])}.")] if s["location"] else [])
+        out.append(("record", prose.esc(_end(s["area"]))) if s["area"] else ("gap", "Describe the place: where it is, its people, and why you chose it."))
     if s["design"] != "review":
         out += [("h2", "Population and sample")]
         if s["population"]:
@@ -346,11 +371,16 @@ def _methods(b: Book, planned: bool) -> list:
             out.append(("gap", "Say who or what you studied."))
         if s["sample_size"]:
             t = f"A sample of {s['sample_size']:,} {V} {'used' if s['design'] == 'secondary' else 'planned' if not planned else 'taken'}."
-            if s["population_size"] and spec.yamane(s["population_size"]) == s["sample_size"]:
+            if s["sample_basis"]:
+                pass                                    # their own explanation follows
+            elif s["population_size"] and spec.yamane(s["population_size"]) == s["sample_size"]:
                 t += f" The size comes from Yamane’s formula, n = N / (1 + N(e)²), with N = {s['population_size']:,} and a 5% margin of error."
             else:
                 out.append(("gap", "Explain how you arrived at this sample size."))
             out.append(("record", t))
+        if s["sample_basis"]:
+            out.append(("record", prose.esc(_end(s["sample_basis"]))))
+        if s["sample_size"]:
             most = max((d["rows"] for d in b.used), default=0)
             if not planned and most and s["design"] != "secondary":
                 out.append(("record", f"The dataset analysed has {most:,} rows."))
@@ -397,7 +427,7 @@ def _methods(b: Book, planned: bool) -> list:
                    if t else ("own", _end(s["methods"])) if s["methods"] else ("gap", "Say which tests you will use. Study design can suggest them once you say how each variable is recorded."))
     elif b.runs:
         e = b.runs[-1]["engine"]
-        only = {r["tool"] for r in b.runs} <= {"frequencies", "reliability"}
+        only = {r["tool"] for r in b.runs} <= {"frequencies", "describe", "reliability"}
         out.append(("record", f"Data was analysed with {_and(_tests(b))}." + ("" if only else " Results with p below .05 were treated as statistically significant.") + f" Calculations were done in Omixa (Python {e.get('python')}, SciPy {e.get('scipy')}, pandas {e.get('pandas')})."))
     else:
         out.append(("gap", "Run your analysis first. The tests you used are listed here."))
@@ -467,7 +497,7 @@ def _raw(b: Book, kind: str) -> list:
     else:
         out = [("h1", "Abstract")] + _own(b, "abstract", heading=False) + intro + lit + [("h1", "Methodology")] + _methods(b, False) + [("h1", "Results")] + _results(b) \
             + [("h1", "Discussion")] + _own(b, "discussion", heading=False) + _own(b, "limitations") + [("h1", "Conclusion and Recommendations")] + _own(b, "conclusion") + _own(b, "recommendations")
-    if b.src and kind != "results":
+    if kind != "results" and (b.src or b.typed([*_texts(out), *b.rec["edited"].values()])):
         out += [("refs", None)]
     if kind in ("results", "full") and (b.runs or b.used):
         out += [("h1", "Appendix: Record of Data and Analysis")] + _trail(b)
@@ -533,7 +563,7 @@ def preview(uid: str, pid: str, kind: str, style: str, everything=False) -> dict
             elif t == "table":
                 blocks.append({"type": "result", "title": v[0], "columns": v[1], "rows": [{"cells": row} for row in v[2]], "text": "", "from": "data"})
             elif t == "refs":
-                blocks += [{"type": "text", "text": "".join(w for w, _ in r["parts"]), "from": "sources"} for r in b.refs.values()]
+                blocks += [{"type": "text", "text": "".join(w for w, _ in r["parts"]), "from": "sources"} for r in b.refs.values()] + [{"type": "check", "text": x, "from": "sources"} for x in _unsettled(b)]
             elif t in ("list", "numbers"):
                 blocks.append({"type": t, "items": [b.words(i) for i in v], "from": src})
             else:
@@ -584,15 +614,23 @@ def desk(uid: str, pid: str, kind: str, style: str) -> dict:
                     "state": ("review" if why else "finished" if rec["finished"].get(key) else "draft") if mine else "gaps" if gaps else "filled"}
         else:
             src = "sources" if x["chapter"] in ("Literature Review", "References") else FROM.get(x["title"]) or "analyse"
-            gaps = [v for t, v in x["blocks"] if t == "gap"]
+            gaps = [v for t, v in x["blocks"] if t == "gap"] + (_unsettled(b, ("none",)) if x["chapter"] == "References" else [])
+            if x["chapter"] == "References":
+                row["by_hand"] = _by_hand(b)
             row |= {"mode": "fixed", "from": src, "gaps": gaps, "state": "gaps" if gaps else "filled", "words": 0,
+                    **({"state": "gaps"} if x["chapter"] == "References" and _unsettled(b) else {}),
                     "shown": [{"type": "text", "text": prose.esc("".join(w for w, _ in r["parts"]))} for r in b.refs.values()] if x["chapter"] == "References" else [_show(b, y) for y in x["blocks"] if y[0] != "gap"]}
         out.append(row)
     return {"role": b.role, "kind": kind, "parts": out, "words": sum(prose.count(b.words(t)) for t in _texts(build(b, kind))), "left_out": [s["title"] for s in b.left_out][:20],
             "sources": [{"key": k, "title": s["title"], "cite": b.in_text.get(k, ""), "about": s.get("findings") or "", "read": s.get("read"), "retracted": bool(s.get("retracted")),
                          "objective": s.get("objective") or "", "theme": s.get("theme") or ""} for k, s in b.by_key.items()],
             "styles": list(cite.STYLES.items()), "practice_only": bool(b.p.get("datasets")) and not b.real,
-            "kinds": [{"key": k, "title": t, "pro": k in PRO, "gaps": sum(1 for z, _ in build(b, k) if z == "gap")} for k, t in KINDS.items()]}
+            "kinds": [{"key": k, "title": t, "pro": k in PRO, "gaps": _missing(b, k)} for k, t in KINDS.items()]}
+
+
+def _missing(b: Book, kind: str) -> int:
+    blocks = build(b, kind)
+    return sum(1 for t, _ in blocks if t == "gap") + (sum(1 for x in b.typed(_texts(blocks)) if x["state"] in ("ask", "none")) if ("refs", None) in blocks else 0)
 
 
 def _show(b: Book, block) -> dict:
@@ -828,6 +866,8 @@ def to_docx(uid: str, pid: str, kind: str, style: str, leave=(), everything=Fals
                     q.add_run(words).italic = it
                 if x["missing"]:
                     q.add_run(f" [Still missing: {', '.join(x['missing'])}]").font.highlight_color = WD_COLOR_INDEX.YELLOW
+            for x in _unsettled(b):
+                doc.add_paragraph().add_run(f"[To check: {x}]").font.highlight_color = WD_COLOR_INDEX.YELLOW
     foot = sec.footer.paragraphs[0]
     foot.alignment = WD_ALIGN_PARAGRAPH.CENTER
     for typ, words in (("begin", None), (None, "PAGE"), ("end", None)):

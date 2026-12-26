@@ -143,3 +143,10 @@ No migration. Older code ignores the new fields; it would show the formatting ma
 ## Dataset search
 
 DataCite, Zenodo and Harvard Dataverse are asked together, for at most 22 seconds (`WAIT` in `scholar.py`). Whatever has answered by then is shown, so one being down or slow doesn't end the search. Every word is asked for first, then any of them when that finds fewer than 5. Country names count here. When one fails, the log has `scholar: <name> failed (status …)` or the kind of error.
+
+## Typed citations, new design fields and number summaries
+
+- `research/typed.py` reads citations typed by hand and matches them to saved sources by first author and year. When two fit, the owner's choice is kept in `research_writeups.picks`. When none fits, the page and the Word file say so.
+- `research_specs.spec` has `area` and `sample_basis`, both optional.
+- The `describe` tool gives count, missing, mean, SD, median, lowest and highest. Rows are called records unless an Omixa questionnaire collected them.
+- Nothing to migrate. Older code ignores the new fields; a saved `describe` result would need that code to be run again.

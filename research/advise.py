@@ -13,6 +13,7 @@ PURPOSES = {"describe": "Describe one thing", "relate": "See if things are relat
             "explain": "See what explains an outcome", "consistent": "Check that questions measure the same thing"}
 ASSUMES = {
     "frequencies": [],
+    "describe": [],
     "crosstab": ["Each person is counted once.", "Most cells expect 5 or more people."],
     "compare_groups": ["People are independent of each other.", "Scores are roughly normal in each group.", "The spread is similar across groups."],
     "correlation": ["The link is roughly a straight line.", "No few extreme values drive it."],
@@ -21,7 +22,9 @@ ASSUMES = {
     "logistic": ["The outcome has two answers.", "Enough people gave each answer.", "The explanations don’t repeat each other."],
     "reliability": ["The questions share the same scale.", "They run in the same direction, or were reversed first."],
 }
-NAMES = {"frequencies": "Frequencies and percentages", "crosstab": "Chi-square test", "correlation": "Correlation", "paired": "Paired t-test",
+NEUTRAL = {"Each person is counted once.": "Each record is counted once.", "Most cells expect 5 or more people.": "Most cells expect 5 or more records.", "People are independent of each other.": "Records are independent of each other.",
+           "Both scores come from the same people, on the same row.": "Both scores come from the same record, on the same row.", "Enough people gave each answer.": "Enough records have each answer."}
+NAMES = {"describe": "Mean, median and spread", "frequencies": "Frequencies and percentages", "crosstab": "Chi-square test", "correlation": "Correlation", "paired": "Paired t-test",
          "linear": "Linear regression", "logistic": "Logistic regression", "reliability": "Cronbach’s alpha"}
 
 
@@ -64,6 +67,8 @@ def suggest(uid: str, pid: str, did: str, raw: dict) -> dict:
             return _ask(f"“{n[:80]}” should be numbers, but many answers aren’t. Clean it first, or change how it’s recorded in Study design.")
         if shape[n] == "order" and purpose in ("relate", "change") and as_numbers < .9 * V[n].valid:
             shape[n] = "groups"                       # “Agree”, “Disagree”: words, so count them
+    people = datasets.was(d, "questionnaire")
+    who = "people" if people else "records"
     score = lambda n: shape[n] in ("number", "order")                                     # noqa: E731
     levels = {n: V[n].distinct for n in names}
     others = [x for x in names if x != main]
@@ -73,7 +78,10 @@ def suggest(uid: str, pid: str, did: str, raw: dict) -> dict:
         return {"tool": tool, "args": args, "name": name or NAMES[tool], "why": why, "instead": instead}
 
     if purpose == "describe":
-        out = go("frequencies", {"col": names[0]}, "You chose one column, so this counts each answer.")
+        if declared.get(names[0]) == "numbers" or (names[0] not in declared and V[names[0]].kind == "numeric"):
+            out = go("describe", {"col": names[0]}, "This column holds numbers, so this gives the average and the spread.")
+        else:
+            out = go("frequencies", {"col": names[0]}, "You chose one column, so this counts each answer.")
     elif purpose == "consistent":
         if len(names) < 2:
             return _ask("Choose two or more questions that are meant to measure the same thing.")
@@ -83,7 +91,7 @@ def suggest(uid: str, pid: str, did: str, raw: dict) -> dict:
             return _ask("Choose two columns: the score before, and the score after.")
         if not all(score(n) for n in names):
             return _ask("Both columns need to be numbers for a before and after comparison.")
-        out = go("paired", {"before": names[0], "after": names[1]}, "The same people were measured twice, so each person is compared with themselves.")
+        out = go("paired", {"before": names[0], "after": names[1]}, "The same people were measured twice, so each person is compared with themselves." if people else "The same records were measured twice, so each one is compared with itself.")
     elif len(others) < 1:
         return _ask("Choose what to compare it with.")
     elif len(others) > 1 or purpose == "explain":
@@ -114,21 +122,21 @@ def suggest(uid: str, pid: str, did: str, raw: dict) -> dict:
     keep = df[names].apply(lambda c: c.astype(str).str.strip().replace("", None)).notna().all(axis=1)
     n, care = int(keep.sum()), []
     if n < 5:
-        return _ask(f"Only {n} {'person' if n == 1 else 'people'} answered all of these. That’s too few to test.")
+        return _ask(f"Only {n} {('person' if people else 'record') if n == 1 else who} {'answered' if people else 'has' if n == 1 else 'have'} all of these. That’s too few to test.")
     if len(df) - n:
         care.append(f"{len(df) - n:,} of {len(df):,} rows are blank in at least one of these and will be left out.")
-    if n < 30 and out["tool"] not in ("frequencies",):
-        care.append(f"Only {n} people have complete answers, so a real difference could be missed.")
+    if n < 30 and out["tool"] not in ("frequencies", "describe"):
+        care.append(f"Only {n} {who} have complete answers, so a real difference could be missed.")
     if out["tool"] == "compare_groups":
         sizes = df.loc[keep, out["args"]["group"]].astype(str).str.strip().value_counts()
         small = [str(k) for k, c in sizes.items() if c < 5]
         if small:
-            care.append(f"Fewer than 5 people in: {', '.join(x[:40] for x in small[:4])}.")
+            care.append(f"Fewer than 5 {who} in: {', '.join(x[:40] for x in small[:4])}.")
     if out["tool"] in ("linear", "logistic") and n < 10 * len(others):
-        care.append(f"{len(others)} explanations is a lot for {n} people. Aim for at least 10 people for each.")
-    if s["design"] in ("survey", "secondary", "mixed") and out["tool"] not in ("frequencies", "reliability"):
-        care.append("Your study observes people, so this can show things go together, not that one causes the other.")
-    if not s["design"] and out["tool"] not in ("frequencies", "reliability"):
+        care.append(f"{len(others)} explanations is a lot for {n} {who}. Aim for at least 10 {who} for each.")
+    if s["design"] in ("survey", "secondary", "mixed") and out["tool"] not in ("frequencies", "describe", "reliability"):
+        care.append(f"Your study observes {'people' if people else 'things as they are'}, so this can show things go together, not that one causes the other.")
+    if not s["design"] and out["tool"] not in ("frequencies", "describe", "reliability"):
         care.append("You haven’t said what type of study this is. Paired and repeated designs need a different test.")
     guessed = [n for n in names if n not in declared]
     if guessed and any(V[n].kind in ("categorical", "likert") and V[n].stats or V[n].kind == "likert" for n in guessed):
@@ -136,10 +144,10 @@ def suggest(uid: str, pid: str, did: str, raw: dict) -> dict:
     if datasets.is_simulated(d):
         care.append("This is simulated practice data. Don’t report the result.")
     try:
-        analysis.run(df, out["tool"], analysis.tidy_args(out["tool"], out["args"]))         # never suggest something that can't run
+        analysis.run(df, out["tool"], analysis.tidy_args(out["tool"], out["args"]), people)         # never suggest something that can't run
     except analysis.AnalysisError as exc:
         return _ask(str(exc))
-    return {"ready": True, **out, "assumes": ASSUMES[out["tool"]], "care": care, "n": n, "free": out["tool"] in analysis.FREE_TOOLS,
+    return {"ready": True, **out, "assumes": [t if people else NEUTRAL.get(t, t) for t in ASSUMES[out["tool"]]], "care": care, "n": n, "free": out["tool"] in analysis.FREE_TOOLS,
             "columns": [{"name": x, "as": {"number": "numbers", "order": "a rating scale", "groups": f"{levels[x]} groups"}[shape[x]]} for x in names]}
 
 

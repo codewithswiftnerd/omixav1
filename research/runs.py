@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 
 import pandas as pd
@@ -39,14 +40,25 @@ def current(p: dict, r: dict) -> str:
     return "gone" if not d else "now" if datasets.versions(d)[-1]["n"] == r["version"] else "old"
 
 
+def _neutral(p: dict, r: dict) -> dict:
+    """Counts saved before rows were called “records”. Said properly when shown; what's stored stays as it was."""
+    x = json.loads(r["result"])
+    d = next((d for d in p.get("datasets") or [] if d["id"] == r["dataset"]), None)
+    if r["tool"] == "frequencies" and d and not datasets.was(d, "questionnaire"):
+        x["reading"] = re.sub(r" (\d+) left it blank\.$", r" \1 more had no value.", re.sub(r"^(\d+) people answered\.", lambda m: f"{m[1]} record{'' if m[1] == '1' else 's'}.", x["reading"]))
+        if (x.get("chart") or {}).get("x") == "Number of people":
+            x["chart"]["x"] = "Number of records"
+    return x
+
+
 def public(p: dict, r: dict) -> dict:
-    return {**{k: r.get(k) for k in ("id", "tool", "args", "dataset", "dataset_name", "version", "ran_at", "by_name", "in_report", "engine", "objective")}, "result": json.loads(r["result"]), "state": current(p, r)}
+    return {**{k: r.get(k) for k in ("id", "tool", "args", "dataset", "dataset_name", "version", "ran_at", "by_name", "in_report", "engine", "objective")}, "result": _neutral(p, r), "state": current(p, r)}
 
 
 def run(user: dict, pid: str, did: str, tool: str, args: dict) -> dict:
     df, d, role = dataset_frame(user["uid"], pid, did)
     args = analysis.tidy_args(tool, args)
-    result = analysis.run(datasets.without_label(df), tool, args)
+    result = analysis.run(datasets.without_label(df), tool, args, people=datasets.was(d, "questionnaire"))
     v = datasets.versions(d)[-1]
     result["simulated"], result["version"] = datasets.is_simulated(d), v["n"]
     if result["simulated"]:

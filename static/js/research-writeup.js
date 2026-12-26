@@ -78,13 +78,20 @@ window.RWriteup = (function () {
     const shown = (list) => list.flatMap((b) => (b.type === 'list' || b.type === 'numbers' ? [h(b.type === 'list' ? 'ul' : 'ol', { class: 'rp-list' }, b.items.map((t) => h('li', {}, inline(t))))] : RProse.blocks(b.text, V.cites)));
     const inline = (t) => { const [p] = RProse.blocks(t, V.cites); return p ? [...p.childNodes] : []; };
 
+    // a citation typed by hand that fits more than one saved source: the researcher says which
+    function which(x) {
+      const sel = h('select', { class: 'qe-input', disabled: !owner, onchange: async () => { sel.disabled = true; try { await post(`${U}-cited`, { key: x.key, source: sel.value }); await load(); draw(); } catch (ex) { toast(ex.message); sel.disabled = false; } } },
+        x.chosen ? null : h('option', { value: '' }, 'Choose a source'), x.options.map((o) => h('option', { value: o.key, selected: o.key === x.chosen }, `${o.title} (${o.about})`)));
+      return field(`Which one is “${x.text}”?`, sel);
+    }
+
     function section(p) {
       const i = V.parts.indexOf(p), step = h('div', { class: 'rw-step' }, i ? h('button', { class: 'in-link', type: 'button', onclick: () => open(V.parts[i - 1].id) }, `Back: ${V.parts[i - 1].title}`) : h('span'), V.parts[i + 1] ? h('button', { class: 'in-link', type: 'button', onclick: () => open(V.parts[i + 1].id) }, `Next: ${V.parts[i + 1].title}`) : null);
       const card = h('section', { class: 'in-card rw-sheet' }, h('h2', { text: p.title }));
       main.replaceChildren(card, step);
       const why = (p.why || []).map((t) => h('div', { class: 'rw-why' }, h('span', { text: t }), owner ? h('button', { class: 'in-link', type: 'button', onclick: async (e) => { e.target.disabled = true; try { await post(`${U}/${p.key}/mark`, { still_fits: true }); p.why = []; p.state = 'draft'; draw(); } catch (ex) { toast(ex.message); e.target.disabled = false; } } }, 'It still fits') : null));
       const gaps = (p.gaps || []).map((t) => h('p', { class: 'rw-gap', text: t }));
-      if (p.mode === 'fixed') { card.append(...gaps, ...(p.shown.length ? [h('div', { class: 'rw-read' }, ...shown(p.shown))] : []), h('p', { class: 'in-muted' }, p.chapter === 'References' ? 'Omixa builds this from what you cite. ' : p.chapter === 'Literature Review' ? 'This comes from your notes on each source. ' : p.from === 'analyse' ? 'The numbers come straight from your analysis, so they can’t be typed over here. Say what they mean in your discussion. ' : 'This comes from your records. ', owner ? link(p.from) : null)); return; }
+      if (p.mode === 'fixed') { card.append(...gaps, ...(p.by_hand || []).map(which), ...(p.shown.length ? [h('div', { class: 'rw-read' }, ...shown(p.shown))] : []), h('p', { class: 'in-muted' }, p.chapter === 'References' ? 'Omixa builds this from what you cite. ' : p.chapter === 'Literature Review' ? 'This comes from your notes on each source. ' : p.from === 'analyse' ? 'The numbers come straight from your analysis, so they can’t be typed over here. Say what they mean in your discussion. ' : 'This comes from your records. ', owner ? link(p.from) : null)); return; }
       if (!owner) { card.append(p.text ? h('div', { class: 'rw-read' }, ...RProse.blocks(p.text, V.cites)) : p.mode === 'filled' ? h('div', { class: 'rw-read' }, ...shown(p.shown)) : h('p', { class: 'in-muted', text: 'Not written yet.' })); return; }
       if (p.mode === 'filled' && !p.text && !p.editing) {
         card.append(...gaps, h('div', { class: 'rw-read' }, ...(p.shown.length ? shown(p.shown) : [])), h('p', { class: 'in-muted' }, `Omixa wrote this from your ${p.from === 'details' ? 'study design' : 'records'}, and it updates when ${p.from === 'details' ? 'that changes' : 'those change'}. `, link(p.from)),
@@ -179,7 +186,7 @@ window.RWriteup = (function () {
         const cell = (c, name) => (c == null ? '' : name === 'p' && typeof c === 'number' && c < 0.001 ? '< .001' : c);
         const table = (b) => h('div', { class: 'in-table-wrap', tabindex: 0, role: 'region', 'aria-label': b.title }, h('table', { class: 'in-table' }, h('thead', {}, h('tr', {}, b.columns.map((c) => h('th', { text: c })))),
           h('tbody', {}, b.rows.map((row) => h('tr', {}, row.cells.map((c, i) => h('td', { class: typeof c === 'number' ? 'in-num' : null, text: cell(c, b.columns[i]) })))))));
-        const block = (b) => (b.type === 'gap' ? [h('p', { class: 'rw-gap', text: `Still to write: ${b.text}` })] : b.type === 'result' ? [h('div', {}, h('b', { text: b.title }), table(b), b.text ? h('p', { text: b.text }) : null)] : b.type === 'text' && b.from === 'sources' ? [h('p', { text: b.text })] : shown([b]));
+        const block = (b) => (b.type === 'check' ? [h('p', { class: 'rw-gap', text: b.text })] : b.type === 'gap' ? [h('p', { class: 'rw-gap', text: `Still to write: ${b.text}` })] : b.type === 'result' ? [h('div', {}, h('b', { text: b.title }), table(b), b.text ? h('p', { text: b.text }) : null)] : b.type === 'text' && b.from === 'sources' ? [h('p', { text: b.text })] : shown([b]));
         let chapter = '';
         const all = h('input', { type: 'checkbox', checked: everything, onchange: () => { everything = all.checked; look(e, k); } });
         paper.replaceChildren(h('section', { class: 'in-card rw-paper' }, h('div', { class: 'sr-refhead' }, h('h2', { text: r.json.title }), h('button', { class: 'in-link', type: 'button', onclick: () => paper.replaceChildren() }, 'Close')),
@@ -187,7 +194,7 @@ window.RWriteup = (function () {
           r.json.left_out || everything ? h('label', { class: 'in-check' }, all, everything ? 'List every saved source in the references' : `${many(r.json.left_out, 'saved source')} ${r.json.left_out === 1 ? 'isn’t' : 'aren’t'} cited, so ${r.json.left_out === 1 ? 'it’s' : 'they’re'} left out of the references. List ${r.json.left_out === 1 ? 'it' : 'them'} anyway`) : null,
           ...r.json.parts.flatMap((p) => { const heads = []; if (p.chapter !== chapter) { chapter = p.chapter; heads.push(h('h3', { text: chapter })); }
             const sec = h('div', { class: 'rw-sec' + (out.has(p.id) ? ' is-out' : '') }, h('label', { class: 'in-check' }, h('input', { type: 'checkbox', checked: !out.has(p.id), onchange: (ev) => { ev.target.checked ? out.delete(p.id) : out.add(p.id); sec.classList.toggle('is-out', !ev.target.checked); } }), h('b', { text: p.title || p.chapter })),
-              h('div', { class: 'rw-body' }, ...p.blocks.flatMap(block), [...new Map(p.blocks.map((b) => [b.from + (b.data || ''), b])).values()].filter((b) => b.type !== 'gap').map(from)));
+              h('div', { class: 'rw-body' }, ...p.blocks.flatMap(block), [...new Map(p.blocks.map((b) => [b.from + (b.data || ''), b])).values()].filter((b) => b.type !== 'gap' && b.type !== 'check').map(from)));
             return [...heads, sec]; }),
           h('button', { class: 'kz-btn', type: 'button', onclick: (ev) => get(ev, k) }, 'Download in Word')));
         paper.scrollIntoView({ block: 'start' });
