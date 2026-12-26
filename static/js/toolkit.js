@@ -1,4 +1,4 @@
-/* Home page tab lists ("From questionnaire to Chapter 4", "Everything else in Omixa Pro"). Plays through the features by itself while it is on
+/* Home page tab lists ("From your topic to your finished report", "Everything else in Omixa Pro"). Plays through the features by itself while it is on
    screen (a thin bar under the current one shows the time left) and stops for good once the visitor picks one.
    Arrow keys move between tabs. */
 [].forEach.call(document.querySelectorAll('[data-tk]'), function (body) {

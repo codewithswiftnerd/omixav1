@@ -165,7 +165,7 @@ def test_contact_details_are_shown_with_all_three_profiles(client):
 def test_home_h1_names_the_product_category(client):
     h = client.get("/").get_data(as_text=True)
     h1 = re.sub(r"<[^>]+>", "", re.search(r"<h1.*?</h1>", h, re.S).group(0))
-    assert "CSV" in h1 and "Excel" in h1
+    assert "research project" in h1
     low = h.lower()
     assert "instantly" not in low.split("</h1>")[0].split("<h1")[-1]   # unverifiable speed claim removed from the hero
     assert " ai " not in re.sub(r"<[^>]+>", " ", low)                  # not positioned as an AI product

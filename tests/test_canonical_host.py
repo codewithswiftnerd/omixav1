@@ -132,7 +132,7 @@ class MetadataTests(Base):
     def test_homepage_title_description_og_theme_and_icons(self):
         html = self.get("/").get_data(as_text=True)
         self.assertEqual(len(re.findall(r"<title>", html)), 1)
-        self.assertIn("<title>Omixa: Clean CSV and Excel Files, Check Data Quality</title>", html)
+        self.assertIn("<title>Omixa: Research Projects, Questionnaires and Data Cleaning</title>", html)
         self.assertEqual(len(re.findall(r'<meta name="description"', html)), 1)
         self.assertEqual(len(re.findall(r'rel="canonical"', html)), 1)
         self.assertIn('<meta name="theme-color" content="#381593">', html)

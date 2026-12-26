@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Omixa: Clean CSV and Excel Files, Check Data Quality{% endblock %}
-{% block description %}Clean messy CSV and Excel files. Omixa finds duplicates and inconsistent formats, fixes what is safe, flags the rest, and reports data quality. Free, no account needed.{% endblock %}
+{% block title %}Omixa: Research Projects, Questionnaires and Data Cleaning{% endblock %}
+{% block description %}Plan your study, find published work, build your questionnaire, clean CSV and Excel files, run the analysis and write your report, all in one place. Free to start.{% endblock %}
 
 {% block page %}
 {# ---------- Opening splash (once per session; js/splash.js). Messy spreadsheet values tidy themselves
@@ -66,21 +66,17 @@
   {# ---------- Hero + upload ---------- #}
   <section class="hero-wrap kz-hero">
     <div class="hero-copy kz-hero-copy">
-      <h1><span class="w">Clean</span> <span class="w">messy</span> <span class="w">CSV</span> <span class="w">and</span> <span class="w">Excel</span> <span class="w">files</span> <span class="w">you</span> <span class="w">can</span> <span class="w ">trust</span></h1>
-      <p class="lead">Mixed-up spellings, dates in four styles and the same person entered twice, sorted in one go. Then Omixa keeps your Google Form and Kobo replies clean as they arrive, answers questions about your data in plain English, and builds your Chapter 4 tables.</p>
+      <h1><span class="w">Your</span> <span class="w">whole</span> <span class="w">research</span> <span class="w">project,</span> <span class="w">in</span> <span class="w">one</span> <span class="w">place</span></h1>
+      <p class="lead">Plan your study, find papers to cite, collect answers, clean them, run the right test and write it all up in Omixa. If all you have is a messy CSV or Excel file, you can clean it free without an account.</p>
       <div class="kz-hero-cta">
-        <a class="kz-btn kz-btn-lg" href="#uploadCard" id="heroUpload">Upload a file</a>
-        <a class="kz-btn kz-btn-soft kz-btn-lg" href="#pro">See what it can do</a>
+        <a class="kz-btn kz-btn-lg" href="/research">Start a project</a>
+        <a class="kz-btn kz-btn-soft kz-btn-lg" href="#uploadCard" id="heroUpload">Clean a file</a>
       </div>
-      <p class="hero-small">Works with CSV, XLSX and XLS files. We delete your upload after {{ ttl_minutes }} minutes.</p>
+      <p class="hero-small">For CSV, XLSX and XLS files. We delete your upload after {{ ttl_minutes }} minutes.</p>
     </div>
 
-    {# Decorative preview: a small example sheet that cleans itself (built by js/interactive.js; example data, not the visitor's) #}
-    <div class="hero-art" data-scene>
-      <svg data-depth="110" class="squiggle sq-hero" viewBox="0 0 220 160" aria-hidden="true"><path d="M8 40c40-30 90-20 80 30s-60 40-40 0 90-60 140 10"/></svg>
-      <span class="dots dots-h1" data-depth="70" aria-hidden="true"></span><span class="dots dots-h2" data-depth="-60" aria-hidden="true"></span>
-      <div class="live-demo" id="liveDemo"></div>
-      <img data-depth="-170" class="hero-card" src="{{ url_for('static', filename='img/showcase/live-form.webp') }}" alt="" width="640" height="618" aria-hidden="true">
+    <div class="hero-art">
+      <img class="person person-hero" src="/photos/hero.jpg" alt="A smiling student carrying a backpack and books" width="1100" height="1200" fetchpriority="high">
     </div>
 
     <div class="tool-card kz-quote-bar">
@@ -335,19 +331,46 @@
     <section class="kz-sec tk jr" id="journey" aria-labelledby="jrTitle">
       <div class="kz-wrap">
         <div class="tk-head">
-          <h2 id="jrTitle">From questionnaire to Chapter 4</h2>
-          <p class="muted">Most projects go through the same four steps. Omixa covers all of them, so your data never has to leave.</p>
+          <h2 id="jrTitle">From your topic to your finished report</h2>
+          <p class="muted">Do the whole thing here or just the part you need. What you put in at one step is there for the next.</p>
         </div>
         <div class="tk-body" data-tk>
-          <div class="tk-list" role="tablist" aria-label="The four steps">
-            <button type="button" role="tab" class="tk-tab" id="jr-t1" aria-controls="jr-p1" aria-selected="true"><b>Ask</b><span>Build and share your questionnaire</span></button>
+          <div class="tk-list" role="tablist" aria-label="The steps of a project">
+            <button type="button" role="tab" class="tk-tab" id="jr-t5" aria-controls="jr-p5" aria-selected="true"><b>Plan</b><span>Set your objectives and method</span></button>
+            <button type="button" role="tab" class="tk-tab" id="jr-t6" aria-controls="jr-p6" aria-selected="false" tabindex="-1"><b>Read</b><span>Find papers and keep the references</span></button>
+            <button type="button" role="tab" class="tk-tab" id="jr-t1" aria-controls="jr-p1" aria-selected="false" tabindex="-1"><b>Ask</b><span>Build and share your questionnaire</span></button>
             <button type="button" role="tab" class="tk-tab" id="jr-t2" aria-controls="jr-p2" aria-selected="false" tabindex="-1"><b>Clean</b><span>Fix the answers in one go</span></button>
             <button type="button" role="tab" class="tk-tab" id="jr-t3" aria-controls="jr-p3" aria-selected="false" tabindex="-1"><b>Analyse</b><span>Run the tests, read what they mean</span></button>
+            <button type="button" role="tab" class="tk-tab" id="jr-t7" aria-controls="jr-p7" aria-selected="false" tabindex="-1"><b>Write</b><span>Draft each chapter, download it in Word</span></button>
             <button type="button" role="tab" class="tk-tab" id="jr-t4" aria-controls="jr-p4" aria-selected="false" tabindex="-1"><b>Learn</b><span>Short courses for the hard parts</span></button>
           </div>
 
           <div class="tk-stage">
-            <div class="tk-panel is-on" role="tabpanel" id="jr-p1" aria-labelledby="jr-t1">
+            <div class="tk-panel is-on" role="tabpanel" id="jr-p5" aria-labelledby="jr-t5">
+              <p class="tk-say">Put down your topic, objectives, variables and sample. Omixa shows the steps left for your kind of study and tells you when something is missing. Your supervisor can follow along and comment.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-ptitle">Study habits and CGPA</div>
+                <div class="tk-rule"><span>Objectives</span><b>Two written</b><i class="tk-pass">saved</i></div>
+                <div class="tk-rule"><span>Sample</span><b>150 students, by Yamane’s formula</b><i class="tk-pass">worked out</i></div>
+                <div class="tk-rule"><span>Ethics</span><b>Approval number</b><i class="tk-fail">still needed</i></div>
+                <div class="tk-foot"><span>Next: build your questionnaire</span><span class="tk-btn">Open study design</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="/research">Start a project</a>
+            </div>
+
+            <div class="tk-panel" role="tabpanel" id="jr-p6" aria-labelledby="jr-t6" hidden>
+              <p class="tk-say">Search Crossref, PubMed and open-access journals from inside your project. Save what you’ll use, write notes beside it, and the reference list is made for you in APA, Harvard, Vancouver and more.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-ptitle">Search: malaria and mosquito nets</div>
+                <div class="tk-rule"><span>Saved</span><b>Journal article, 2021</b><i class="tk-pass">read</i></div>
+                <div class="tk-rule"><span>Saved</span><b>Journal article, 2019</b><i class="tk-pass">notes added</i></div>
+                <div class="tk-rule"><span>Data</span><b>Survey data shared by other researchers</b><i class="tk-pass">can be added</i></div>
+                <div class="tk-foot"><span>Reference style: APA 7</span><span class="tk-btn">Copy references</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="/research">Find papers</a>
+            </div>
+
+            <div class="tk-panel" role="tabpanel" id="jr-p1" aria-labelledby="jr-t1" hidden>
               <p class="tk-say">Build your questionnaire here, drop one link in your class group and watch the answers come in. Skip logic, pages, a QR code and an SPSS file of the answers are all free.</p>
               <div class="tk-card" aria-hidden="true">
                 <div class="tk-ptitle">Study habits survey</div>
@@ -383,6 +406,18 @@
               <a class="kz-btn tk-cta" href="/research">Start a project</a>
             </div>
 
+            <div class="tk-panel" role="tabpanel" id="jr-p7" aria-labelledby="jr-t7" hidden>
+              <p class="tk-say">Write section by section with your results and sources close by. It saves as you type. Change an objective and Omixa points to the sections you should read again. The proposal and method chapter download in Word for free; the results chapter and full report need Pro.</p>
+              <div class="tk-card" aria-hidden="true">
+                <div class="tk-ptitle">Full report</div>
+                <div class="tk-rule"><span>Chapter 1</span><b>Background</b><i class="tk-pass">312 words</i></div>
+                <div class="tk-rule"><span>Chapter 3</span><b>Population and sample</b><i class="tk-pass">filled in</i></div>
+                <div class="tk-rule"><span>Chapter 5</span><b>Discussion</b><i class="tk-fail">read again</i></div>
+                <div class="tk-foot"><span>Saved a moment ago</span><span class="tk-btn">Download in Word</span></div>
+              </div>
+              <a class="kz-btn tk-cta" href="/research">Start writing</a>
+            </div>
+
             <div class="tk-panel" role="tabpanel" id="jr-p4" aria-labelledby="jr-t4" hidden>
               <p class="tk-say">Short courses on the parts people get stuck on: levels of measurement, choosing a test, setting up SPSS, writing Chapter 4. Quizzes as you go and a certificate at the end.</p>
               <div class="tk-card" aria-hidden="true">
@@ -402,11 +437,8 @@
 
     <section class="kz-sec feat" id="pro" aria-label="Omixa Pro">
       <div class="kz-wrap feat-row" data-scene>
-        <div class="feat-media feat-media-stack">
-          <svg data-depth="90" class="squiggle sq-a" viewBox="0 0 220 160" aria-hidden="true"><path d="M8 120c30-70 80-95 110-60s-10 70-40 40 20-90 80-80 50 50 50 50"/></svg>
-          <span class="dots dots-a" data-depth="55" aria-hidden="true"></span>
-          <img data-m="0,150,0,.92,0" data-depth="-50" class="shot shot-main" src="{{ url_for('static', filename='img/showcase/thesis.webp') }}" alt="Omixa thesis pack: Chapter 4 frequency tables built from a cleaned survey" width="640" height="1083" loading="lazy">
-          <img data-m="70,90,16,.5,.3" data-depth="-120" class="shot shot-float" src="{{ url_for('static', filename='img/showcase/certificate.webp') }}" alt="Omixa cleaning certificate with a verification code" width="560" height="659" loading="lazy">
+        <div class="feat-media">
+          <img class="person" data-m="0,60,0,1,0" src="/photos/results.jpg" alt="A young man with a laptop, looking surprised and happy" width="1100" height="1100" loading="lazy">
         </div>
         <div class="feat-copy">
                     <h2>Your Chapter 4, mostly done</h2>
@@ -424,10 +456,7 @@
           <a class="pill-btn" data-m="0,40,0,1,.25" href="/connect">Connect a form</a>
         </div>
         <div class="feat-media">
-          <svg data-depth="90" class="squiggle sq-b" viewBox="0 0 220 160" aria-hidden="true"><path d="M10 30c40 10 60 60 30 90s-30-50 20-60 90 40 150 10"/></svg>
-          <span class="dots dots-b" data-depth="55" aria-hidden="true"></span>
-          <div class="phone-frame" data-m="0,240,0,1,0" data-depth="-60"><img src="{{ url_for('static', filename='img/showcase/review.webp') }}" alt="Omixa review screen on a phone: data health 75 and what was found" width="620" height="1230" loading="lazy"></div>
-          <img data-m="-150,50,-16,.6,.25" data-depth="-130" class="shot shot-side" src="{{ url_for('static', filename='img/showcase/live-form.webp') }}" alt="A connected Google Form in Omixa with its data health score" width="640" height="618" loading="lazy">
+          <img class="person" data-m="0,60,0,1,0" src="/photos/forms.jpg" alt="A man smiling at his laptop in an office in Lagos" width="1100" height="1100" loading="lazy">
         </div>
       </div>
     </section>
@@ -557,6 +586,8 @@
             <p>One tap cleans it. Download the tidy copy and see exactly what changed.</p>
           </li>
         </ol>
+        {# a small example sheet that cleans itself (js/interactive.js; example data, not the visitor's) #}
+        <div class="live-demo" id="liveDemo"></div>
       </div>
     </section>
 
@@ -596,7 +627,7 @@
           <div><h2 id="whoTitle">Who we built it for</h2></div>
         </div>
         <div class="notes" data-scene>
-          <article class="note note-y" data-m="300,160,32,.5,0" data-depth="-20"><span class="note-pin" aria-hidden="true"></span><h3>Final-year students</h3><p>Clean your questionnaire responses, then get Chapter 4 tables and a certificate your supervisor can check.</p></article>
+          <article class="note note-y" data-m="300,160,32,.5,0" data-depth="-20"><span class="note-pin" aria-hidden="true"></span><h3>Final-year students</h3><p>Take your project from topic to finished report, with your supervisor’s comments kept beside your work.</p></article>
           <article class="note note-m" data-m="200,-90,-26,.5,.1" data-depth="-45"><span class="note-pin" aria-hidden="true"></span><h3>NGOs &amp; field teams</h3><p>KoboToolbox and Google Form responses are cleaned as they arrive, the same way every time.</p></article>
           <article class="note note-p" data-m="110,180,24,.5,.2" data-depth="-10"><span class="note-pin" aria-hidden="true"></span><h3>Researchers &amp; analysts</h3><p>Same rules, same result, every file. Export straight to SPSS or Stata with a codebook.</p></article>
           <article class="note note-l" data-m="40,-70,-20,.5,.3" data-depth="-35"><span class="note-pin" aria-hidden="true"></span><h3>Small businesses</h3><p>Tidy customer lists: names, +234 phone numbers and emails, all written one way.</p></article>
@@ -668,6 +699,8 @@
           <p class="muted">Can't find what you need? <a href="/contact">Send us a message</a> and we'll reply by email.</p>
         </div>
         <div class="faq-card" data-scene>
+        <details class="faq-item" data-m="0,60,0,1,0.00"><summary>Is Omixa only for cleaning files?</summary><p>No. You can also plan a study, search for published work, build questionnaires, run statistical tests, write your chapters and take short courses. Use one part by itself, or keep a whole project in one place.</p></details>
+        <details class="faq-item" data-m="0,60,0,1,0.00"><summary>Will Omixa write my project for me?</summary><p>No. It fills in what you’ve already recorded, such as your objectives, your sample and your results, and marks what’s still missing. The background, the discussion and the conclusion are yours to write. It never makes up a source or a result.</p></details>
         <details class="faq-item" data-m="0,60,0,1,0.00"><summary>What files can I upload?</summary><p>CSV, XLSX and XLS files, up to {{ free_mb }} MB on Free and {{ pro_mb }} MB with Omixa Pro. Macro-enabled workbooks (.xlsm) and other formats are rejected. Files with more than {{ max_rows }} rows or {{ max_cells }} cells are not processed.</p></details>
         <details class="faq-item" data-m="0,60,0,1,0.07"><summary>Do I need an account?</summary><p><strong>Free cleaning: no.</strong> Upload, clean, preview and download without signing up. <strong>Omixa Pro: yes.</strong> Pro features need an account because they are tied to your subscription: batch processing, Quality Profiles, saved processing history and professional (PDF) reports. These checks are made on our servers.</p></details>
         <details class="faq-item" data-m="0,60,0,1,0.14"><summary>Can I clean several files at once?</summary><p>Yes, with Omixa Pro. Batch processing cleans up to {{ batch_files }} files per batch. Each file is cleaned, scored and reported separately, and one failed file does not stop the others. Free accounts clean one file at a time.</p></details>
@@ -683,9 +716,10 @@
     <section class="close-cta" aria-label="Get started" data-scene>
       <span class="geo geo-circle" data-depth="-160" aria-hidden="true"></span><span class="geo geo-tri" data-depth="140" aria-hidden="true"></span>
       <div class="close-inner">
-        <h2>Stop cleaning spreadsheets by hand</h2>
-        <p data-m="0,30,0,1,.15">Your next file can be clean in seconds. Free to try, one file at a time.</p>
-        <a class="pill-btn pill-btn-violet" data-m="0,30,0,.85,.28" href="#tool" id="ctaTop">Clean a file</a>
+        <h2>Start with whatever you have</h2>
+        <p data-m="0,30,0,1,.15">A topic, a questionnaire or a messy spreadsheet. It’s free to begin with any of them.</p>
+        <a class="pill-btn pill-btn-violet" data-m="0,30,0,.85,.28" href="/research">Start a project</a>
+        <a class="pill-btn pill-btn-line" data-m="0,30,0,.85,.34" href="#tool" id="ctaTop">Clean a file</a>
       </div>
     </section>
   </div>

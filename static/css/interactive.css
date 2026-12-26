@@ -99,14 +99,6 @@ body.has-file .live-demo { display: none; }
 /* ---------- Confetti ---------- */
 .confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 85; pointer-events: none; }
 
-/* ---------- Landing steps: a line that draws as the section scrolls into view ---------- */
-@media (min-width: 761px) {
-  html.i-ready .steps3 { position: relative; }
-  html.i-ready .steps3::before, html.i-ready .steps3::after { content: ""; position: absolute; left: calc((100% - 40px) / 6); right: calc((100% - 40px) / 6); top: 19px; height: 2px; border-radius: 2px; z-index: 1; pointer-events: none; }
-  html.i-ready .steps3::before { background: var(--omixa-violet-light); }
-  html.i-ready .steps3::after { background: var(--omixa-indigo); transform-origin: left center; transform: scaleX(var(--p, 0)); }
-}
-
 /* ---------- Brand mark ---------- */
 
 /* ============================================================
@@ -121,7 +113,6 @@ body.has-file .live-demo { display: none; }
 
   .drop-veil.on .drop-veil-card { animation: i-veil-card 240ms var(--i-ease) backwards; }
 
-  .steps3::after { transition: transform 120ms linear; }
 }
 
 @media (prefers-reduced-motion: reduce) {

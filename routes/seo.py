@@ -81,7 +81,7 @@ def structured_data(path: str) -> list[dict] | None:
         {"@context": "https://schema.org", "@type": "WebSite", "name": "Omixa", "url": f"{origin}/"},
         {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Omixa",
          "url": f"{origin}/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web browser",
-         "description": "Web app that cleans CSV and Excel files and reports on data quality.",
+         "description": "Web app for planning a study, finding published work, building questionnaires, cleaning CSV and Excel files, running statistical tests and writing the report.",
          "featureList": list(SOFTWARE_FEATURES),
          "offers": {"@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD"}},
     ]

@@ -51,6 +51,25 @@ def landing():
     return render_template("landing.html", **product_facts())
 
 
+_STAND_IN = {"hero": "live-form", "results": "thesis", "forms": "review"}      # shown if a photo can't be fetched
+
+
+@pages_bp.get("/photos/<name>.jpg")
+def photo(name):
+    from flask import abort, redirect, send_file, url_for
+    from utils import photos
+    if name not in photos.PHOTOS:
+        abort(404)
+    where = photos.path(name)
+    if where is None:
+        r = redirect(url_for("static", filename=f"img/showcase/{_STAND_IN[name]}.webp"))
+        r.headers["Cache-Control"] = "no-store"
+        return r
+    r = send_file(where, mimetype="image/jpeg", conditional=True)
+    r.headers["Cache-Control"] = "public, max-age=604800"
+    return r
+
+
 @pages_bp.get("/batch")
 def batch():
     """Server-rendered: Free/anonymous visitors get the upgrade state and NO upload UI at all."""

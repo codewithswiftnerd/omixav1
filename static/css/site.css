@@ -842,12 +842,10 @@ body.has-file .kz-hero .hero-copy { margin-bottom: 28px; }
 .kz-flow .step3.lit .step3-num.kz-flow-n { background: var(--omixa-indigo); color: var(--white); box-shadow: 0 0 0 6px var(--kz-bg), 0 10px 20px rgba(56, 21, 147, 0.25); }
 .kz-flow .step3 h3 { font-size: 1.2rem; }
 .kz-flow .step3 p { color: var(--kz-mute); }
-html.i-ready .steps3.kz-flow::before, html.i-ready .steps3.kz-flow::after { top: 21px; }
 @media (max-width: 640px) {
   .steps3.kz-flow { row-gap: 18px; padding-top: 0; }
   .kz-flow .step3 { display: grid; grid-template-columns: 44px 1fr; column-gap: 16px; text-align: left; padding: 20px; }
   .kz-flow .step3-num.kz-flow-n { margin: 0; grid-row: 1 / span 2; }
-  html.i-ready .steps3.kz-flow::before, html.i-ready .steps3.kz-flow::after { display: none; }
 }
 
 /* ---------- quality: dark split ---------- */
@@ -2095,3 +2093,13 @@ html.intro-reveal .tool-page { animation: inReveal .8s cubic-bezier(.2, .8, .2, 
 
 /* Anything marked hidden stays hidden, whatever display a class gives it. */
 [hidden] { display: none !important; }
+
+/* home: photos of people, and the example sheet under the three steps */
+.person { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: center 25%; border-radius: 28px; background: var(--omixa-violet-light); }
+.person-hero { aspect-ratio: 11 / 12; }
+.kz-flow .step3 .step3-num.kz-flow-n { background: var(--omixa-indigo); color: var(--white); }
+#how-it-works .live-demo { max-width: 760px; margin: 28px auto 0; border-radius: 18px; }
+.pill-btn-line { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); margin-left: 8px; }
+.pill-btn-line:hover { background: rgba(255, 255, 255, .12); }
+@media (min-width: 1080px) { .kz-hero > .hero-art { padding: 0; } .person-hero { max-height: 620px; } .jr .tk-tab { padding-top: 10px; padding-bottom: 12px; } }
+@media (max-width: 1079px) { .hero-art { width: 100%; max-width: 560px; margin: 4px auto 24px; } body.has-file .hero-art { display: none; } .person-hero { aspect-ratio: 1; } }
