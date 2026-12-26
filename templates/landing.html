@@ -76,7 +76,7 @@
     </div>
 
     <div class="hero-art">
-      <img class="person person-hero{{ '' if pictures.hero.own else ' person-product' }}" src="{{ url_for('static', filename=pictures.hero.file) }}" alt="{{ 'A student smiling with a laptop and folders' if pictures.hero.own else 'A connected Google Form in Omixa with its data health score' }}" fetchpriority="high">
+      <img class="person person-hero{{ '' if pictures.hero.own else ' person-product' }}" src="{{ url_for('static', filename=pictures.hero.file) }}" alt="{{ 'A smiling student on campus holding a laptop and folders' if pictures.hero.own else 'A connected Google Form in Omixa with its data health score' }}" fetchpriority="high">
     </div>
 
     <div class="tool-card kz-quote-bar">
@@ -438,7 +438,7 @@
     <section class="kz-sec feat" id="pro" aria-label="Omixa Pro">
       <div class="kz-wrap feat-row" data-scene>
         <div class="feat-media">
-          <img class="person{{ '' if pictures.results.own else ' person-product' }}" data-m="0,60,0,1,0" src="{{ url_for('static', filename=pictures.results.file) }}" alt="{{ 'A student looking happily surprised at a laptop' if pictures.results.own else 'Omixa thesis pack: Chapter 4 frequency tables built from a cleaned survey' }}" loading="lazy">
+          <img class="person{{ '' if pictures.results.own else ' person-product' }}" data-m="0,60,0,1,0" src="{{ url_for('static', filename=pictures.results.file) }}" alt="{{ 'A student at his desk, happily surprised by what is on his laptop' if pictures.results.own else 'Omixa thesis pack: Chapter 4 frequency tables built from a cleaned survey' }}" loading="lazy">
         </div>
         <div class="feat-copy">
                     <h2>Your Chapter 4, mostly done</h2>
@@ -456,7 +456,7 @@
           <a class="pill-btn" data-m="0,40,0,1,.25" href="/connect">Connect a form</a>
         </div>
         <div class="feat-media">
-          <img class="person{{ '' if pictures.forms.own else ' person-product' }}" data-m="0,60,0,1,0" src="{{ url_for('static', filename=pictures.forms.file) }}" alt="{{ 'A man smiling at his laptop in an office' if pictures.forms.own else 'Omixa review screen: data health and what was found' }}" loading="lazy">
+          <img class="person{{ '' if pictures.forms.own else ' person-product' }}" data-m="0,60,0,1,0" src="{{ url_for('static', filename=pictures.forms.file) }}" alt="{{ 'A man in a small office, smiling at his laptop' if pictures.forms.own else 'Omixa review screen: data health and what was found' }}" loading="lazy">
         </div>
       </div>
     </section>
