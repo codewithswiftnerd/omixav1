@@ -69,7 +69,7 @@ def test_urbanist_is_the_only_font():
     for t in (ROOT / "templates").rglob("*.html"):
         assert "font-family" not in t.read_text(), f"{t.name}: inline font-family"
     base = (ROOT / "templates/base.html").read_text()
-    assert "family=Urbanist" in base and "Roboto" not in base
+    assert "css/fonts.css" in base and "Roboto" not in base
 
 
 def test_form_controls_and_code_inherit_urbanist():

@@ -1,8 +1,9 @@
 import json
+import os
 
 from flask import Blueprint, render_template
 
-from config import Config
+from config import BASE_DIR, Config
 
 pages_bp = Blueprint("pages", __name__)
 
@@ -23,6 +24,7 @@ def product_facts() -> dict:
     """ONE place the marketing pages read their numbers from, so FAQ/pricing/batch copy can never
     drift from what the backend enforces."""
     return {
+        "pictures": _pictures(),
         "free_mb": _lim("data.file_mb", "free"), "pro_mb": _lim("data.file_mb", "pro"),
         "ttl_minutes": max(1, Config.JOB_TTL_SECONDS // 60),
         "batch_hours": round(Config.BATCH_RETENTION_SECONDS / 3600, 1),
@@ -45,29 +47,23 @@ def _remember_invite():
         session["ref"] = code
 
 
+# Homepage pictures: save your own as static/img/people/<name>.jpg (or .png, .webp). Until then a picture of the product shows.
+_PICTURES = {"hero": "live-form", "results": "thesis", "forms": "review"}
+
+
+def _pictures() -> dict:
+    out = {}
+    for name, product in _PICTURES.items():
+        own = next((f"img/people/{name}{e}" for e in (".webp", ".jpg", ".jpeg", ".png")
+                    if os.path.isfile(os.path.join(BASE_DIR, "static", "img", "people", name + e))), None)
+        out[name] = {"file": own or f"img/showcase/{product}.webp", "own": bool(own)}
+    return out
+
+
 @pages_bp.get("/")
 def landing():
     _remember_invite()
     return render_template("landing.html", **product_facts())
-
-
-_STAND_IN = {"hero": "live-form", "results": "thesis", "forms": "review"}      # shown if a photo can't be fetched
-
-
-@pages_bp.get("/photos/<name>.jpg")
-def photo(name):
-    from flask import abort, redirect, send_file, url_for
-    from utils import photos
-    if name not in photos.PHOTOS:
-        abort(404)
-    where = photos.path(name)
-    if where is None:
-        r = redirect(url_for("static", filename=f"img/showcase/{_STAND_IN[name]}.webp"))
-        r.headers["Cache-Control"] = "no-store"
-        return r
-    r = send_file(where, mimetype="image/jpeg", conditional=True)
-    r.headers["Cache-Control"] = "public, max-age=604800"
-    return r
 
 
 @pages_bp.get("/batch")

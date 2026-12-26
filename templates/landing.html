@@ -76,7 +76,7 @@
     </div>
 
     <div class="hero-art">
-      <img class="person person-hero" src="/photos/hero.jpg" alt="A smiling student carrying a backpack and books" width="1100" height="1200" fetchpriority="high">
+      <img class="person person-hero{{ '' if pictures.hero.own else ' person-product' }}" src="{{ url_for('static', filename=pictures.hero.file) }}" alt="{{ 'A student smiling with a laptop and folders' if pictures.hero.own else 'A connected Google Form in Omixa with its data health score' }}" fetchpriority="high">
     </div>
 
     <div class="tool-card kz-quote-bar">
@@ -438,7 +438,7 @@
     <section class="kz-sec feat" id="pro" aria-label="Omixa Pro">
       <div class="kz-wrap feat-row" data-scene>
         <div class="feat-media">
-          <img class="person" data-m="0,60,0,1,0" src="/photos/results.jpg" alt="A young man with a laptop, looking surprised and happy" width="1100" height="1100" loading="lazy">
+          <img class="person{{ '' if pictures.results.own else ' person-product' }}" data-m="0,60,0,1,0" src="{{ url_for('static', filename=pictures.results.file) }}" alt="{{ 'A student looking happily surprised at a laptop' if pictures.results.own else 'Omixa thesis pack: Chapter 4 frequency tables built from a cleaned survey' }}" loading="lazy">
         </div>
         <div class="feat-copy">
                     <h2>Your Chapter 4, mostly done</h2>
@@ -456,7 +456,7 @@
           <a class="pill-btn" data-m="0,40,0,1,.25" href="/connect">Connect a form</a>
         </div>
         <div class="feat-media">
-          <img class="person" data-m="0,60,0,1,0" src="/photos/forms.jpg" alt="A man smiling at his laptop in an office in Lagos" width="1100" height="1100" loading="lazy">
+          <img class="person{{ '' if pictures.forms.own else ' person-product' }}" data-m="0,60,0,1,0" src="{{ url_for('static', filename=pictures.forms.file) }}" alt="{{ 'A man smiling at his laptop in an office' if pictures.forms.own else 'Omixa review screen: data health and what was found' }}" loading="lazy">
         </div>
       </div>
     </section>
@@ -466,7 +466,7 @@
         <div class="feat-media">
           <svg data-depth="90" class="squiggle sq-c" viewBox="0 0 220 160" aria-hidden="true"><path d="M200 140c-40-10-70-50-40-80s60 20 10 40-100-30-160-10"/></svg>
           <span class="dots dots-c" data-depth="55" aria-hidden="true"></span>
-          <img data-m="0,150,0,.92,0" data-depth="-50" class="shot shot-main" src="{{ url_for('static', filename='img/showcase/ask.webp') }}" alt="Ask your data in Omixa: a plain-English question answered with an exact count" width="640" height="944" loading="lazy">
+          <img data-m="0,150,0,.92,0" data-depth="-50" class="shot shot-main" src="{{ url_for('static', filename='img/showcase/ask.webp') }}" alt="Ask your data in Omixa: a plain-English question answered with an exact count" width="640" height="1089" loading="lazy">
         </div>
         <div class="feat-copy">
                     <h2>Just ask your data</h2>
@@ -535,7 +535,7 @@
 
             <div class="tk-panel" role="tabpanel" id="tk-p4" aria-labelledby="tk-t4" hidden>
               <p class="tk-say">A one-page record of what Omixa changed, with before and after scores and a code anyone can check. Supervisors and donors like this one.</p>
-              <div class="tk-card tk-shot" aria-hidden="true"><img src="{{ url_for('static', filename='img/showcase/certificate.webp') }}" alt="" width="560" height="659" loading="lazy"></div>
+              <div class="tk-card tk-shot" aria-hidden="true"><img src="{{ url_for('static', filename='img/showcase/certificate.webp') }}" alt="" width="560" height="800" loading="lazy"></div>
             </div>
 
             <div class="tk-panel" role="tabpanel" id="tk-p5" aria-labelledby="tk-t5" hidden>
