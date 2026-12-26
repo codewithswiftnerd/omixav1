@@ -139,3 +139,7 @@ Saving the same work twice is refused, also when it was typed by hand first; the
 - `research_sources.theme`; `research_events.meta.change` (before and after, cut at 300 characters)
 
 No migration. Older code ignores the new fields; it would show the formatting marks and `[@...]` in text written in the new editor.
+
+## Dataset search
+
+DataCite, Zenodo and Harvard Dataverse are asked together, for at most 22 seconds (`WAIT` in `scholar.py`). Whatever has answered by then is shown, so one being down or slow doesn't end the search. Every word is asked for first, then any of them when that finds fewer than 5. Country names count here. When one fails, the log has `scholar: <name> failed (status …)` or the kind of error.

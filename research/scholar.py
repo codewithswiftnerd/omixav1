@@ -5,6 +5,7 @@
   OpenAlex   very wide, finds free copies. Needs a free key in OMIXA_OPENALEX_KEY; skipped without one.
   DOAJ       open-access journals in every subject, with abstracts. No key. Everything in it is free to read.
   DataCite   datasets in repositories such as Zenodo, Dryad and Figshare. No key.
+  Zenodo and Harvard Dataverse are also asked directly for datasets, so one register being slow doesn't end the search.
 
 Rules:
   * Nothing is ever filled in. A field the index doesn't give stays empty.
@@ -31,8 +32,9 @@ from research import relevance
 from utils import redis_client
 
 logger = logging.getLogger(__name__)
-NAMES = {"crossref": "Crossref", "pubmed": "PubMed", "openalex": "OpenAlex", "datacite": "DataCite", "doaj": "DOAJ"}
+NAMES = {"crossref": "Crossref", "pubmed": "PubMed", "openalex": "OpenAlex", "datacite": "DataCite", "doaj": "DOAJ", "zenodo": "Zenodo", "dataverse": "Harvard Dataverse"}
 TIMEOUT = 9
+WAIT = 22                 # seconds for all the indexes together; whatever has answered by then is shown
 PER_INDEX = 20
 CACHE_SECONDS = 24 * 3600
 DOI = re.compile(r"^10\.\d{4,9}/\S{1,200}$")
@@ -109,8 +111,8 @@ def _rec(index: str, **kw) -> dict:
 
 # ---------------------------------------------------------------- the indexes
 
-def _get(url: str, params: dict | None = None):
-    r = requests.get(url, params=params, timeout=TIMEOUT, allow_redirects=False,
+def _get(url: str, params: dict | None = None, timeout: int = TIMEOUT):
+    r = requests.get(url, params=params, timeout=timeout, allow_redirects=False,
                      headers={"User-Agent": f"Omixa/1.0 (https://getomixa.com; mailto:{Config.SUPPORT_EMAIL})"})
     if r.status_code == 404:
         return None
@@ -317,14 +319,63 @@ def _datacite_item(d: dict) -> dict:
                 doi=doi(a.get("doi")), abstract=text(desc, 5000), licence=text(next((x.get("rightsIdentifier") or x.get("rights") for x in a.get("rightsList") or []), ""), 80))
 
 
+def _wide(f, ask) -> list[dict]:
+    """Datasets that mention every idea, then, when there are few, any that mention some. The ranking says which is which."""
+    groups = _all_of(f, lambda t: f'"{t}"')
+    got = ask(" AND ".join(groups)) if groups else []
+    if len(got) < 5 and len(groups) > 1:
+        try:
+            got += [r for r in ask(" OR ".join(groups)) if r["doi"] not in {x["doi"] for x in got}]
+        except Exception:
+            if not got:
+                raise
+    return got
+
+
+def _person(v) -> dict:
+    """'Ezeh, Ada' is a person. Without the comma it may be an organisation, so it's kept whole."""
+    v = text(v, 160)
+    return _name(v) if "," in v else {"family": v, "given": "", "group": True}
+
+
 def _datacite(q, f):
     years = f" AND publicationYear:[{f['from'] or 1400} TO {f['to'] or 2100}]" if f["from"] or f["to"] else ""
-    safe = " ".join(re.findall(r"[^\W_]+", q))           # their search box has its own syntax; send plain words only
-    r = _get("https://api.datacite.org/dois", {"query": f"({safe}){years}" if years else safe, "resource-type-id": "dataset", "page[size]": 60})
-    return [x for x in (_datacite_item(d) for d in r.json().get("data") or []) if x["title"]]
+    def ask(term):
+        r = _get("https://api.datacite.org/dois", {"query": f"({term}){years}", "resource-type-id": "dataset", "page[size]": 25, "disable-facets": "true"}, 14)
+        return [x for x in (_datacite_item(d) for d in (r.json().get("data") or [] if r is not None else [])) if x["title"]]
+    return _wide(f, ask)
 
 
-INDEXES = {"crossref": _crossref, "pubmed": _pubmed, "openalex": _openalex, "datacite": _datacite, "doaj": _doaj}
+def _zenodo_item(j: dict) -> dict:
+    m = j.get("metadata") or {}
+    lic = m.get("license")
+    return _rec("zenodo", title=text(m.get("title") or j.get("title")), authors=[_person(c.get("name")) for c in (m.get("creators") or [])[:60] if c.get("name")],
+                year=_year(m.get("publication_date")), publisher="Zenodo", type="dataset", doi=doi(j.get("doi") or m.get("doi")),
+                abstract=text(m.get("description"), 5000), licence=text(lic.get("id") if isinstance(lic, dict) else lic, 80))
+
+
+def _zenodo(q, f):
+    years = f" AND publication_date:[{f['from'] or 1400}-01-01 TO {f['to'] or 2100}-12-31]" if f["from"] or f["to"] else ""
+    def ask(term):
+        r = _get("https://zenodo.org/api/records", {"q": f"({term}){years}", "type": "dataset", "size": 25, "sort": "bestmatch"})
+        return [x for x in map(_zenodo_item, ((r.json().get("hits") or {}).get("hits") or []) if r is not None else []) if x["title"] and x["doi"]]
+    return _wide(f, ask)
+
+
+def _dataverse_item(d: dict) -> dict:
+    return _rec("dataverse", title=text(d.get("name")), authors=[_person(a) for a in (d.get("authors") or [])[:60] if a], year=_year(d.get("published_at")),
+                publisher=text(d.get("name_of_dataverse") or d.get("publisher") or "Harvard Dataverse", 200), type="dataset", doi=doi(d.get("global_id")), abstract=text(d.get("description"), 5000))
+
+
+def _dataverse(q, f):
+    def ask(term):
+        r = _get("https://dataverse.harvard.edu/api/search", {"q": term, "type": "dataset", "per_page": 25})
+        got = [x for x in map(_dataverse_item, ((r.json().get("data") or {}).get("items") or []) if r is not None else []) if x["title"] and x["doi"]]
+        return [x for x in got if not (f["from"] or f["to"]) or (x["year"] and (f["from"] or 0) <= x["year"] <= (f["to"] or 9999))]
+    return _wide(f, ask)
+
+
+INDEXES = {"crossref": _crossref, "pubmed": _pubmed, "openalex": _openalex, "datacite": _datacite, "doaj": _doaj, "zenodo": _zenodo, "dataverse": _dataverse}
 
 
 # ---------------------------------------------------------------- one answer from several indexes
@@ -403,27 +454,30 @@ def search(q: str, what: str = "papers", year_from=None, year_to=None, author: s
         author = journal = ""
     if len(q) < 3 and not (len(author) > 1 or len(journal) > 2):
         raise ScholarError("Type a few words to search for, or an author or journal.")
-    ideas, picked = relevance.concepts(q), relevance.pick(sense)
+    ideas, picked = relevance.concepts(q, place=what == "data"), relevance.pick(sense)
     f = {"from": _year(year_from), "to": _year(year_to), "what": what, "author": author, "journal": journal, "ideas": ideas, "sense": picked}
     if f["from"] and f["to"] and f["from"] > f["to"]:
         raise ScholarError("The first year has to come before the last one.")
-    names = (["datacite"] if f["what"] == "data" else ["crossref", "pubmed", "doaj"]) + (["openalex"] if Config.OPENALEX_KEY else [])
-    key = hashlib.sha256(json.dumps(["2", q.lower(), f, names]).encode()).hexdigest()[:32]
+    names = (["datacite", "zenodo", "dataverse"] if f["what"] == "data" else ["crossref", "pubmed", "doaj"]) + (["openalex"] if Config.OPENALEX_KEY else [])
+    key = hashlib.sha256(json.dumps(["3", q.lower(), f, names]).encode()).hexdigest()[:32]
 
     def make():
         got, failed = {}, []
-        with ThreadPoolExecutor(max_workers=len(names)) as pool:
-            jobs = {n: pool.submit(INDEXES[n], q, f) for n in names}
-            for n, j in jobs.items():
-                try:
-                    got[n] = j.result()
-                except Exception as exc:
-                    # the message can hold the full address, and with it a key: log the kind of failure only
-                    logger.warning("scholar: %s failed (%s)", n, type(exc).__name__)
-                    failed.append(NAMES[n])
+        pool, end = ThreadPoolExecutor(max_workers=len(names)), time.monotonic() + WAIT
+        jobs = {n: pool.submit(INDEXES[n], q, f) for n in names}
+        for n, j in jobs.items():
+            try:
+                got[n] = j.result(timeout=max(0.0, end - time.monotonic()))
+            except Exception as exc:
+                # the message can hold the full address, and with it a key: log the kind of failure only
+                logger.warning("scholar: %s failed (%s)", n, exc if isinstance(exc, ScholarError) else type(exc).__name__)
+                failed.append(NAMES[n])
+        pool.shutdown(wait=False, cancel_futures=True)       # a slow one isn't waited for
         if not got:
+            if what == "data":
+                raise ScholarError("None of the data libraries answered. Try again in a few minutes. If you need yearly figures for a country, use the World Bank figures.")
             raise ScholarError("The research databases aren’t answering right now. Try again in a few minutes.")
-        order = [n for n in ("openalex", "pubmed", "doaj", "crossref", "datacite") if n in got]
+        order = [n for n in ("openalex", "pubmed", "doaj", "crossref", "datacite", "zenodo", "dataverse") if n in got]
         rows = _merge([got[n] for n in order])
         if author:
             rows = [r for r in rows if relevance.author_is(r, author)]

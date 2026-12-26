@@ -77,7 +77,10 @@ def _other(w: str) -> str:
     return w[:-1] + "ies" if w.endswith("y") and w[-2:-1] not in "aeiou" else w + ("es" if w.endswith(("s", "x", "ch", "sh")) else "s")
 
 
-def concepts(q: str) -> list[dict]:
+PLACES = {"nigeria", "nigerian", "africa", "african"} & FILLER          # left out for papers, kept for datasets
+
+
+def concepts(q: str, place: bool = False) -> list[dict]:
     """[{'label', 'terms': [other names, first is what was typed], 'stems': [[...]]}], at most six, in the order typed."""
     raw = re.findall(r"[^\W_]+(?:[-’'][^\W_]+)*", _PLACE.sub(" ", q).lower())       # “at University of Port Harcourt” is where, not what
     toks = [stem(w) for w in raw]
@@ -96,7 +99,7 @@ def concepts(q: str) -> list[dict]:
             continue
         w = raw[i]
         if w not in STOP and len(w) > 1 and not any(c["key"] == toks[i] for c in out):
-            out.append({"key": toks[i], "label": w, "terms": [w, _other(w)], "stems": [words(w)], "filler": w in FILLER})
+            out.append({"key": toks[i], "label": w, "terms": [w, _other(w)], "stems": [words(w)], "filler": w in FILLER and not (place and w in PLACES)})
         i += 1
     real = [c for c in out if not c.get("filler")]
     return (real or out)[:6]

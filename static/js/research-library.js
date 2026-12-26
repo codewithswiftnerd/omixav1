@@ -17,9 +17,10 @@ window.RLibrary = (function () {
     } }, field('Topic', q), go);
     function draw(rows, n) {
       if (!rows.length) { results.replaceChildren(h('p', { class: 'in-muted', text: 'Nothing found. Try fewer or wider words, such as “malaria Nigeria”.' })); return; }
-      results.replaceChildren(h('ul', { class: 'sr-list rl-list' }, rows.slice(0, n).map((s) => {
+      results.replaceChildren(rows.some((s) => s.match && s.match.close) ? '' : h('p', { class: 'in-muted', text: 'No dataset mentions all your words. These mention some of them.' }), h('ul', { class: 'sr-list rl-list' }, rows.slice(0, n).map((s) => {
         const box = h('div', {});
         return h('li', {}, h('b', { text: s.title }), h('p', { class: 'sr-by', text: [s.authors.slice(0, 2).map((a) => a.family).join(', '), s.year, s.publisher].filter(Boolean).join(', ') }),
+          s.match && s.match.lacks.length ? h('p', { class: 'sr-by', text: `Doesn’t mention ${s.match.lacks.map((w) => `“${w}”`).join(' or ')}.` }) : null,
           s.abstract ? h('details', { class: 'sr-abs' }, h('summary', {}, 'About this data'), h('p', { text: s.abstract })) : null,
           h('div', { class: 'sr-act' }, s.can_open ? h('button', { class: 'kz-btn kz-btn-soft kz-btn-sm', type: 'button', onclick: (e) => look(e, s.doi, box) }, 'See what’s inside') : h('span', { class: 'in-muted', text: 'Download it from its own page, then upload it here' }), s.url ? out(s.url, 'Open its page') : null), box);
       })), rows.length > n ? h('button', { class: 'in-link', type: 'button', onclick: () => draw(rows, n + 6) }, 'Show more') : '');

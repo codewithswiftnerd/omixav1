@@ -59,7 +59,7 @@ def net(monkeypatch):
         calls.append((url, params))
         from urllib.parse import unquote, urlsplit
         host, path = urlsplit(url).netloc, unquote(urlsplit(url).path)
-        assert host in ("api.crossref.org", "eutils.ncbi.nlm.nih.gov", "api.openalex.org", "api.datacite.org", "doaj.org")
+        assert host in ("api.crossref.org", "eutils.ncbi.nlm.nih.gov", "api.openalex.org", "api.datacite.org", "doaj.org", "zenodo.org", "dataverse.harvard.edu")
         if host in down:
             return Reply("busy", 503)
         if host == "api.crossref.org":
@@ -71,6 +71,10 @@ def net(monkeypatch):
             if path == "/dois":
                 return Reply({"data": [DC]})
             return Reply({"data": DC}) if path.endswith("wyqes420") else Reply("no", 404)
+        if host == "zenodo.org":
+            return Reply({"hits": {"total": 1, "hits": [ZENODO]}})
+        if host == "dataverse.harvard.edu":
+            return Reply({"status": "OK", "data": {"items": [DATAVERSE]}})
         if host == "doaj.org":
             return Reply({"total": 1, "results": [DOAJ]})
         if "esearch" in path:
@@ -109,11 +113,42 @@ def test_search_joins_the_same_paper_and_survives_an_outage(net, monkeypatch):
     assert r["used"] == ["OpenAlex"] and r["results"][0]["abstract"] == "Sleep has been has" and r["results"][0]["authors"] == [{"family": "Jung", "given": "Christopher M."}]
 
 
+ZENODO = {"id": 55, "doi": "10.5281/zenodo.55", "metadata": {"title": "Malaria in Nigeria, household survey", "creators": [{"name": "Ezeh, Ada"}, {"name": "Health Unit"}],
+          "publication_date": "2021-04-02", "description": "<p>Children tested</p>", "license": {"id": "cc-by-4.0"}}}
+DATAVERSE = {"name": "Malaria clinics", "type": "dataset", "global_id": "doi:10.7910/DVN/ABC123", "description": "Visits in Ghana", "published_at": "2019-12-11T15:26:10Z", "authors": ["Mensah, K."], "name_of_dataverse": "Clinics"}
+
+
+def test_datasets_still_come_when_one_library_is_down(net):
+    calls, down = net
+    down.add("api.datacite.org")
+    r = scholar.search("malaria dominance in nigeria", what="data")
+    assert r["used"] == ["Zenodo", "Harvard Dataverse"] and r["failed"] == ["DataCite"]
+    top = r["results"][0]
+    assert top["doi"] == "10.5281/zenodo.55" and top["can_open"] and top["licence"] == "cc-by-4.0" and top["year"] == 2021
+    assert top["authors"] == [{"family": "Ezeh", "given": "Ada"}, {"family": "Health Unit", "given": "", "group": True}]
+    assert top["match"]["has"] == ["malaria", "nigeria"] and top["match"]["lacks"] == ["dominance"]             # the country counts here
+    asked = [p["q"] for u, p in calls if "zenodo" in u]
+    assert " AND " in asked[0] and " OR (" in asked[1]                                                         # every word first, then any
+    down.update(("zenodo.org", "dataverse.harvard.edu"))
+    with pytest.raises(scholar.ScholarError, match="World Bank"):
+        scholar.search("cholera nigeria", what="data")
+
+
+def test_a_slow_library_is_not_waited_for(net, monkeypatch):
+    import time
+    monkeypatch.setattr(scholar, "WAIT", .3)
+    monkeypatch.setitem(scholar.INDEXES, "datacite", lambda q, f: time.sleep(2) or [])
+    t = time.time()
+    r = scholar.search("malaria nigeria", what="data")
+    assert time.time() - t < 1.5 and r["failed"] == ["DataCite"] and r["results"]
+
+
 def test_dataset_search_and_plain_words_only(net):
     calls, _ = net
     r = scholar.search('malaria" OR nigeria:* )', what="data", year_from="2020")
-    assert r["results"][0]["type"] == "dataset" and r["results"][0]["licence"] == "cc-by" and r["used"] == ["DataCite"]
-    assert calls[0][1]["query"] == "(malaria OR nigeria) AND publicationYear:[2020 TO 2100]"
+    assert r["results"][0]["type"] == "dataset" and next(x for x in r["results"] if x["found_in"] == ["datacite"])["licence"] == "cc-by" and r["used"][0] == "DataCite"
+    asked = [p["query"] for u, p in calls if "datacite" in u]
+    assert asked[0] == '(("malaria" OR "plasmodium") AND ("nigeria" OR "nigerias")) AND publicationYear:[2020 TO 2100]'
 
 
 def test_names_registered_the_wrong_way_round():
