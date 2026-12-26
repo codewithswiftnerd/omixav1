@@ -85,7 +85,18 @@ def kobo_client(uid: str):
 
 
 def sync_one(uid: str, conn: dict, is_pro: bool, recipe: dict | None = None) -> dict:
-    """Runs one sync and returns the updated connection document (also saved)."""
+    """Runs one sync and returns the updated connection document (also saved). If the same form is already being
+    cleaned (the timer and a click at the same moment), the second one leaves it alone."""
+    from research.intake import lock
+    from research.projects import ProjectError
+    try:
+        with lock(f"sync:{uid}:{conn['id']}", "busy"):
+            return _sync_one(uid, get_store().get_doc(KIND, uid, conn["id"]) or conn, is_pro, recipe)
+    except ProjectError:
+        return {**conn, "busy": True}
+
+
+def _sync_one(uid: str, conn: dict, is_pro: bool, recipe: dict | None = None) -> dict:
     from accounts.credits import _h
     store = get_store()
     started = time.time()

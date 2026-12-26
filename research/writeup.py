@@ -2,7 +2,7 @@
 
 Three kinds of text, never mixed up:
   own     typed by the researcher here
-  record  sentences filled from what is on file: study details, sources and the researcher's notes on them, datasets,
+  record  sentences filled from what is on file: study design, sources and the researcher's notes on them, datasets,
           cleaning, saved results. If something isn't on file, the sentence isn't written.
   gap     "[To write: ...]", highlighted in the Word file, for anything only the researcher can say
 
@@ -127,7 +127,7 @@ def _aims(b: Book) -> list:
             items = [x[:1].lower() + x[1:] if k == "objectives" and x[1:2].islower() else x for x in items]
             out += [("h2", t)] + ([("record", lead)] if lead else []) + [("numbers", [_end(x) for x in items])]
         elif k != "hypotheses":
-            out += [("h2", t), ("gap", f"Add your {'objectives' if k == 'objectives' else 'research questions'} in Study details.")]
+            out += [("h2", t), ("gap", f"Add your {'objectives' if k == 'objectives' else 'research questions'} in Study design.")]
     return out
 
 
@@ -157,12 +157,12 @@ def _literature(b: Book) -> list:
     if left:
         out += [("h2", "Other studies reviewed")] + lines(left)
     if not noted:
-        out.append(("gap", "In Sources, add notes on what each study did and found. They appear here with the citation."))
+        out.append(("gap", "In Literature, add notes on what each study did and found. They appear here with the citation."))
     unread = [s for s in noted if s.get("read") != "full"]
     if unread:
         out.append(("gap", f"You haven’t marked {len(unread)} of these as read in full. Read them before you rely on them, then delete this line."))
     if any(s.get("retracted") for s in noted):
-        out.append(("gap", "At least one of these papers has been retracted. Check Sources, and don’t rely on its findings."))
+        out.append(("gap", "At least one of these papers has been retracted. Check Literature, and don’t rely on its findings."))
     return out
 
 
@@ -186,7 +186,7 @@ def _methods(b: Book, planned: bool) -> list:
     out = [("h2", "Study design")]
     kinds = {"survey": "a survey", "experiment": "an experimental design", "secondary": "existing data (secondary data analysis)", "qualitative": "a qualitative design with interviews or focus groups",
              "mixed": "a mixed design, with a survey and interviews", "review": "a review of published studies"}
-    out.append(("record", f"The study {'will use' if planned else 'used'} {kinds[s['design']]}.") if s["design"] else ("gap", "Choose the type of study in Study details."))
+    out.append(("record", f"The study {'will use' if planned else 'used'} {kinds[s['design']]}.") if s["design"] else ("gap", "Choose the type of study in Study design."))
     if s["location"]:
         out += [("h2", "Study area"), ("record", f"The study {'will take' if planned else 'took'} place in {s['location']}."), ("gap", "Describe the place: where it is, its people, and why you chose it.")]
     if s["design"] != "review":
@@ -234,7 +234,7 @@ def _methods(b: Book, planned: bool) -> list:
     if planned:
         t = spec.tests(s)
         out.append(("record", f"The data will be analysed with {_and(dict.fromkeys(x['test'][:1].lower() + x['test'][1:] if not x['test'].startswith('t-') else x['test'] for x in t))}. Results with p below .05 will be treated as statistically significant.")
-                   if t else ("own", _end(s["methods"])) if s["methods"] else ("gap", "Say which tests you will use. Study details can suggest them once you say how each variable is recorded."))
+                   if t else ("own", _end(s["methods"])) if s["methods"] else ("gap", "Say which tests you will use. Study design can suggest them once you say how each variable is recorded."))
     elif b.runs:
         e = b.runs[-1]["engine"]
         only = {r["tool"] for r in b.runs} <= {"frequencies", "reliability"}
@@ -296,6 +296,72 @@ def build(b: Book, kind: str) -> list:
     return out
 
 
+# ---------------------------------------------------------------- looking it over before it's a Word file
+
+FROM = {"Objectives of the study": "details", "Research questions": "details", "Hypotheses": "details", "Scope of the study": "details", "Study design": "details", "Study area": "details",
+        "Population and sample": "details", "Ethical considerations": "details", "Data collection": "data", "Source of data": "data", "Data preparation": "data", "Data analysis": "analyse"}
+
+
+def parts(blocks: list) -> list[dict]:
+    """The document cut into its headed parts, each with an id a person can choose to leave out."""
+    out, chapter = [], ""
+    for t, v in blocks:
+        if t == "h1":
+            chapter = v
+            out.append({"id": v, "chapter": v, "title": "", "blocks": []})
+        elif t == "refs":
+            out.append({"id": "References", "chapter": "References", "title": "", "blocks": [(t, v)]})
+        elif t == "h2":
+            out.append({"id": f"{chapter}/{v}", "chapter": chapter, "title": v, "blocks": []})
+        else:
+            out[-1]["blocks"].append((t, v))
+    return out
+
+
+def without(blocks: list, leave) -> list:
+    leave = {str(x) for x in leave or []}
+    if not leave:
+        return blocks
+    out = []
+    kept = {x["chapter"] for x in parts(blocks) if x["id"] not in leave and (x["blocks"] or x["title"])}
+    for x in parts(blocks):
+        if x["chapter"] == "References":
+            out += x["blocks"] if x["id"] not in leave else []
+            continue
+        if not x["title"] and x["chapter"] in kept:
+            out.append(("h1", x["chapter"]))
+        if x["id"] not in leave:
+            out += ([("h2", x["title"])] if x["title"] else []) + x["blocks"]
+    return out
+
+
+def preview(uid: str, pid: str, kind: str, style: str) -> dict:
+    """What the Word file will say, and where each piece comes from. Nothing is saved."""
+    if kind not in KINDS:
+        raise ProjectError("Not found.", 404)
+    b = Book(uid, pid, style)
+    out = []
+    for x in parts(build(b, kind)):
+        blocks = []
+        for t, v in x["blocks"]:
+            src = "sources" if x["chapter"] == "Literature Review" else FROM.get(x["title"])
+            if t == "run":
+                r = v["result"]
+                blocks.append({"type": "result", "title": r["title"], "columns": r["columns"], "rows": [{"cells": row} for row in r["rows"]], "text": r["reading"],
+                               "from": "analyse", "data": f"{v['dataset_name']}, version {v['version']}"})
+            elif t == "table":
+                blocks.append({"type": "result", "title": v[0], "columns": v[1], "rows": [{"cells": row} for row in v[2]], "text": "", "from": "data"})
+            elif t == "refs":
+                blocks += [{"type": "text", "text": "".join(w for w, _ in r["parts"]), "from": "sources"} for r in b.refs.values()]
+            elif t in ("list", "numbers"):
+                blocks.append({"type": t, "items": list(v), "from": src})
+            else:
+                blocks.append({"type": {"record": "text", "own": "own", "gap": "gap"}[t], "text": v, "from": "writeup" if t == "own" and src != "sources" and not FROM.get(x["title"]) else src})
+        if blocks:
+            out.append({"id": x["id"], "chapter": x["chapter"], "title": x["title"], "blocks": blocks})
+    return {"kind": kind, "title": KINDS[kind], "parts": out}
+
+
 def view(uid: str, pid: str) -> dict:
     b = Book(uid, pid, "apa")
     r = record(pid)
@@ -315,7 +381,7 @@ def cell(v, column="") -> str:
     return f"{v:,}" if isinstance(v, int) else f"{v:g}" if isinstance(v, float) else str(v)
 
 
-def to_docx(uid: str, pid: str, kind: str, style: str) -> tuple[bytes, dict]:
+def to_docx(uid: str, pid: str, kind: str, style: str, leave=()) -> tuple[bytes, dict]:
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX, WD_LINE_SPACING
     from docx.oxml import OxmlElement
@@ -324,7 +390,7 @@ def to_docx(uid: str, pid: str, kind: str, style: str) -> tuple[bytes, dict]:
     if kind not in KINDS:
         raise ProjectError("Not found.", 404)
     b = Book(uid, pid, style)
-    blocks = build(b, kind)
+    blocks = without(build(b, kind), leave)
     doc = Document()
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(21), Cm(29.7)

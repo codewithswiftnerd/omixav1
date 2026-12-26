@@ -35,20 +35,63 @@ window.RAnalyse = (function () {
       const sels = argBox.querySelectorAll('select'); if (sels[1] && sels[1].options.length > 1) sels[1].selectedIndex = 1;
     }
     ds.onchange = loadVars; tool.onchange = drawArgs;
-    const run = h('button', { class: 'kz-btn', type: 'button', onclick: async () => {
-      if (!P.tools[tool.value]) { out.replaceChildren(h('div', { class: 'in-card' }, h('p', {}, 'This test comes with Omixa Pro. Frequencies and cross-tabs are free.'), h('a', { class: 'kz-btn kz-btn-sm', href: '/pricing' }, 'See Pro'))); return; }
+    async function start(btn, id, name, args, objective) {
+      if (!P.tools[name]) { out.replaceChildren(h('div', { class: 'in-card' }, h('p', {}, 'This test comes with Omixa Pro. Frequencies and cross-tabs are free.'), h('a', { class: 'kz-btn kz-btn-sm', href: '/pricing' }, 'See Pro'))); return; }
+      btn.disabled = true; btn.textContent = 'Working…';
+      const r = await Omixa.api(`${U}/datasets/${id}/analyse`, { method: 'POST', body: { tool: name, args } }).catch(() => ({ ok: false, json: {} }));
+      btn.disabled = false; btn.textContent = 'Run it';
+      if (!r.ok) { out.replaceChildren(h('div', { class: 'in-card' }, h('p', { class: 'in-err', role: 'alert', text: r.json.error || 'Could not run that. Try again.' }))); return; }
+      let x = r.json.run;
+      if (objective && owner && !x.result.simulated) { try { x = (await post(`${U}/runs/${x.id}`, { objective })).run; } catch (ex) { /* it can be linked below */ } }
+      out.replaceChildren(result(x, true)); out.scrollIntoView({ block: 'start', behavior: 'smooth' }); changed(); loadRuns();
+    }
+    const run = h('button', { class: 'kz-btn', type: 'button', onclick: () => {
       const args = {}; argBox.querySelectorAll('select').forEach((s) => { args[s.dataset.arg] = s.value; });
       const many = argBox.querySelector('[data-many]'); if (many) args[many.dataset.many] = [...many.querySelectorAll('input:checked')].map((i) => i.value);
-      run.disabled = true;
-      const r = await Omixa.api(`${U}/datasets/${ds.value}/analyse`, { method: 'POST', body: { tool: tool.value, args } }).catch(() => ({ ok: false, json: {} }));
-      run.disabled = false;
-      if (!r.ok) { out.replaceChildren(h('div', { class: 'in-card' }, h('p', { class: 'in-err', text: r.json.error || 'Could not run that. Try again.' }))); return; }
-      out.replaceChildren(result(r.json.run)); changed(); loadRuns();
-    } }, 'Run');
-    body.append(h('section', { class: 'in-card' }, h('h2', { text: 'Run an analysis' }),
-      h('p', { class: 'in-muted', text: 'Omixa checks whether the test suits your data and explains the result in plain words. Every result is kept below. Check them with your supervisor.' }),
-      h('div', { class: 'rs-two' }, field('Dataset', ds), field('What do you want to know?', tool)), argBox, run), out, kept);
-    loadVars(); loadRuns();
+      start(run, ds.value, tool.value, args);
+    } }, 'Run it');
+
+    // ---------------------------------------------------------------- guided: say what you want to know, see a suggestion, then run it
+    const PURPOSE = { relate: 'See if things are related, or if groups differ', describe: 'Describe one thing', explain: 'See what explains an outcome', change: 'See if the same people changed', consistent: 'Check that questions measure the same thing' };
+    const ASK = { relate: ['Outcome', 'Compare it with'], describe: ['What to describe'], explain: ['Outcome', 'What might explain it'], change: ['Score before', 'Score after'], consistent: [null, 'The questions'] };
+    const gds = ds.cloneNode(true), aim = h('select', { class: 'qe-input' }, h('option', { value: '' }, 'Something else'), objectives.map((o) => h('option', { value: o }, o)));
+    const purpose = h('select', { class: 'qe-input' }, Object.entries(PURPOSE).map(([k, l]) => h('option', { value: k }, l))), pickBox = h('div', {}), idea = h('div', { role: 'status' });
+    gds.value = ds.value; let M = null, gvars = [];
+    if (objectives.length) aim.selectedIndex = 1;
+    const guess = () => { const o = M && M.objectives.find((x) => x.objective === aim.value); return o ? M.variables.filter((v) => o.vars.includes(v.name) && v.column) : []; };
+    async function loadGuide() {
+      const [a, b] = await Promise.all([Omixa.api(`${U}/datasets/${gds.value}/variables`), Omixa.api(`${U}/datasets/${gds.value}/match`)].map((p) => p.catch(() => ({ ok: false, json: {} }))));
+      gvars = a.ok ? a.json.variables.filter((v) => (v.kind !== 'identifier' && v.kind !== 'text') || v.distinct <= 30) : []; M = b.ok ? b.json : null;
+      if (!a.ok) { pickBox.replaceChildren(h('p', { class: 'in-err', text: a.json.error || 'The columns didn’t load. Reload the page to try again.' })); return; }
+      drawPick();
+    }
+    function drawPick() {
+      idea.replaceChildren();
+      const [one, more] = ASK[purpose.value], g = guess(), dv = g.find((v) => v.role === 'dv') || (purpose.value === 'describe' ? g[0] : null), rest = g.filter((v) => v !== dv).map((v) => v.column);
+      const main = one ? h('select', { class: 'qe-input', 'data-main': true, onchange: () => idea.replaceChildren() }, h('option', { value: '' }, 'Choose a column'), gvars.map((v) => h('option', { value: v.name, selected: !!dv && dv.column === v.name }, `${v.name} (${kind(v)})`))) : null;
+      pickBox.replaceChildren(...[main ? field(one, main) : null, more ? (purpose.value === 'change' ? field(more, h('select', { class: 'qe-input', 'data-other': true, onchange: () => idea.replaceChildren() }, h('option', { value: '' }, 'Choose a column'), gvars.map((v) => h('option', { value: v.name }, `${v.name} (${kind(v)})`))))
+        : h('fieldset', { class: 'ra-many', onchange: () => idea.replaceChildren() }, h('legend', { text: more }), gvars.map((v) => h('label', { class: 'in-check' }, h('input', { type: 'checkbox', value: v.name, checked: rest.includes(v.name) }), `${v.name} (${kind(v)})`)))) : null,
+      g.some((v) => v.state === 'suggested') ? h('p', { class: 'in-muted', text: 'Omixa filled these in from names that look alike. Check they’re the right columns.' }) : null].filter(Boolean));
+    }
+    gds.onchange = loadGuide; aim.onchange = drawPick; purpose.onchange = drawPick;
+    const suggest = h('button', { class: 'kz-btn', type: 'button', onclick: async () => {
+      const main = (pickBox.querySelector('[data-main]') || {}).value || '', other = pickBox.querySelector('[data-other]');
+      const others = (other ? [other.value] : [...pickBox.querySelectorAll('input:checked')].map((i) => i.value)).filter((v) => v && v !== main);
+      suggest.disabled = true; const r = await Omixa.api(`${U}/datasets/${gds.value}/suggest`, { method: 'POST', body: { purpose: purpose.value, main, others } }).catch(() => ({ ok: false, json: {} })); suggest.disabled = false;
+      const x = r.json;
+      if (!r.ok || !x.ready) { idea.replaceChildren(h('p', { class: 'rs-warn', text: x.need || x.error || 'That didn’t work. Try again.' })); return; }
+      const goBtn = h('button', { class: 'kz-btn', type: 'button', onclick: () => start(goBtn, gds.value, x.tool, x.args, aim.value) }, 'Run it');
+      idea.replaceChildren(h('div', { class: 'ra-idea' }, h('h3', { text: `Suggested: ${x.name}${P.tools[x.tool] ? '' : ' (Pro)'}` }), h('p', { text: x.why }),
+        h('p', { class: 'in-muted', text: `Omixa read ${x.columns.map((c) => `“${c.name}” as ${c.as}`).join(', ')}. ${x.n.toLocaleString()} complete answers.` }),
+        x.assumes.length ? [h('b', { text: 'What has to be true' }), h('ul', { class: 'rp-list' }, x.assumes.map((t) => h('li', { text: t }))), h('p', { class: 'in-muted', text: 'Omixa checks what it can when you run it, and shows you the result.' })] : null,
+        x.care.length ? [h('b', { text: 'Keep in mind' }), h('ul', { class: 'rp-list' }, x.care.map((t) => h('li', { text: t })))] : null, x.instead ? h('p', { text: x.instead }) : null,
+        h('p', { class: 'in-muted', text: 'This is a suggestion, not approval. Agree the test with your supervisor.' }), goBtn));
+    } }, 'Suggest a test');
+    const guided = h('div', {}, h('div', { class: 'rs-two' }, field('Dataset', gds), objectives.length ? field('Which objective is this for?', aim) : null), field('What do you want to do?', purpose), pickBox, suggest, idea);
+    const direct = h('div', { hidden: true }, h('div', { class: 'rs-two' }, field('Dataset', ds), field('Test', tool)), argBox, run);
+    const swap = h('button', { class: 'in-link', type: 'button', onclick: () => { direct.hidden = !direct.hidden; guided.hidden = !direct.hidden; swap.textContent = direct.hidden ? 'I know which test I want' : 'Help me choose a test'; if (!direct.hidden && !vars.length) loadVars(); } }, 'I know which test I want');
+    body.append(h('section', { class: 'in-card' }, h('div', { class: 'sr-refhead' }, h('h2', { text: 'Run an analysis' }), swap), guided, direct), out, kept);
+    loadGuide(); loadRuns();
 
     async function loadRuns() {
       const r = await Omixa.api(`${U}/runs`).catch(() => ({ ok: false }));
@@ -76,11 +119,11 @@ window.RAnalyse = (function () {
     }
     async function again(e, x) {
       e.target.disabled = true;
-      try { const r = await post(`${U}/datasets/${x.dataset}/analyse`, { tool: x.tool, args: x.args }); out.replaceChildren(result(r.run)); out.scrollIntoView({ block: 'start' }); changed(); await loadRuns(); }
+      try { const r = await post(`${U}/datasets/${x.dataset}/analyse`, { tool: x.tool, args: x.args }); out.replaceChildren(result(r.run, true)); out.scrollIntoView({ block: 'start' }); changed(); await loadRuns(); }
       catch (ex) { toast(ex.message); e.target.disabled = false; }
     }
 
-    function result(x) {
+    function result(x, fresh) {
       const r = x.result, chart = `${U}/runs/${x.id}/chart.png`, WORD = { true: 'Holds', false: 'Doesn’t hold', null: 'Up to you' };
       return h('section', { class: 'in-card rs-result' }, h('div', { class: 'rs-result-head' }, h('h2', { text: r.title }), h('span', { class: 'in-pill', text: r.simulated ? 'Simulated' : 'Automated' })), r.simulated ? h('p', { class: 'rs-warn', text: r.warnings[0] }) : null,
         table(r.columns, r.rows), h('p', { class: 'rs-reading', text: r.reading }), r.use ? h('p', {}, h('b', { text: r.use })) : null,
@@ -88,6 +131,7 @@ window.RAnalyse = (function () {
         r.chart ? h('figure', { class: 'ra-chart' }, h('img', { src: chart, alt: `Chart: ${r.title}`, loading: 'lazy' }), h('figcaption', {}, h('a', { href: `${chart}?save=1` }, 'Download the chart'))) : null,
         (r.checks || []).length ? h('div', { class: 'ra-checks' }, h('b', { text: 'Does this test suit your data?' }), h('dl', {}, r.checks.map((c) => h('div', { class: c.ok === false ? 'is-bad' : null }, h('dt', { text: WORD[c.ok] }), h('dd', { text: c.text }))))) : null,
         ...(r.warnings || []).slice(r.simulated ? 1 : 0).map((w) => h('p', { class: 'rs-warn', text: w })), h('p', { class: 'in-muted', text: r.note }),
+        fresh && owner && !r.simulated ? h('div', { class: 'in-inline ra-then' }, h('span', { text: x.in_report ? 'Saved, and ready for your write-up.' : 'Saved.' }), h('button', { class: 'kz-btn kz-btn-soft kz-btn-sm', type: 'button', onclick: () => go('writeup') }, 'Open Writing')) : null,
         h('p', { class: 'rs-learn' }, 'Not sure how to report this? ', h('button', { class: 'in-link', type: 'button', onclick: () => go('help') }, 'Ask a specialist'), '.'));
     }
   }

@@ -432,8 +432,9 @@
       Q.questions.splice(idx + 1, 0, copy); openId = copy.id; renderList(); changed(); focusIn(copy.id, '[data-f=title]');
     }
     if (act === 'del') {
-      if (Q.responses && !NO_ANSWER.includes(q.type) && !window.confirm('People have already answered this questionnaire. Delete this question? Its answers will no longer show in exports.')) return;
-      Q.questions.splice(idx, 1); openId = null; renderList(); changed();
+      const drop = () => { const at = Q.questions.findIndex((x) => x.id === q.id); if (at < 0) return; Q.questions.splice(at, 1); openId = null; renderList(); changed(); };
+      if (Q.responses && !NO_ANSWER.includes(q.type)) Omixa.confirm('People have already answered this questionnaire. The answers to this question will no longer show in exports.', { title: 'Delete this question?', confirmLabel: 'Delete' }).then((ok) => { if (ok) drop(); });
+      else drop();
       showUndo(q, idx);
     }
   });
@@ -512,7 +513,7 @@
       if (!r.ok) { msg(esc(r.json.error || 'Could not change it.'), 'error'); return; }
       Q.status = r.json.questionnaire.status; renderHeader(); renderShare();
     };
-    if ($('shClose')) $('shClose').addEventListener('click', () => { if (window.confirm('Stop accepting responses? People who open the link will see that it is closed.')) setStatus('closed'); });
+    if ($('shClose')) $('shClose').addEventListener('click', async () => { if (await Omixa.confirm('People who open the link will see that it’s closed. You can open it again.', { title: 'Stop accepting responses?', confirmLabel: 'Close it', danger: false })) setStatus('closed'); });
     if ($('shOpen')) $('shOpen').addEventListener('click', () => setStatus('live'));
   }
 
@@ -627,28 +628,7 @@
     if (b.dataset.page) { respOffset = Math.max(0, respOffset + 25 * +b.dataset.page); return renderResponses(); }
     if (b.dataset.act === 'refresh') return renderResponses();
     if (b.dataset.act === 'toresearch') {
-      // Omixa Forms -> Omixa Research: a copy of the responses as they are now, in a project you choose
-      const r = await api('/api/research/');
-      const mine = (r.json && r.json.mine) || [];
-      const sel = document.createElement('select');
-      sel.className = 'qe-input qe-rs-select';
-      sel.innerHTML = mine.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('') + '<option value="__new">New project…</option>';
-      const go = document.createElement('button');
-      go.type = 'button'; go.className = 'kz-btn kz-btn-sm'; go.textContent = 'Add';
-      go.addEventListener('click', async () => {
-        go.disabled = true;
-        let pid = sel.value;
-        if (pid === '__new') {
-          const c = await api('/api/research/', { method: 'POST', body: { title: Q.title || 'Research project' } });
-          if (!c.ok) { msg(esc(c.json.error || 'Could not create the project.'), 'error'); go.disabled = false; return; }
-          pid = c.json.project.id;
-        }
-        const a = await api(`/api/research/${pid}/datasets`, { method: 'POST', body: { questionnaire: QID } });
-        if (!a.ok) { msg(esc(a.json.error || 'Could not add the responses.'), 'error'); go.disabled = false; return; }
-        location.href = `/research/${pid}?tab=data`;
-      });
-      b.replaceWith(sel, go);
-      return;
+      b.disabled = true; await Omixa.addToProject({ from: { questionnaire: QID }, title: Q.title }); b.disabled = false; return;
     }
     if (b.dataset.act === 'todata') {
       b.disabled = true; b.textContent = 'Preparing…';
@@ -658,7 +638,7 @@
     }
     if (b.dataset.dl) { location.href = `/api/questionnaires/${QID}/export.${b.dataset.dl}${$('dlHeads').value && b.dataset.dl !== 'sav' ? '?headers=vars' : ''}`; return; }
     if (b.dataset.delresp) {
-      if (!window.confirm('Delete this response? This can\'t be undone.')) return;
+      if (!await Omixa.confirm('This can’t be undone.', { title: 'Delete this response?', confirmLabel: 'Delete' })) return;
       const r = await api(`/api/questionnaires/${QID}/responses/${b.dataset.delresp}`, { method: 'DELETE' });
       if (!r.ok) { msg(esc(r.json.error || 'Could not delete it.'), 'error'); return; }
       Q.responses = Math.max(0, (Q.responses || 1) - 1); renderHeader(); return renderResponses();

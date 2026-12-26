@@ -40,7 +40,7 @@ def versions(d: dict) -> list[dict]:
 def origin(d: dict):
     if d.get("origin"):
         return d["origin"]
-    return "collected" if any((v.get("source") or {}).get("kind") == "questionnaire" for v in versions(d)) else None
+    return "collected" if live_source(d) else None
 
 
 def is_simulated(d: dict) -> bool:
@@ -51,18 +51,39 @@ def was(d: dict, kind: str) -> bool:
     return any((v.get("source") or {}).get("kind") == kind for v in versions(d))
 
 
+LIVE = ("questionnaire", "connection")        # sources that keep growing after the data is added
+
+
+def last_pull(d: dict):
+    """The newest version that came straight from a form, before any cleaning."""
+    return next((v for v in reversed(versions(d)) if (v.get("source") or {}).get("kind") in LIVE), None)
+
+
+def live_source(d: dict):
+    v = last_pull(d)
+    return v["source"] if v else None
+
+
+def last_cleaning(d: dict):
+    """The newest cleaning whose choices were kept, so it can be done again."""
+    return next((v["cleaning"] for v in reversed(versions(d)) if (v.get("cleaning") or {}).get("settings")), None)
+
+
 def all_files(d: dict) -> set:
-    return {(v["file"], v["ext"]) for v in versions(d)} | {(d["file"], d["ext"])}
+    vs = versions(d)
+    return {(v["file"], v["ext"]) for v in vs} | {(d["file"], d["ext"])} | {(v["keys"], "txt") for v in vs if v.get("keys")}
 
 
 def public(d: dict) -> dict:
     vs = versions(d)
     return {**{k: d.get(k) for k in ("id", "name", "rows", "columns", "added_at", "origin_note")}, "source": {"kind": (d.get("source") or {}).get("kind")},
             "library": next(({"repository": x.get("repository"), "doi": x.get("doi"), "licence": x.get("licence")} for v in vs if (x := v.get("source") or {}).get("kind") == "library"), None),
-            "origin": origin(d), "simulated": is_simulated(d), "version": vs[-1]["n"], "can_refresh": was(d, "questionnaire"), "cleaning_sent": bool(d.get("job")),
+            "origin": origin(d), "simulated": is_simulated(d), "version": vs[-1]["n"], "can_refresh": bool(live_source(d)), "cleaning_sent": bool(d.get("job")),
+            "live": {k: (live_source(d) or {}).get(k) for k in ("kind", "id", "provider")} if live_source(d) else None, "pulled": (last_pull(d) or {}).get("rows"),
+            "clean_again": vs[-1].get("cleaning") is None and bool(last_cleaning(d)),
             "simulation": {k: d["simulation"][k] for k in ("seed", "n", "made_at", "summary")} if d.get("simulation") else None,
             "versions": [{"n": v["n"], "rows": v["rows"], "ncols": v["ncols"], "added_at": v["added_at"], "kind": (v.get("source") or {}).get("kind"),
-                          "what": v.get("what") or [], "cleaning": v.get("cleaning")} for v in reversed(vs)]}
+                          "what": v.get("what") or [], "cleaning": {k: x for k, x in v["cleaning"].items() if k != "settings"} if v.get("cleaning") else None} for v in reversed(vs)]}
 
 
 def _label_column(df: pd.DataFrame):
@@ -86,13 +107,27 @@ def _find(p: dict, did: str) -> dict:
     return d
 
 
-def _put(pid: str, d: dict) -> None:
-    """Writes one dataset back into the project as it is NOW, so work done meanwhile on another dataset isn't lost."""
-    now = _store().rec_get(PROJECTS, pid) or {}
-    rows = now.get("datasets") or []
-    if not any(x["id"] == d["id"] for x in rows):
-        raise ProjectError("That dataset was removed.", 404)
-    _store().rec_put(PROJECTS, pid, {"datasets": [d if x["id"] == d["id"] else x for x in rows]}, merge=True)
+def _put(pid: str, d: dict, base: int | None = None) -> None:
+    """Writes one dataset back into the project as it is NOW, so work done meanwhile on another dataset isn't lost.
+    base: the version this change was worked out from. If a newer one arrived meanwhile, nothing is written."""
+    def go(now):
+        rows = (now or {}).get("datasets") or []
+        old = next((x for x in rows if x["id"] == d["id"]), None)
+        if not old:
+            raise ProjectError("That dataset was removed.", 404)
+        if base is not None and versions(old)[-1]["n"] != base:
+            raise ProjectError("This dataset was updated in another tab at the same moment. Reload the page, then try again.", 409)
+        return {"datasets": [d if x["id"] == d["id"] else x for x in rows]}
+    _store().rec_update(PROJECTS, pid, go)
+
+
+def append(pid: str, d: dict) -> None:
+    def go(now):
+        rows = (now or {}).get("datasets") or []
+        if len(rows) >= MAX_DATASETS:
+            raise ProjectError(f"A project can hold up to {MAX_DATASETS} datasets. Remove one first.")
+        return {"datasets": rows + [d]}
+    _store().rec_update(PROJECTS, pid, go)
 
 
 # ---------------------------------------------------------------- adding
@@ -133,21 +168,44 @@ def cleaning_notes(job_id: str):
     if not plain:
         return None
     return {"before": plain.get("before"), "after": plain.get("after"), "fixed": [str(x.get("text"))[:200] for x in (plain.get("fixed") or [])[:20]],
-            "left": [str(x.get("text"))[:200] for x in (plain.get("left") or [])[:20]]}
+            "left": [str(x.get("text"))[:200] for x in (plain.get("left") or [])[:20]], **({"settings": kept} if (kept := _settings(job_id, plain)) else {})}
 
 
-def new_record(p: dict, name: str, source: dict, data: bytes, ext: str, simulation=None) -> dict:
+def _settings(job_id: str, plain: dict):
+    """The choices behind a clean, as text (the database can't hold lists inside lists). Never any data."""
+    import json
+
+    import db as metadata_db
+    raw = plain.get("settings")
+    if raw is None:                    # cleaned by a background worker: the choices are in the job itself
+        try:
+            raw = json.loads((metadata_db.get_job(job_id) or {}).get("spec_json") or "null")
+        except ValueError:
+            raw = None
+    if not isinstance(raw, dict):
+        return None
+    out = json.dumps({k: raw.get(k) for k in ("rules", "resolutions", "has_header", "cleaning_profile", "leave_as_is", "options")})
+    return out if len(out) <= 60_000 else None
+
+
+def _keep_keys(pid: str, keys):
+    """Which response each row is, so the next pull can tell new from changed from deleted. Numbers and fingerprints only."""
+    import json
+    return files.put(pid, "txt", json.dumps(keys, separators=(",", ":")).encode()) if keys else None
+
+
+def new_record(p: dict, name: str, source: dict, data: bytes, ext: str, simulation=None, keys=None) -> dict:
     df = _frame(data, ext)
     fid = files.put(p["id"], ext, data)
     now, cols = time.time(), [str(c) for c in df.columns][:300]
     v = {"n": 1, "file": fid, "ext": ext, "rows": int(len(df)), "ncols": len(df.columns), "source": source, "added_at": now, "sha": hashlib.sha256(data).hexdigest(),
-         "what": [], "cleaning": cleaning_notes(source["job"]) if source.get("kind") == "cleaned" else None}
+         "what": [], "cleaning": cleaning_notes(source["job"]) if source.get("kind") == "cleaned" else None, "keys": _keep_keys(p["id"], keys)}
     simulated = bool(simulation) or _label_column(df) is not None
     return {"id": files.new_id(), "file": fid, "ext": ext, "name": name, "source": source, "rows": v["rows"], "columns": cols, "added_at": now, "versions": [v],
-            "origin": "simulated" if simulated else "collected" if source.get("kind") == "questionnaire" else None, "simulation": simulation}
+            "origin": "simulated" if simulated else "collected" if source.get("kind") in LIVE else None, "simulation": simulation}
 
 
-def add_version(user: dict, p: dict, d: dict, source: dict, data: bytes, ext: str) -> dict:
+def add_version(user: dict, p: dict, d: dict, source: dict, data: bytes, ext: str, what=None, keys=None) -> dict:
     vs = versions(d)
     sha = hashlib.sha256(data).hexdigest()
     if sha == vs[-1].get("sha"):
@@ -160,22 +218,23 @@ def add_version(user: dict, p: dict, d: dict, source: dict, data: bytes, ext: st
         raise ProjectError("That file is simulated data, so it can’t become a version of your real data. Add it as its own dataset.")
     if is_simulated(d) and not marked:
         raise ProjectError("This dataset is simulated. Add real data as its own dataset, so the two never get mixed up.")
-    try:
-        what = changes(_frame(files.get(p["id"], d["file"], d["ext"]), d["ext"]), df)
-    except Exception:
-        logger.warning("research: could not compare dataset versions")
-        what = []
+    if what is None:
+        try:
+            what = changes(_frame(files.get(p["id"], d["file"], d["ext"]), d["ext"]), df)
+        except Exception:
+            logger.warning("research: could not compare dataset versions")
+            what = []
     fid = files.put(p["id"], ext, data)
     return _push(user, p, d, {"file": fid, "ext": ext, "rows": int(len(df)), "ncols": len(df.columns), "source": source, "sha": sha, "what": what,
-                              "cleaning": cleaning_notes(source["job"]) if source.get("kind") == "cleaned" else None}, [str(c) for c in df.columns][:300],
-                 {"cleaned": "after cleaning", "questionnaire": "with the latest responses"}.get(source.get("kind"), "from a new file"))
+                              "cleaning": cleaning_notes(source["job"]) if source.get("kind") == "cleaned" else None, "keys": _keep_keys(p["id"], keys)}, [str(c) for c in df.columns][:300],
+                 {"cleaned": "after cleaning", "questionnaire": "with the latest responses", "connection": "with the latest responses"}.get(source.get("kind"), "from a new file"))
 
 
 def _push(user, p, d, v, columns, how) -> dict:
     vs = versions(d)
     v = {**v, "n": vs[-1]["n"] + 1, "added_at": time.time()}
     d = {**d, "file": v["file"], "ext": v["ext"], "rows": v["rows"], "columns": columns, "source": v["source"], "added_at": v["added_at"], "versions": vs + [v], "job": None}
-    _put(p["id"], d)
+    _put(p["id"], d, base=vs[-1]["n"])
     if v["source"].get("kind") != "cleaned" and not is_simulated(d):       # "already clean" was said about the data before this
         from research import spec
         steps = spec.record(p["id"])["steps"]
@@ -196,25 +255,8 @@ def replace_with_file(user, pid, did, filename, data):
 
 
 def refresh(user, pid, did):
-    from questionnaires import export, service
-    p = owned(user["uid"], pid)
-    d = _find(p, did)
-    src = next((v["source"] for v in reversed(versions(d)) if (v.get("source") or {}).get("kind") == "questionnaire"), None)
-    if not src:
-        raise ProjectError("This data didn’t come from an Omixa questionnaire.")
-    store = _store()
-    try:
-        doc = service.get_owned(store, user["uid"], src["id"])
-    except service.QError:
-        raise ProjectError("That questionnaire was deleted, so there’s nothing new to bring in.", 404)
-    items = store.all_responses(user["uid"], src["id"])
-    if not items:
-        raise ProjectError("This questionnaire has no responses.")
-    data = export.to_csv(doc, items, use_vars=False, meta=False, bom=False)
-    last = next(v for v in reversed(versions(d)) if (v.get("source") or {}).get("kind") == "questionnaire")
-    if last.get("sha") == hashlib.sha256(data).hexdigest():
-        raise ProjectError("No new responses since you last brought them in.", 409)
-    return add_version(user, p, d, src, data, "csv")
+    from research import intake
+    return intake.refresh(user, pid, did)
 
 
 def use_version(user, pid, did, n):
@@ -229,7 +271,7 @@ def use_version(user, pid, did, n):
     if len(vs) >= MAX_VERSIONS:
         raise ProjectError(f"A dataset can hold {MAX_VERSIONS} versions.")
     df = _frame(files.get(p["id"], v["file"], v["ext"]), v["ext"])
-    return _push(user, p, d, {**{k: v.get(k) for k in ("file", "ext", "rows", "ncols", "source", "sha", "cleaning")}, "what": [f"Same as version {n}"]},
+    return _push(user, p, d, {**{k: v.get(k) for k in ("file", "ext", "rows", "ncols", "source", "sha", "cleaning", "keys")}, "what": [f"Same as version {n}"]},
                  [str(c) for c in df.columns][:300], f"by going back to version {n}")
 
 
@@ -295,8 +337,7 @@ def add_simulated(user, pid, raw) -> dict:
         raise ProjectError(str(exc))
     df.insert(0, LABEL, LABEL_VALUE)
     d = new_record(p, "Practice data (simulated)", {"kind": "simulated"}, df.to_csv(index=False).encode("utf-8"), "csv", simulation=record)
-    now = _store().rec_get(PROJECTS, p["id"])
-    _store().rec_put(PROJECTS, p["id"], {"datasets": list(now.get("datasets") or []) + [d]}, merge=True)
+    append(p["id"], d)
     history.add(p["id"], user, "dataset", f"Simulated practice data made: {record['n']:,} rows, seed {record['seed']}", dataset=d["id"])
     return d
 
@@ -326,9 +367,9 @@ PERSONAL = re.compile(r"(?<![a-z])(full ?name|first ?name|last ?name|surname|nam
 
 
 def check(uid: str, pid: str, did: str) -> dict:
-    """Compares the data with the study details, then looks for the usual problems. Reports; never changes anything."""
+    """Compares the data with the study design, then looks for the usual problems. Reports; never changes anything."""
     from protools import describe as D
-    from research import spec
+    from research import mapping, spec
     p, _ = get_for(uid, pid)
     d = _find(p, did)
     df = without_label(_frame(files.get(p["id"], d["file"], d["ext"]), d["ext"]))
@@ -342,18 +383,16 @@ def check(uid: str, pid: str, did: str) -> dict:
     n = len(df)
     if s["sample_size"]:
         study.append({"ok": n >= s["sample_size"], "text": f"{n:,} rows. You planned for {s['sample_size']:,}."})
-    fits = {"numbers": ("numeric",), "groups": ("categorical", "likert"), "scale": ("likert", "numeric", "categorical")}
+    said = mapping.chosen(pid, did)
     for var in s["iv"] + s["dv"] + s["other"]:
-        c = match(var["name"], cols)
+        c, state = mapping.column_for(var["name"], cols, said)
         if not c:
-            study.append({"ok": False, "text": f"No column looks like “{var['name']}”. It may have a different name in the file."})
+            study.append({"ok": False, "text": f"You said “{var['name']}” isn’t in this data." if state == "absent" else f"No column looks like “{var['name']}”. It may have a different name in the file. Match it under Your variables."})
             continue
         planned[c] = var["kind"]
         v = V[c]
         same = "" if _norm(c) == _norm(var["name"]) else f" (column “{c[:80]}”)"
-        # a short run of numbers (0 to 8 hours) is still numbers
-        numeric = v.kind == "numeric" or bool(v.stats and v.kind == "categorical")
-        if var["kind"] and v.kind not in fits[var["kind"]] and not (var["kind"] == "numbers" and numeric):
+        if not mapping.fits(var["kind"], v):
             study.append({"ok": False, "text": f"“{var['name']}”{same} should be {dict(numbers='numbers', groups='groups', scale='a rating scale')[var['kind']]}, but the column doesn’t look like that."})
         elif not v.valid:
             study.append({"ok": False, "text": f"“{var['name']}”{same} is there but empty."})

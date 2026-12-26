@@ -67,6 +67,7 @@
     if (l.type === 'material') card.append(h('a', { class: 'kz-btn kz-btn-soft', href: `/api/academy/courses/${cid}/lessons/${l.id}/file` }, `Download ${l.file && l.file.name ? l.file.name : 'the file'}`));
     if (l.type === 'quiz') card.append(quiz(l));
     if (l.type === 'assignment') card.append(assignment(l));
+    if (l.practice) card.append(h('p', { class: 'al-try' }, h('a', { class: 'kz-btn kz-btn-soft', href: l.practice.href, target: '_blank', rel: 'noopener' }, l.practice.label), h('small', { text: 'Opens in a new tab, so your lesson stays here.' })));
     if (C.enrolled && ['video', 'reading', 'material'].includes(l.type)) {
       card.append(h('div', { class: 'al-next' }, done().has(l.id) ? h('span', { class: 'in-pill is-active', text: 'Done' }) :
         h('button', { class: 'kz-btn', type: 'button', onclick: async () => { const j = await post(`/api/academy/courses/${cid}/lessons/${l.id}/done`); C.enrollment = j.enrollment; next(); } }, 'Mark as done and continue')));

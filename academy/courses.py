@@ -159,6 +159,11 @@ def video_embed(url: str) -> Optional[str]:
     return None
 
 
+# A lesson can send learners to the real tool to try what they've just learned. The sample file is made-up and says so.
+PRACTICE = {"clean": ("Try it on a sample survey file", "/?sample=survey#tool"), "forms": ("Build a questionnaire", "/questionnaires"),
+            "project": ("Start a research project", "/research?new=1"), "research": ("Open your research projects", "/research")}
+
+
 def _clean_lesson(raw: dict, old: Optional[dict] = None) -> dict:
     t = raw.get("type")
     if t not in LESSON_TYPES:
@@ -169,7 +174,7 @@ def _clean_lesson(raw: dict, old: Optional[dict] = None) -> dict:
     lesson = {"id": str(raw["id"]) if re.fullmatch(r"[0-9a-f]{10}", str(raw.get("id") or "")) else _id(),
               "type": t, "title": title, "preview": bool(raw.get("preview")),
               "minutes": max(0, min(600, int(raw.get("minutes") or 0))) if str(raw.get("minutes") or "0").isdigit() else 0,
-              "body": str(raw.get("body") or "")[:20000]}
+              "body": str(raw.get("body") or "")[:20000], "practice": raw["practice"] if raw.get("practice") in PRACTICE else ""}
     if t == "video":
         emb = video_embed(raw.get("video_url"))
         if not emb:
@@ -327,6 +332,8 @@ def public_outline(c: dict, show_content_for: Optional[set] = None) -> dict:
             open_ = show_content_for is not None and (l["id"] in show_content_for or l.get("preview") or "*" in show_content_for)
             if open_:
                 base["body"] = l.get("body")
+                if l.get("practice") in PRACTICE:
+                    base["practice"] = dict(zip(("label", "href"), PRACTICE[l["practice"]]))
                 if l["type"] == "video":
                     base["embed"] = l.get("embed")
                 if l["type"] == "material":

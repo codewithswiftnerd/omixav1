@@ -28,7 +28,7 @@ class SimulationError(Exception):
 
 
 def defaults(spec: dict) -> dict:
-    """A starting point from the study details. Ranges are only filled for things with a usual range."""
+    """A starting point from the study design. Ranges are only filled for things with a usual range."""
     known = [(r"\bc?gpa\b", dict(min=0, max=5, mean=3.2, sd=0.7, decimals=2)), (r"\bage\b", dict(min=16, max=35, mean=21, sd=3, decimals=0)),
              (r"\b(hours?|sleep|duration)\b", dict(min=0, max=12, mean=6, sd=1.5, decimals=1)), (r"\b(score|marks?|percent\w*)\b", dict(min=0, max=100, mean=55, sd=12, decimals=0))]
     groups = [(r"\b(gender|sex)\b", "Female, Male"), (r"\blevel\b", "100, 200, 300, 400"), (r"\bmarital\b", "Single, Married")]

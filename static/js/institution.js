@@ -134,8 +134,8 @@
     const sup = h('select', { class: 'qe-input' }, h('option', { value: '' }, 'No supervisor'), supervisors.filter((s) => s.uid !== p.uid).map((s) => h('option', { value: s.uid, selected: s.uid === p.supervisor }, s.name || s.email)));
     fields.push(h('label', { class: 'in-field' }, 'Supervisor', sup));
     const remove = admin ? h('button', { class: 'kz-btn kz-btn-soft kz-btn-sm in-danger', type: 'button', onclick: async () => {
-      if (!confirm(`Remove ${p.email} from ${D.institution.name}? They keep their account and their work.`)) return;
-      try { await call(`/api/institution/${D.institution.id}/members/${encodeURIComponent(p.uid)}/remove`); dlg.close(); load(); } catch (ex) { alert(ex.message); }
+      if (!await Omixa.confirm(`${p.email} leaves ${D.institution.name}. They keep their account and their work.`, { title: 'Remove this person?', confirmLabel: 'Remove' })) return;
+      try { await call(`/api/institution/${D.institution.id}/members/${encodeURIComponent(p.uid)}/remove`); dlg.close(); load(); } catch (ex) { Omixa.toast(ex.message, { type: 'error' }); }
     } }, 'Remove from university') : null;
     ask(p.name || p.email, [...fields, remove], 'Save', async () => {
       const base = `/api/institution/${D.institution.id}/members/${encodeURIComponent(p.uid)}`;
@@ -161,7 +161,7 @@
       h('div', { class: 'in-unit-head' }, h('b', { text: f.name }), delBtn(f)),
       h('ul', {}, M.units.filter((u) => u.parent === f.id).map((d) => h('li', {}, h('span', { text: d.name }), h('small', { text: `${num(M.members.filter((m) => m.unit === d.id).length)} people` }), delBtn(d)))))) : h('p', { class: 'in-muted' }, 'Add your first faculty, then its departments.')));
   }
-  const delBtn = (u) => h('button', { class: 'in-link', type: 'button', onclick: async () => { try { await call(`/api/institution/${D.institution.id}/units/${u.id}/remove`); await reloadMembers(); } catch (ex) { alert(ex.message); } } }, 'Remove');
+  const delBtn = (u) => h('button', { class: 'in-link', type: 'button', onclick: async () => { try { await call(`/api/institution/${D.institution.id}/units/${u.id}/remove`); await reloadMembers(); } catch (ex) { Omixa.toast(ex.message, { type: 'error' }); } } }, 'Remove');
   async function reloadMembers() { const m = await Omixa.api(`/api/institution/${D.institution.id}/members`); if (m.ok) M = m.json; render(); }
 
   async function invites() {

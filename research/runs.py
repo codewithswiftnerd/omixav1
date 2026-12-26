@@ -60,7 +60,7 @@ def run(user: dict, pid: str, did: str, tool: str, args: dict) -> dict:
     rec = _store().rec_put(RUNS, rid, {"project": pid, "dataset": did, "dataset_name": d["name"], "version": v["n"], "sha": v.get("sha"), "tool": tool, "args": args, "result": json.dumps(result),
                                        "engine": engine(), "ran_at": time.time(), "by": user["uid"], "by_name": user.get("name") or user.get("email"),
                                        "in_report": (old or {}).get("in_report", role == "owner") and not result["simulated"], "objective": (old or {}).get("objective", "")})
-    history.add(pid, user, "analysis", f"{(result.get('test') or {}).get('name') or 'Frequencies'}: {result['title']}, on {d['name']}, version {v['n']}", dataset=did, tool=tool, version=v["n"])
+    history.add(pid, user, "analysis", f"{(result['test']['name'] + ': ') if (result.get('test') or {}).get('name') else ''}{result['title']}, on {d['name']}, version {v['n']}", dataset=did, tool=tool, version=v["n"])
     return public(get_for(user["uid"], pid)[0], rec)
 
 

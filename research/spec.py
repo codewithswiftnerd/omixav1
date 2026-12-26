@@ -1,4 +1,4 @@
-"""Study details: the written-down definition of one research project, which every later step reads.
+"""Study design: the written-down definition of one research project, which every later step reads.
 
   research_specs/<pid>               the current version, plus plan approval and the steps the owner ticked
   research_spec_versions/<pid>__<n>  every saved version, so it's always possible to see what was planned when
@@ -87,10 +87,10 @@ def clean(raw: dict) -> dict:
 
 
 def record(pid: str) -> dict:
-    """The stored record, or an empty one for projects made before study details existed."""
+    """The stored record, or an empty one for projects made before study design existed."""
     r = _store().rec_get(SPECS, pid) or {}
     return {"version": r.get("version", 0), "spec": {**blank(), **(r.get("spec") or {})}, "steps": r.get("steps") or {},
-            "approved": r.get("approved"), "updated_at": r.get("updated_at")}
+            "approved": r.get("approved"), "updated_at": r.get("saved_at") or r.get("updated_at"), "glance": r.get("glance")}
 
 
 def save(user: dict, pid: str, raw: dict, base_version) -> dict:
@@ -103,9 +103,9 @@ def save(user: dict, pid: str, raw: dict, base_version) -> dict:
     n = old["version"] + 1
     store = _store()
     store.rec_put(VERSIONS, f"{pid}__{n}", {"project": pid, "version": n, "title": p["title"], "spec": new, "by": user["uid"]})
-    store.rec_put(SPECS, pid, {"project": pid, "owner": p["owner"], "version": n, "spec": new}, merge=True)
+    store.rec_put(SPECS, pid, {"project": pid, "owner": p["owner"], "version": n, "spec": new, "saved_at": time.time()}, merge=True)
     changed = [LABELS[k] for k in LABELS if new[k] != old["spec"][k]]
-    history.add(pid, user, "details", ("Study details written" if n == 1 else "Study details changed")
+    history.add(pid, user, "details", ("Study design written" if n == 1 else "Study design changed")
                 + (f": {', '.join(changed)}" if changed else ""), version=n)
     return record(pid)
 
@@ -201,7 +201,7 @@ def tests(s: dict) -> list[dict]:
                 t = ("Correlation", "both are scores", "The link is roughly a straight line. If not, use the Spearman result Omixa reports beside it.", "correlation")
             else:
                 t = ("t-test for two groups, ANOVA for three or more", "one is a score and the other is groups",
-                     "This compares the score between the groups. To predict the group from the score you’d need logistic regression, which Omixa doesn’t run yet.", "compare_groups")
+                     "This compares the score between the groups. To predict the group from the score, use logistic regression (two groups only).", "compare_groups")
             out.append({"iv": i["name"], "dv": d["name"], "test": t[0], "why": t[1], "assumes": t[2], "tool": t[3]})
     if any(d["kind"] == "scale" or i["kind"] == "scale" for d in s["dv"] for i in s["iv"]):
         for x in out:

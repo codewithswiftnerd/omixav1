@@ -180,7 +180,7 @@ def _keep(user, p, name, source, data, ext, note, said) -> dict:
     if d["origin"] != "simulated":
         d["origin"], d["origin_note"] = "existing", note[:300]
     now = _store().rec_get(PROJECTS, p["id"])
-    _store().rec_put(PROJECTS, p["id"], {"datasets": list(now.get("datasets") or []) + [d]}, merge=True)
+    datasets.append(p["id"], d)
     history.add(p["id"], user, "dataset", said + f" ({d['rows']:,} rows)", dataset=d["id"], version=1)
     return d
 

@@ -4,7 +4,7 @@ window.RLibrary = (function () {
   const size = (n) => (n == null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const out = (href, label) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
 
-  function card(pid, reload) {
+  function card(pid, reload, inside) {
     const U = `/api/research/${pid}`, results = h('div', {});
     const q = h('input', { class: 'qe-input', type: 'search', maxlength: 300, placeholder: 'For example: malaria parasite children Nigeria' });
     const go = h('button', { class: 'kz-btn kz-btn-sm' }, 'Search');
@@ -62,7 +62,7 @@ window.RLibrary = (function () {
         await post(`${U}/world-bank`, { indicators: xs, countries: picked(where), from: from.value, to: to.value }); toast('Added, and saved in your sources.'); await reload();
       });
     }
-    return h('section', { class: 'in-card' }, h('h2', { text: 'Find data for my project' }),
+    return h(inside ? 'div' : 'section', { class: inside ? null : 'in-card' }, inside ? null : h('h2', { text: 'Find data for my project' }),
       h('p', { class: 'in-muted', text: 'Can’t collect your own? Use data other researchers have shared. Omixa adds it with the values unchanged and writes the reference. Ask your supervisor first if existing data is allowed.' }), form,
       h('p', { class: 'sr-other' }, 'Need yearly figures for a country? ', h('button', { class: 'in-link', type: 'button', onclick: bank }, 'Choose World Bank figures'), '.'), results);
   }

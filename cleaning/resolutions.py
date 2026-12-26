@@ -298,6 +298,10 @@ def _resolve_impossible_date(df: pd.DataFrame, column: str, choice: str) -> tupl
     if detectors.is_birth_date_column(str(column)):
         now = pd.Timestamp.now()
         future = parsed.notna() & (parsed > now)
+    far = detectors.far_years(series, parsed)
+    too_old = too_old | (far < 1678).fillna(False).astype(bool)
+    if detectors.is_birth_date_column(str(column)):
+        future = future | (far > 2261).fillna(False).astype(bool)
     mask = too_old | future
     count = int(mask.sum())
     if not count:

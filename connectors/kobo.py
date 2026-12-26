@@ -48,6 +48,9 @@ class KoboClient:
         return self._get(f"/api/v2/assets/{uid}.json").get("name") or uid
 
     def rows(self, uid: str, limit: int = 30000) -> list[list[str]]:
+        return records_to_rows(self.records(uid, limit))
+
+    def records(self, uid: str, limit: int = 30000) -> list[dict]:
         out, start = [], 0
         while True:
             j = self._get(f"/api/v2/assets/{uid}/data.json", start=start, limit=1000)
@@ -56,7 +59,7 @@ class KoboClient:
             start += len(res)
             if not res or not j.get("next") or start >= limit:
                 break
-        return records_to_rows(out)
+        return out
 
 
 def records_to_rows(records: list[dict]) -> list[list[str]]:
@@ -94,6 +97,9 @@ class DemoKobo:
         return "Household needs assessment 2026"
 
     def rows(self, uid, limit=30000):
+        return records_to_rows(self.records(uid, limit))
+
+    def records(self, uid, limit=30000):
         import random
         rnd = random.Random(5)
         recs = []
@@ -104,4 +110,4 @@ class DemoKobo:
                          "group_needs/main_need": rnd.choice(["Food", "food", "Water", "Shelter", "Health", "health care"]),
                          "group_needs/monthly_income": rnd.choice(["N15,000", "₦20000", "10000", "N8k", "", "25000"]),
                          "group_hh/phone": rnd.choice(["0803 412 7789", "08062319047", "+2348059190143", "0902668018", ""])})
-        return records_to_rows(recs)
+        return recs

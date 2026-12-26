@@ -101,6 +101,16 @@ def test_impossible_dates_are_accuracy_findings_requiring_review():
     assert f["dimension"] == M.ACCURACY and f["affected_count"] == 2 and f["remediation"] == M.REQUIRES_REVIEW
 
 
+def test_years_too_far_out_for_pandas_are_reported_and_can_be_cleared():
+    from cleaning.resolutions import _resolve_impossible_date
+    df = pd.DataFrame({"dob": ["1990-01-05", "2999-12-31", "0198-03-02", "1985-03-02", None, "1991-07-08"]})
+    assert finding(generate_report(df), "impossible_date")["affected_count"] == 2
+    out, n = _resolve_impossible_date(df.copy(), "dob", "blank_invalid")
+    assert n == 2 and out["dob"].isna().sum() == 3
+    out, n = _resolve_impossible_date(df.copy(), "dob", "remove_rows")
+    assert n == 2 and list(out["dob"].dropna()) == ["1990-01-05", "1985-03-02", "1991-07-08"]
+
+
 def test_a_future_date_is_fine_for_a_due_date_but_impossible_for_a_birth_date():
     due = pd.DataFrame({"due_date": ["2999-01-01", "2024-01-01", "2024-02-01"]})
     dob = pd.DataFrame({"dob": ["2999-01-01", "2024-01-01", "2024-02-01"]})

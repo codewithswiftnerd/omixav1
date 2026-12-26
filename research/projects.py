@@ -76,7 +76,24 @@ def list_for(uid: str) -> dict:
         p = store.rec_get(PROJECTS, sh["project"])
         if p and not p.get("deleted") and uid in (p.get("shared_with") or []):
             shared.append(p)
+    mine.sort(key=lambda p: -(p.get("updated_at") or 0))
     return {"mine": [summary(p) for p in mine], "shared": [summary(p, with_owner=True) for p in shared]}
+
+
+def with_glance(uid: str, rows: list[dict]) -> list[dict]:
+    """Adds what's next for each project. One query for all of them; the few most recent without a saved summary are worked out."""
+    from research import plan, spec
+    have = {r["id"]: r.get("glance") for r in _store().rec_find(spec.SPECS, {"owner": uid}, limit=500)}
+    for i, p in enumerate(rows):
+        g = have.get(p["id"])
+        if g is None and i < 3:
+            try:
+                plan.workspace(uid, p["id"])
+                g = (_store().rec_get(spec.SPECS, p["id"]) or {}).get("glance")
+            except Exception:
+                g = None
+        p["glance"] = g
+    return rows
 
 
 def summary(p: dict, with_owner: bool = False) -> dict:
@@ -135,7 +152,7 @@ def update(uid: str, pid: str, raw: dict) -> dict:
 
 
 def _erase_contents(p: dict) -> None:
-    """Dataset files, sharing, comments, sources, study details and history. The caller deals with the project record itself."""
+    """Dataset files, sharing, comments, sources, study design and history. The caller deals with the project record itself."""
     from research import datasets, runs, sources, spec, writeup
     store = _store()
     for d in p.get("datasets") or []:
@@ -184,8 +201,8 @@ def view(uid: str, pid: str) -> dict:
     from research import datasets
     out["datasets"] = [datasets.public(d) for d in p.get("datasets") or []]
     store = _store()
-    out["supervisors"] = [{"uid": s, "name": (store.get_user(s) or {}).get("name"), "email": (store.get_user(s) or {}).get("email")}
-                          for s in p.get("shared_with") or []]
+    people = {s: store.get_user(s) or {} for s in p.get("shared_with") or []}
+    out["supervisors"] = [{"uid": s, "name": u.get("name"), "email": u.get("email")} for s, u in people.items()]
     owner = store.get_user(p["owner"]) or {}
     out["owner"] = {"name": owner.get("name"), "email": owner.get("email")} if role != "owner" else None
     if role == "owner":
@@ -278,13 +295,13 @@ def _frame(data: bytes, ext: str) -> pd.DataFrame:
     return df
 
 
-def _add_dataset(p: dict, name: str, source: dict, data: bytes, ext: str) -> dict:
+def _add_dataset(p: dict, name: str, source: dict, data: bytes, ext: str, keys=None) -> dict:
     from research import datasets
     if len(p.get("datasets") or []) >= MAX_DATASETS:
         raise ProjectError(f"A project can hold up to {MAX_DATASETS} datasets. Remove one first.")
-    d = datasets.new_record(p, _clean(name, 120) or "Dataset", source, data, ext)
-    _store().rec_put(PROJECTS, p["id"], {"datasets": list(p.get("datasets") or []) + [d]}, merge=True)
-    where = {"questionnaire": "from a questionnaire", "cleaned": "cleaned in Omixa", "upload": "uploaded"}.get(source.get("kind"), "")
+    d = datasets.new_record(p, _clean(name, 120) or "Dataset", source, data, ext, keys=keys)
+    datasets.append(p["id"], d)
+    where = {"questionnaire": "from a questionnaire", "connection": "from a connected form", "cleaned": "cleaned in Omixa", "upload": "uploaded"}.get(source.get("kind"), "")
     history.add(p["id"], _store().get_user(p["owner"]), "dataset", f"Data added: {d['name']} ({d['rows']:,} rows, {where}{', simulated' if d['origin'] == 'simulated' else ''})", dataset=d["id"], version=1)
     return d
 
@@ -300,17 +317,17 @@ def add_upload(uid: str, pid: str, filename: str, data: bytes) -> dict:
 def add_from_questionnaire(user: dict, pid: str, qid: str) -> dict:
     """Omixa Forms -> Omixa Research: a snapshot of a questionnaire's responses, coded column names kept readable."""
     p = owned(user["uid"], pid)
-    from questionnaires import export, service
-    store = _store()
-    try:
-        doc = service.get_owned(store, user["uid"], qid)
-    except service.QError:
-        raise ProjectError("Questionnaire not found.", 404)
-    items = store.all_responses(user["uid"], qid)
-    if not items:
-        raise ProjectError("This questionnaire has no responses yet.")
-    data = export.to_csv(doc, items, use_vars=False, meta=False, bom=False)
-    return _add_dataset(p, f"{doc.get('title') or 'Questionnaire'} responses", {"kind": "questionnaire", "id": qid}, data, "csv")
+    from research import intake
+    got = intake.pull(user, {"kind": "questionnaire", "id": qid})
+    return _add_dataset(p, f"{got['name']} responses", {"kind": "questionnaire", "id": qid}, got["data"], "csv", keys=got["keys"])
+
+
+def add_from_connection(user: dict, pid: str, cid: str) -> dict:
+    """Google Forms or KoboToolbox -> Omixa Research: the responses as they were sent, not the cleaned copy."""
+    p = owned(user["uid"], pid)
+    from research import intake
+    got = intake.pull(user, {"kind": "connection", "id": cid})
+    return _add_dataset(p, f"{got['name']} responses", {"kind": "connection", "id": cid, "provider": got["provider"]}, got["data"], "csv", keys=got["keys"])
 
 
 def add_from_job(user: dict, pid: str, job_id: str) -> dict:
@@ -347,7 +364,9 @@ def remove_dataset(uid: str, pid: str, did: str) -> None:
     from research import datasets
     for f, e in datasets.all_files(gone):
         files.delete(p["id"], f, e)
-    _store().rec_put(PROJECTS, p["id"], {"datasets": [d for d in p.get("datasets") or [] if d["id"] != did]}, merge=True)
+    _store().rec_update(PROJECTS, p["id"], lambda now: {"datasets": [d for d in (now or p).get("datasets") or [] if d["id"] != did]})
+    from research import mapping
+    mapping.forget(p["id"], did)
     history.add(p["id"], _store().get_user(uid), "dataset", f"Data removed: {gone['name']}", dataset=did)
 
 

@@ -8,7 +8,7 @@
      under a violet selection bar, and the visitor can do the tidying: tap, swipe the duplicate away, and the
      mark's eye follows the pointer. The bar becomes the middle page of the Omixa mark; tap the O to dive in.
      It also plays by itself. ?splash=1 replays it. ---------- #}
-<script nonce="{{ csp_nonce }}">(function(){try{var f=/[?&]splash=(1|capture)/.test(location.search);if(f||(!sessionStorage.getItem('omx-splash')&&!/[?&]job=/.test(location.search))){document.documentElement.classList.add('splash-on');}}catch(e){}})();</script>
+<script nonce="{{ csp_nonce }}">(function(){try{var f=/[?&]splash=(1|capture)/.test(location.search);if(f||(!sessionStorage.getItem('omx-splash')&&!/[?&](job|sample)=/.test(location.search))){document.documentElement.classList.add('splash-on');}}catch(e){}})();</script>
 <div class="splash ms" id="omxSplash" aria-hidden="true">
   <div class="ms-grid"></div>
   <div class="ms-fx"><span class="ms-ref">B2</span><span class="ms-fxl">fx</span><span class="ms-val">LAGOS</span></div>
@@ -698,6 +698,7 @@
 <script src="{{ url_for('static', filename='js/pro-report.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pro-panel.js') }}"></script>
 <script src="{{ url_for('static', filename='js/clean.js') }}"></script>
+<script src="{{ url_for('static', filename='js/add-to-project.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pro-preview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/home.js') }}"></script>
 <script src="{{ url_for('static', filename='js/delight.js') }}"></script>

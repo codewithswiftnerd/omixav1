@@ -745,6 +745,9 @@ def check_impossible_dates(ctx: CheckContext) -> list[dict]:
         p = parsed.dropna()
         too_old = p[p.dt.year < detectors.MIN_PLAUSIBLE_YEAR]
         future = p[p > ctx.now] if detectors.is_past_event_date_column(str(col)) else p.iloc[0:0]
+        far = detectors.far_years(s, parsed).dropna()
+        far_old, far_ahead = far[far < 1678], far[far > 2261] if detectors.is_past_event_date_column(str(col)) else far.iloc[0:0]
+        too_old, future = pd.concat([too_old.astype(object), far_old.astype(object)]), pd.concat([future.astype(object), far_ahead.astype(object)])
         idx = too_old.index.union(future.index)
         if len(idx):
             reasons = []
@@ -753,7 +756,7 @@ def check_impossible_dates(ctx: CheckContext) -> list[dict]:
             if len(future):
                 reasons.append(f"{len(future)} in the future")
             out.append({
-                "column": col, "issue": "impossible_date", "affected": int(len(idx)), "population": int(len(p)),
+                "column": col, "issue": "impossible_date", "affected": int(len(idx)), "population": int(len(p) + len(far)),
                 "detail": f"{len(idx)} value(s) look impossible ({', '.join(reasons)}).",
                 "suggestion": "Not auto-fixed, review manually, or choose to blank or remove these rows.",
                 "sample_values": sorted(s.loc[idx].astype(str).unique().tolist())[:5],

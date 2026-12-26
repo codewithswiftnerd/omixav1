@@ -86,8 +86,8 @@
       const r = await api(`/api/questionnaires/${q.id}/duplicate`, { method: 'POST', body: {} });
       if (!r.ok) msg(r.json.error || 'Could not make a copy.', 'error'); else { msg('Copy made. It starts as a draft with no responses.', 'success'); load(); }
     } else if (t.dataset.del) {
-      const extra = q.responses ? ` Its ${plural(q.responses, 'response', 'responses')} will be deleted too.` : '';
-      if (!window.confirm(`Delete “${q.title}”?${extra} This can't be undone.`)) return;
+      const extra = q.responses ? `Its ${plural(q.responses, 'response', 'responses')} will be deleted too. ` : '';
+      if (!await Omixa.confirm(`${extra}This can’t be undone.`, { title: `Delete “${q.title || 'Untitled'}”?`, confirmLabel: 'Delete' })) return;
       const r = await api(`/api/questionnaires/${q.id}`, { method: 'DELETE' });
       if (!r.ok) msg(r.json.error || 'Could not delete it.', 'error'); else { msg('Deleted.', 'success'); load(); }
     }

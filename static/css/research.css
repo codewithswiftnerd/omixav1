@@ -126,3 +126,42 @@
 .rw-kinds { list-style: none; margin: 0; padding: 0; } .rw-kinds li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); } .rw-kinds small { display: block; color: var(--text-secondary); }
 .rw-part { border-top: 1px solid var(--border); padding: 4px 0; } .rw-part[open] { padding-bottom: 14px; }
 .rw-part summary { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; cursor: pointer; padding: 9px 0; list-style: none; } .rw-part summary::-webkit-details-marker { display: none; } .rw-part summary span { font-size: .88rem; color: var(--text-secondary); text-align: right; flex: none; }
+/* Research home and the step-by-step new project */
+.rh-list, .rh-wants, .rp-wants, .rd-match { list-style: none; margin: 0; padding: 0; }
+.rh-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid var(--border); } .rh-row:first-child { border-top: 0; padding-top: 0; } .rh-row > div { min-width: 0; } .rh-row > a { flex: none; }
+.rh-title { color: var(--text-primary); font-weight: 700; font-size: 1.02rem; text-decoration: none; overflow-wrap: anywhere; } .rh-title:hover { text-decoration: underline; }
+.rh-row p { margin: 2px 0 0; } .rh-next { font-size: .95rem; } .rh-next span { color: var(--text-secondary); }
+.rh-wants li { padding: 8px 0; border-top: 1px solid var(--border); } .rh-wants li:first-child { border-top: 0; padding-top: 0; } .rh-wants a { color: var(--omixa-indigo); font-weight: 600; } .rh-wants small { display: block; color: var(--text-secondary); }
+.rh-help summary { cursor: pointer; font-weight: 700; } .rh-help[open] summary { margin-bottom: 10px; }
+.rh-new { max-width: 720px; } .rh-new h2 { font-size: 1.25rem; outline: 0; } .rh-new > p:first-child { margin: 0 0 2px; }
+.rh-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+.rh-vars { display: grid; gap: 10px; margin-bottom: 8px; } .rh-var { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.rh-new dt .in-link { padding: 0 0 0 6px; }
+/* The project */
+#rpRoot .qn-head { align-items: flex-start; } .rp-people { display: flex; gap: 8px; flex: none; } .rp-people [aria-pressed="true"] { outline: 2px solid var(--omixa-indigo); }
+.rp-next > b { font-size: 1.05rem; } .rp-next p { margin: 3px 0 10px; }
+.rp-wants li, .rd-do { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 14px; padding: 9px 0; border-top: 1px solid var(--border); } .rp-wants li:first-child { border-top: 0; padding-top: 0; } .rp-wants .in-link, .rd-do .in-link { padding: 0; }
+.rp-stages { list-style: none; margin: 0 0 8px; padding: 0; } .rp-stages li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); } .rp-stages li:first-child { border-top: 0; padding-top: 0; }
+.rp-stages span { font-size: .92rem; color: var(--text-secondary); text-align: right; } .rp-stages .is-now span { color: var(--omixa-indigo); font-weight: 700; } .rp-stages .is-later b { font-weight: 500; color: var(--text-secondary); }
+.rp-fold > summary { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; } .rp-fold > summary::-webkit-details-marker { display: none; } .rp-fold > summary h2 { margin: 0; } .rp-fold > summary span { font-size: .88rem; color: var(--text-secondary); text-align: right; } .rp-fold[open] > summary { margin-bottom: 14px; }
+/* Datasets */
+.rd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .rd-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.rd-do { margin-top: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: .94rem; } .rd-use { margin-top: 10px; } .rd-gap { margin-top: 10px !important; display: block; }
+.rd-match > li { padding: 10px 0; border-top: 1px solid var(--border); } .rd-match { margin: 6px 0 12px; } .rd-match li > div small { display: block; color: var(--text-secondary); } .rd-match .qe-input { margin-top: 6px; max-width: 460px; } .rd-match .rp-list { margin: 4px 0 0; }
+.rd-bad { margin: 6px 0 0 !important; color: var(--danger-ink); font-size: .92rem; }
+.rs-add .rw-part, .in-card > .rw-part:first-of-type { border-top: 0; }
+/* Suggested test and the document preview */
+.ra-idea { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); } .ra-idea h3 { margin: 0 0 6px; font-size: 1.05rem; } .ra-idea .rp-list { gap: 3px; margin: 2px 0 10px; } .ra-then { align-items: center; margin: 10px 0; }
+.rw-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.rw-paper h3 { margin: 18px 0 6px; font-size: 1.05rem; } .rw-sec { padding: 8px 0; border-top: 1px solid var(--border); } .rw-body { padding-left: 28px; } .rw-body p { margin: 4px 0; line-height: 1.55; } .rw-body small { display: block; color: var(--text-secondary); margin-top: 4px; } .rw-body small .in-link { padding: 0; font-size: inherit; }
+.rw-gap { background: var(--warning-bg); padding: 6px 10px; border-radius: 8px; } .rw-sec.is-out .rw-body { display: none; } .rw-paper > .kz-btn { margin-top: 12px; }
+@media (max-width: 620px) {
+  .rh-row { align-items: flex-start; } .rh-var { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px solid var(--border); } .rh-var input { grid-column: 1 / -1; } .rh-var .in-link { justify-self: start; padding: 0; }
+  .rp-people { width: 100%; } .rw-kinds li { flex-wrap: wrap; } .rw-body { padding-left: 0; }
+}
+/* Folded sections show that they open */
+.rh-help summary { list-style: none; } .rh-help summary::-webkit-details-marker { display: none; }
+.rp-fold > summary::after, .rw-part > summary::after, .rh-help > summary::after { content: "+"; font-weight: 700; color: var(--omixa-indigo); flex: none; }
+.rp-fold[open] > summary::after, .rw-part[open] > summary::after, .rh-help[open] > summary::after { content: "\2212"; }
+.rp-fold > summary h2, .rw-part > summary b { flex: 1; } .rh-help > summary { display: flex; justify-content: space-between; }
+@media (max-width: 620px) { .rh-row { flex-direction: column; gap: 9px; } }

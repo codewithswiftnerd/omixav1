@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, send_f
 
 from accounts import auth, features
 from config import Config
-from research import analysis, charts, cite, datasets, history, library, plan, projects, runs, scholar, services, simulate, sources, spec, writeup
+from research import advise, analysis, charts, cite, datasets, history, intake, library, mapping, plan, projects, runs, scholar, services, simulate, sources, spec, writeup
 
 logger = logging.getLogger(__name__)
 research_api = Blueprint("research_api", __name__)
@@ -43,7 +43,11 @@ def list_projects():
     user, err = _user()
     if err:
         return err
+    if "for" in request.args:          # choosing a project from the cleaner, a questionnaire or a connected form
+        return jsonify({"projects": intake.choices(user, request.args.get("questionnaire", "")[:40], request.args.get("connection", "")[:40]),
+                        "limit": features.limit(user, "research.projects")}), 200
     data = projects.list_for(user["uid"])
+    projects.with_glance(user["uid"], data["mine"])
     return jsonify({**data, "levels": list(projects.LEVELS.items()), "stages": list(projects.STAGES.items()),
                     "services": [{"key": k, "label": v[0], "about": v[1]} for k, v in services.SERVICES.items()],
                     "packages": services.packages(),
@@ -57,7 +61,10 @@ def create_project():
         return err
     b = _body()
     try:
+        details = spec.clean(b["spec"]) if b.get("spec") else None          # checked first, so a mistake can't leave half a project
         p = projects.create(user, b.get("title"), b.get("level") or "undergraduate", b.get("field") or "", b.get("summary") or "")
+        if details and details != spec.blank():
+            spec.save(user, p["id"], details, 0)
         return jsonify({"project": projects.summary(p)}), 201
     except projects.ProjectError as exc:
         return _err(exc)
@@ -80,6 +87,8 @@ def get_project(pid):
         if v["role"] == "owner":
             from accounts.store import get_store
             from questionnaires import service as qs
+            from connectors import sync
+            v["connections"] = [{"id": c["id"], "name": c.get("name"), "provider": c.get("provider"), "rows": c.get("rows") or 0} for c in get_store().list_docs(sync.KIND, user["uid"])]
             v["questionnaires"] = [{"id": q["id"], "title": q.get("title"), "responses": q.get("responses", 0)}
                                    for q in qs.list_for(get_store(), user)["questionnaires"]]
         return jsonify({"project": v}), 200
@@ -110,7 +119,7 @@ def delete_project(pid):
         return _err(exc)
 
 
-# ------------------------------------------------------------------ study details, plan and history
+# ------------------------------------------------------------------ study design, plan and history
 def _workspace(fn):
     user, err = _user()
     if err:
@@ -257,11 +266,49 @@ def add_dataset(pid):
                 d = projects.add_from_questionnaire(user, pid, str(b["questionnaire"])[:40])
             elif b.get("job"):
                 d = projects.add_from_job(user, pid, str(b["job"])[:40])
+            elif b.get("connection"):
+                d = projects.add_from_connection(user, pid, str(b["connection"])[:40])
             else:
                 return jsonify({"error": "Choose where the data comes from."}), 400
+        plan.remember(user, pid)
         return jsonify({"dataset": datasets.public(d)}), 201
     except projects.ProjectError as exc:
         return _err(exc)
+
+
+@research_api.get("/<pid>/datasets/<did>/rows")
+def dataset_rows(pid, did):
+    """The first rows, for the owner only: supervisors see columns and results, never raw answers."""
+    def go(u):
+        projects.owned(u["uid"], pid)
+        df, _, _ = projects.dataset_frame(u["uid"], pid, did[:40])
+        return {"columns": [str(c)[:120] for c in df.columns][:40], "rows": [{"cells": [str(v)[:80] for v in r]} for r in df.iloc[:20, :40].values.tolist()], "total": len(df)}
+    return _sources(go)
+
+
+@research_api.get("/<pid>/datasets/<did>/waiting")
+def waiting_responses(pid, did):
+    return _sources(lambda u: intake.waiting(u, pid, did[:40]))
+
+
+@research_api.post("/<pid>/datasets/<did>/clean-again")
+def clean_again(pid, did):
+    return _dataset(lambda u: intake.clean_again(u, pid, did[:40]), 201)
+
+
+@research_api.get("/<pid>/datasets/<did>/match")
+def matching(pid, did):
+    return _sources(lambda u: mapping.view(u["uid"], pid, did[:40]))
+
+
+@research_api.post("/<pid>/datasets/<did>/match")
+def save_matching(pid, did):
+    return _sources(lambda u: mapping.save(u, pid, did[:40], _body()))
+
+
+@research_api.post("/<pid>/datasets/<did>/suggest")
+def suggest_analysis(pid, did):
+    return _sources(lambda u: advise.suggest(u["uid"], pid, did[:40], _body()))
 
 
 @research_api.post("/<pid>/datasets/<did>/remove")
@@ -487,16 +534,31 @@ def earlier_writeup(pid, key):
     return _sources(lambda u: {"versions": writeup.earlier(u["uid"], pid, key[:30])})
 
 
+def _pro_document(user, kind):
+    if kind in writeup.PRO and not features.can(user, "data.thesis_pack"):
+        return jsonify({"error": "The results chapter and full report come with Omixa Pro. The proposal and methodology are free.", "upgrade_required": True}), 402
+
+
+@research_api.get("/<pid>/writeup-preview")
+def preview_writeup(pid):
+    user, err = _user()
+    if err:
+        return err
+    kind = request.args.get("kind") or "proposal"
+    return _pro_document(user, kind) or _sources(lambda u: writeup.preview(u["uid"], pid, kind, request.args.get("style") or "apa"))
+
+
 @research_api.get("/<pid>/writeup.docx")
 def download_writeup(pid):
     user, err = _user()
     if err:
         return err
     kind = request.args.get("kind") or "proposal"
-    if kind in writeup.PRO and not features.can(user, "data.thesis_pack"):
-        return jsonify({"error": "The results chapter and full report come with Omixa Pro. The proposal and methodology are free.", "upgrade_required": True}), 402
+    gate = _pro_document(user, kind)
+    if gate:
+        return gate
     try:
-        data, p = writeup.to_docx(user["uid"], pid, kind, request.args.get("style") or "apa")
+        data, p = writeup.to_docx(user["uid"], pid, kind, request.args.get("style") or "apa", request.args.getlist("leave")[:80])
     except projects.ProjectError as exc:
         return _err(exc)
     name = re.sub(r"[^A-Za-z0-9 _-]+", "", p["title"])[:60].strip() or "project"

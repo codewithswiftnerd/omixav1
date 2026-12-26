@@ -212,7 +212,8 @@ def process_file(job_id):
     try:
         _cmp = (summary.get("cleaning_summary") or {}).get("quality_comparison") or summary.get("quality_comparison") or {}
         if _cmp.get("plain"):
-            metadata_db.set_plain(job_id, _cmp["plain"])
+            metadata_db.set_plain(job_id, {**_cmp["plain"], "settings": {"rules": rules, "resolutions": resolutions, "has_header": has_header, "options": body.get("options"),
+                                                                          "cleaning_profile": cleaning_profile, "leave_as_is": leave_as_is}})
     except Exception:
         logger.exception("Could not store the plain summary for job %s", job_id)
 

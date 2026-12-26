@@ -57,6 +57,9 @@ class OmixaRequest(Request):
     def max_content_length(self):
         if self.path == "/api/batches/" or self.path == "/api/batches":
             return (Config.BATCH_MAX_TOTAL_MB + 2) * 1024 * 1024
+        # Research and Academy files have their own 25 MB limit, checked in their routes after sign-in.
+        if self.method == "POST" and self.path.startswith(("/api/research/", "/api/academy/", "/admin/api/research/")):
+            return max(super().max_content_length or 0, 27 * 1024 * 1024)
         return super().max_content_length
 
 

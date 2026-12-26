@@ -798,6 +798,9 @@ document.querySelectorAll('.sample').forEach(btn => {
     setFile(new File([sample.csv], sample.filename, { type: 'text/csv' }));
   });
 });
+// Academy lessons link here with /?sample=survey
+{ const want = new URLSearchParams(location.search).get('sample'), btn = want && [...document.querySelectorAll('.sample')].find(b => b.dataset.sample === want);
+  if(btn) window.addEventListener('load', () => { history.replaceState(null, '', location.pathname + '#tool'); btn.click(); }); }
 
 
 // ---- Review pop-up: flagged values (phone = "call me", amount = "abc", ...) ----

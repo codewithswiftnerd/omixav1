@@ -426,6 +426,18 @@ def parse_dates(values: pd.Series, dayfirst: bool) -> pd.Series:
     return pd.concat(pieces).reindex(values.index)
 
 
+_FAR_YEAR_RE = r"^\s*(?:(\d{4})[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T].*)?|\d{1,2}[-/.]\d{1,2}[-/.](\d{4}))\s*$"
+
+
+def far_years(values: pd.Series, parsed: pd.Series) -> pd.Series:
+    """The year of date-shaped values that pandas 2 can't hold (before 1678 or after 2261), else missing.
+    Without this, a birth year typed as 2999 just looks blank and is never reported."""
+    text = values.astype("string").where(parsed.isna())
+    got = text.str.extract(_FAR_YEAR_RE)
+    year = pd.to_numeric(got[0].fillna(got[1]), errors="coerce")
+    return year.where((year < 1678) | (year > 2261))
+
+
 def unambiguous_date_parse(values: pd.Series) -> Optional[pd.Series]:
     """
     Tries to parse a column of date-like strings safely, judging

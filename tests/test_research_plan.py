@@ -1,4 +1,4 @@
-"""Study details, the plan, history, and removing research data when an account is deleted."""
+"""Study design, the plan, history, and removing research data when an account is deleted."""
 import io
 
 import pytest

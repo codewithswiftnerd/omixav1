@@ -85,6 +85,19 @@ class MemoryStore:
             bucket[rid] = doc
         return copy.deepcopy(doc)
 
+    def rec_update(self, coll, rid, fn):
+        """Read, decide, write as one step. fn(record or None) returns the fields to change, or None to leave it alone.
+        fn may run more than once, so it must not have side effects."""
+        with self._lock:
+            bucket = self.__dict__.setdefault("recs", {}).setdefault(coll, {})
+            old = bucket.get(rid)
+            patch = fn(copy.deepcopy(old) if old else None)
+            if patch is None:
+                return copy.deepcopy(old) if old else None
+            now = time.time()
+            bucket[rid] = {**(old or {}), **copy.deepcopy(patch), "id": rid, "created_at": (old or {}).get("created_at", now), "updated_at": now}
+            return copy.deepcopy(bucket[rid])
+
     def rec_delete(self, coll, rid):
         with self._lock:
             return self.__dict__.setdefault("recs", {}).get(coll, {}).pop(rid, None) is not None
@@ -549,6 +562,25 @@ class FirestoreStore:
         doc.update(id=rid, created_at=old.get("created_at", now), updated_at=now)
         ref.set(doc)
         return doc
+
+    def rec_update(self, coll, rid, fn):
+        """Same contract as MemoryStore.rec_update, as one Firestore transaction (it retries fn if someone else wrote first)."""
+        firestore = self._firestore
+        ref = self.db.collection(coll).document(rid)
+
+        @firestore.transactional
+        def _go(txn):
+            snap = ref.get(transaction=txn)
+            old = (snap.to_dict() or {}) if snap.exists else None
+            patch = fn(copy.deepcopy(old) if old else None)
+            if patch is None:
+                return old
+            now = time.time()
+            doc = {**(old or {}), **patch, "id": rid, "created_at": (old or {}).get("created_at", now), "updated_at": now}
+            txn.set(ref, doc)
+            return doc
+
+        return _go(self.db.transaction())
 
     def rec_delete(self, coll, rid):
         ref = self.db.collection(coll).document(rid)

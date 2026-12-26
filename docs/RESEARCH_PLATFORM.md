@@ -17,7 +17,7 @@ Audited against the live GitHub code (commit dadca26) and the working copy. This
 |---|---|---|
 | Research intelligence | Versioned study details, title reading, open questions, checks, plan with approval | |
 | Discovery | Crossref, PubMed, DataCite (OpenAlex with a key), saved sources, four reference styles, retraction warnings | |
-| Data acquisition | Upload, Omixa Forms, open datasets from Figshare, Zenodo and Harvard Dataverse, World Bank figures, labelled simulated data | Nigerian government portals (no dependable way in) |
+| Data acquisition | Upload, Omixa Forms, Google Forms, KoboToolbox, open datasets from Figshare, Zenodo and Harvard Dataverse, World Bank figures, labelled simulated data | Nigerian government portals (no dependable way in) |
 | Preparation | Cleaning round trip, summary kept with the version, check against the study | |
 | Analysis | Frequencies, chi-square and Fisher, t-test, ANOVA with Tukey, paired tests, correlation, linear and logistic regression, Cronbach's alpha, checks, charts, saved runs | Repeated measures, factor analysis |
 | Documentation | Proposal, methodology, results and full report in Word from the project's records, own words with earlier text kept | PDF export |
@@ -48,3 +48,5 @@ Firestore collections `research_specs`, `research_spec_versions`, `research_even
 5. **Documents** (done): proposal, methodology, results and full report built from the project's own records, in Word.
 
 Nothing in a project runs long enough to need a background job today: searches stop at 9 seconds per index and downloads at 10 MB or 60 seconds.
+
+How the parts of Omixa connect is in [INVENTORY.md](INVENTORY.md).

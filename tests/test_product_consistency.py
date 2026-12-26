@@ -80,6 +80,7 @@ def test_single_upload_error_uses_configured_pro_limit(client, monkeypatch):
     import io
     monkeypatch.setattr(Config, "FREE_MAX_UPLOAD_MB", 1)
     monkeypatch.setattr(Config, "PRO_MAX_UPLOAD_MB", 7)
+    monkeypatch.setattr(Config, "MAX_CONTENT_LENGTH", 25 * 1024 * 1024)      # the test must not depend on a local .env
     big = b"a,b\n" + b"1234567,89\n" * 120000
     r = client.post("/api/upload/", data={"file": (io.BytesIO(big), "b.csv")}, content_type="multipart/form-data")
     assert r.status_code == 402 and "7 MB" in r.get_json()["error"]

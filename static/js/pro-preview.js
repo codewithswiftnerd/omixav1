@@ -165,34 +165,8 @@ window.OmixaPreview = (function () {
 
   // Omixa Data -> Omixa Research: keep a copy of this cleaned file in a research project (cleaning jobs are temporary).
   async function toResearch(e) {
-    const btn = e.currentTarget;
-    const r = await fetch(`${base()}/api/research/`, { credentials: 'include' });
-    if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/research'); return; }
-    const d = await r.json().catch(() => ({ mine: [] }));
-    const wrap = btn.parentElement;
-    const sel = document.createElement('select');
-    sel.className = 'qe-input pv-rs-select';
-    sel.innerHTML = (d.mine || []).map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('') + '<option value="__new">New project…</option>';
-    try { const want = sessionStorage.getItem('omx-clean-for'); if (want && [...sel.options].some((o) => o.value === want)) sel.value = want; } catch (ex) { /* private window */ }
-    const go = document.createElement('button');
-    go.type = 'button'; go.className = 'kz-btn kz-btn-sm'; go.textContent = 'Add';
-    go.addEventListener('click', async () => {
-      go.disabled = true;
-      let pid = sel.value;
-      if (pid === '__new') {
-        const t = prompt('Project title', 'My research project');
-        if (!t) { go.disabled = false; return; }
-        const c = await fetch(`${base()}/api/research/`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t }) });
-        const cj = await c.json().catch(() => ({}));
-        if (!c.ok) { alert(cj.error || 'Could not create the project.'); go.disabled = false; return; }
-        pid = cj.project.id;
-      }
-      const a = await fetch(`${base()}/api/research/${pid}/datasets`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job }) });
-      const aj = await a.json().catch(() => ({}));
-      if (!a.ok) { alert(aj.error || 'Could not add it.'); go.disabled = false; return; }
-      wrap.innerHTML = `<a class="kz-btn kz-btn-sm" href="/research/${esc(pid)}?tab=data">Added. Open the project</a>`;
-    });
-    btn.replaceWith(sel, go);
+    const b = e.currentTarget; b.disabled = true;
+    await Omixa.addToProject({ from: { job } }); b.disabled = false;
   }
 
   async function show(jobId, summary, body) {

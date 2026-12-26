@@ -47,6 +47,7 @@
       <div class="cx-chips">${chips}</div>
       <div class="cx-actions">
         <button type="button" class="kz-btn kz-btn-sm" data-act="sync">Clean now</button>
+        <button type="button" class="kz-btn kz-btn-soft kz-btn-sm" data-act="research" ${c.rows ? '' : 'disabled'}>Add to a research project</button>
         ${open}
         <span class="cx-auto ${c.auto ? 'on' : ''}">${c.auto ? `Auto-clean every ${esc(state.sync_minutes)} min` : 'Auto-clean off'}</span>
       </div>
@@ -179,6 +180,9 @@
       b.disabled = true; b.setAttribute('aria-busy', 'true'); b.textContent = 'Cleaning…';
       await api(`/api/connect/${id}/sync`, { method: 'POST', body: {} });
       await load();
+    } else if (b.dataset.act === 'research') {
+      const c = state.connections.find((x) => x.id === id);
+      b.disabled = true; await Omixa.addToProject({ from: { connection: id }, title: c && c.name }); b.disabled = false;
     } else if (b.dataset.act === 'demo') {
       const r = await api(`/api/connect/demo/${id}/responses`, { method: 'POST', body: { n: 5 } });
       msg(r.json.added ? `${r.json.added} new people just filled in the form. Press “Clean now” (or wait for auto-clean).` : 'No more practice responses left.', 'info');

@@ -105,7 +105,7 @@ def test_latest_responses_become_a_new_version(env):
     assert c.post(U, json={"refresh": True}).status_code == 409
     answer("Tunde")
     r = c.post(U, json={"refresh": True}).get_json()["dataset"]
-    assert r["rows"] == 2 and r["versions"][0]["what"] == ["1 more row"]
+    assert r["rows"] == 2 and r["versions"][0]["what"] == ["1 new response"]
 
 
 def test_check_compares_with_the_study_and_changes_nothing(env):

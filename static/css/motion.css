@@ -271,3 +271,9 @@ input, textarea, select { transition: border-color var(--dur-fast) var(--ease), 
   .topnav-links.open a, .topnav-links a::after { transition-duration: 0.01ms !important; }
   .toast.leaving, .qc-panel.closing, .m-dialog.closing { opacity: 0; }
 }
+/* Add to a research project */
+.atp { width: min(480px, calc(100vw - 32px)); }
+.atp-list { max-height: 42vh; overflow-y: auto; margin: 0 -4px 10px; padding: 0 4px; }
+.atp-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; } .atp-row:first-child { border-top: 0; } .atp-row b { font-weight: 600; } .atp-row small { display: block; color: var(--text-secondary); }
+.atp-new { display: grid; gap: 6px; font-weight: 600; font-size: .92rem; margin-bottom: 10px; } .atp-new[hidden] { display: none; } .atp-new input { font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; width: 100%; }
+.atp-err { color: var(--danger-ink); } .atp .m-dialog-actions { flex-wrap: wrap; }

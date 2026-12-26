@@ -74,7 +74,7 @@
     S.forEach((s, si) => {
       const sec = h('section', { class: 'in-card at-sec' },
         h('div', { class: 'at-sec-head' }, h('input', { class: 'qe-input at-sec-title', value: s.title, 'aria-label': 'Section title', oninput: (e) => { s.title = e.target.value; } }),
-          h('button', { class: 'in-link in-danger', type: 'button', onclick: () => { if (!s.lessons.length || confirm('Remove this section and its lessons?')) { S.splice(si, 1); render(); } } }, 'Remove section')),
+          h('button', { class: 'in-link in-danger', type: 'button', onclick: async () => { if (!s.lessons.length || await Omixa.confirm('Its lessons are removed too. Nothing changes for learners until you save the course.', { title: 'Remove this section?', confirmLabel: 'Remove' })) { S.splice(S.indexOf(s), 1); render(); } } }, 'Remove section')),
         h('ol', { class: 'at-lessons' }, s.lessons.map((l, li) => h('li', { class: open === l.id ? 'is-open' : '' },
           h('div', { class: 'at-row' }, h('span', { class: 'ac-cat', text: T.types[l.type] }), h('b', { text: l.title }), l.preview ? h('small', { text: 'Free preview' }) : null,
             h('span', { class: 'in-inline' },
@@ -100,6 +100,7 @@
       field('Title', h('input', { class: 'qe-input', value: l.title, maxlength: 140, oninput: (e) => { l.title = e.target.value; } })),
       h('div', { class: 'rs-two' }, field('Minutes', h('input', { class: 'qe-input', type: 'number', min: 0, max: 600, value: l.minutes || 0, oninput: (e) => { l.minutes = parseInt(e.target.value || '0', 10); } })),
         h('label', { class: 'in-check' }, h('input', { type: 'checkbox', checked: !!l.preview, onchange: (e) => { l.preview = e.target.checked; } }), 'Free preview (anyone can open it)')));
+    f.append(field('Let learners try it in Omixa (optional)', h('select', { class: 'qe-input', onchange: (e) => { l.practice = e.target.value; } }, [['', 'No link'], ['clean', 'Cleaning, with a sample survey file'], ['forms', 'Building a questionnaire'], ['project', 'Starting a research project'], ['research', 'Their research projects and analysis']].map(([k, t]) => h('option', { value: k, selected: k === (l.practice || '') }, t)))));
     if (l.type === 'video') f.append(field('YouTube or Vimeo link', h('input', { class: 'qe-input', value: l.video_url || '', placeholder: 'https://www.youtube.com/watch?v=…', oninput: (e) => { l.video_url = e.target.value; } })));
     if (['video', 'reading', 'material'].includes(l.type)) f.append(field(l.type === 'reading' ? 'Text' : 'Notes under the lesson (optional)', h('textarea', { class: 'qe-input', rows: l.type === 'reading' ? 10 : 4, maxlength: 20000, oninput: (e) => { l.body = e.target.value; } }, l.body || '')));
     if (l.type === 'material') {
