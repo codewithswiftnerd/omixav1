@@ -240,7 +240,8 @@ def _push(user, p, d, v, columns, how) -> dict:
         steps = spec.record(p["id"])["steps"]
         if "clean" in steps:
             spec.touch(p["id"], {"steps": {k: x for k, x in steps.items() if k != "clean"}})
-    history.add(p["id"], user, "dataset", f"{d['name']}: version {v['n']} added {how} ({v['rows']:,} rows)", dataset=d["id"], version=v["n"])
+    history.add(p["id"], user, "dataset", f"{d['name']}: version {v['n']} added {how} ({v['rows']:,} rows)", dataset=d["id"], version=v["n"],
+                change=[history.diff("Rows", f"{vs[-1]['rows']:,}", f"{v['rows']:,}")] + ([history.diff("What was cleaned", "", "; ".join(v["cleaning"]["fixed"]) or "No changes were needed")] if v.get("cleaning") else [history.diff("What came in", "", "; ".join(v["what"]))] if v.get("what") else []))
     return d
 
 

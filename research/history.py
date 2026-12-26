@@ -18,6 +18,11 @@ def _store():
     return get_store()
 
 
+def diff(what: str, old, new) -> dict:
+    """One before-and-after line. Long text is cut: this says what changed, it isn't a second copy."""
+    return {"what": str(what)[:60], "from": str(old or "")[:300], "to": str(new or "")[:300]}
+
+
 def add(pid: str, user: dict | None, kind: str, text: str, **meta) -> None:
     try:
         u = user or {}
@@ -28,11 +33,11 @@ def add(pid: str, user: dict | None, kind: str, text: str, **meta) -> None:
 
 
 def rows(pid: str) -> list[dict]:
-    return sorted(_store().rec_find(EVENTS, {"project": pid}, limit=1000), key=lambda e: -e["created_at"])
+    return sorted(_store().rec_find(EVENTS, {"project": pid}, limit=3000), key=lambda e: -e["created_at"])
 
 
 def public(events: list[dict], limit: int = 200) -> list[dict]:
-    return [{"at": e["created_at"], "who": e.get("actor_name"), "kind": e["kind"], "text": e["text"]} for e in events[:limit]]
+    return [{"at": e["created_at"], "who": e.get("actor_name"), "kind": e["kind"], "text": e["text"], "change": ((e.get("meta") or {}).get("change") or [])[:20]} for e in events[:limit]]
 
 
 def delete_all(pid: str) -> None:

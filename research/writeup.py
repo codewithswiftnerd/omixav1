@@ -6,15 +6,22 @@ Three kinds of text, never mixed up:
           cleaning, saved results. If something isn't on file, the sentence isn't written.
   gap     "[To write: ...]", highlighted in the Word file, for anything only the researcher can say
 
-  research_writeups/<pid>               the current text of each section, and a revision number
-  research_writeup_versions/<pid>__<n>  earlier text, so nothing typed is lost
+Text from the record can be rewritten by the researcher ("edited"), and then it is theirs. If the record behind it changes
+later, the section says so; it is never rewritten for them. The same goes for their own sections: each remembers what the
+objectives, design and results were when it was last worked on.
+
+  research_writeups/<pid>               current text, a revision number for each section, and what it was based on
+  research_writeup_versions/<id>        earlier text, so nothing typed is lost
 """
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import re
+import time
 
-from research import charts, cite, datasets, history, runs, sources, spec
+from research import charts, cite, datasets, history, prose, runs, sources, spec
 from research.projects import LEVELS, ProjectError, _store, get_for, owned
 
 DOCS, VERSIONS = "research_writeups", "research_writeup_versions"
@@ -29,7 +36,7 @@ OWN = {
     "problem": ("Statement of the problem", "What is wrong or missing, who it affects, and what nobody has answered yet."),
     "significance": ("Significance of the study", "Who will use the answer, and for what."),
     "literature": ("Literature review", "Say how the studies fit together, where they disagree, and the gap your study fills."),
-    "methods_extra": ("More about your method", "Anything a reader needs to repeat your study: instruments, procedure, dates, how you tested your questionnaire."),
+    "methods_extra": ("Instruments and procedure", "Anything a reader needs to repeat your study: instruments, steps, dates, how you tested your questionnaire."),
     "results_extra": ("Response and participants", "How many people you approached, how many took part, and who they were."),
     "discussion": ("Discussion", "What each result means, and whether it agrees with the studies you read."),
     "limitations": ("Limitations", "What your sample, method or time didn’t allow."),
@@ -38,36 +45,138 @@ OWN = {
 }
 
 
+# Parts filled from the record that the researcher may rewrite. A proposal says "will be" and a report says "was", so each has its own.
+EDIT = {"scope": ("Scope of the study",), "design": ("Study design",), "area": ("Study area",), "population": ("Population and sample",), "collection": ("Data collection", "Source of data"),
+        "preparation": ("Data preparation",), "analysis": ("Data analysis",), "ethics": ("Ethical considerations",)}
+_EDIT = {t: k for k, ts in EDIT.items() for t in ts}
+# What each section leans on. When one of these changes after the section was written, it needs another look.
+LEANS = {"abstract": ("aims", "results"), "background": ("aims",), "problem": ("aims",), "significance": ("aims",), "literature": ("aims",), "methods_extra": ("design",),
+         "results_extra": ("design",), "discussion": ("aims", "results"), "limitations": ("design",), "conclusion": ("aims", "results"), "recommendations": ("results",)}
+WHY = {"aims": "Your title, objectives or questions changed after you wrote this.", "design": "Your study design changed after you wrote this.", "results": "Your results changed after you wrote this.",
+       "record": "What’s on record changed after you edited this."}
+KEEP_EARLIER, SNAP_EVERY = 30, 600
+
+
+def edit_key(kind: str, title: str):
+    k = _EDIT.get(title)
+    return None if not k else "s_scope" if k == "scope" else f"{'p' if kind == 'proposal' else 'r'}_{k}"
+
+
+EDIT_KEYS = {"s_scope"} | {f"{x}_{k}" for x in "pr" for k in EDIT if k != "scope"}
+
+
+def _title(key: str) -> str:
+    return OWN[key][0] if key in OWN else EDIT[key[2:]][0]
+
+
 def record(pid: str) -> dict:
     r = _store().rec_get(DOCS, pid) or {}
-    return {"revision": r.get("revision", 0), "text": {k: (r.get("text") or {}).get(k, "") for k in OWN}}
+    return {"revision": r.get("revision", 0), "text": {k: (r.get("text") or {}).get(k, "") for k in OWN}, "edited": {k: v for k, v in (r.get("edited") or {}).items() if k in EDIT_KEYS and v},
+            "revs": r.get("revs") or {}, "based": r.get("based") or {}, "finished": r.get("finished") or {}, "kept": r.get("kept") or {}, "noted": r.get("noted") or {}, "at": r.get("at") or {}}
 
 
-def save(user: dict, pid: str, key: str, text, base) -> dict:
+def _sum(v) -> str:
+    return hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:12]
+
+
+def standing(p: dict, s: dict, results: list[dict]) -> dict:
+    """Fingerprints of what sections lean on, as things are now."""
+    return {"aims": _sum([p["title"], s["aim"], s["objectives"], s["questions"], s["hypotheses"]]),
+            "design": _sum([s[k] for k in ("design", "source", "sampling", "population", "population_size", "sample_size", "location", "instruments", "collection", "criteria", "treatments", "searched")]),
+            "results": _sum(sorted(r["id"] for r in results))}
+
+
+def reasons(rec: dict, key: str, now: dict) -> list[str]:
+    """Why a written section needs another look. Sections from before this was tracked never nag."""
+    if not rec["text"].get(key):
+        return []
+    was = rec["based"].get(key) or {}
+    return [WHY[k] for k in LEANS[key] if k in was and was[k] != now[k]]
+
+
+def to_review(p: dict, s: dict, results: list[dict]) -> list[str]:
+    rec, now = record(p["id"]), standing(p, s, results)
+    return [_title(k) for k in OWN if reasons(rec, k, now)]
+
+
+def save(user: dict, pid: str, key: str, text, base=None, revision=None, by_hand=True) -> dict:
+    """base: the section's own revision, so two sections can be written in two tabs. revision: the whole document's (older pages)."""
     p = owned(user["uid"], pid)
-    if key not in OWN:
+    if key not in OWN and key not in EDIT_KEYS:
         raise ProjectError("Not found.", 404)
     text = str(text or "").replace("\r\n", "\n").strip()
     if len(text) > MAX_TEXT:
         raise ProjectError(f"Keep each section under {MAX_TEXT:,} characters.")
-    old = record(pid)
-    if base != old["revision"]:
-        raise ProjectError("This was changed in another tab or device. Copy your text, reload, then paste it back in.", 409)
-    if text == old["text"][key]:
-        return old
-    n = old["revision"] + 1
-    if old["text"][key]:
-        _store().rec_put(VERSIONS, f"{pid}__{n}", {"project": pid, "revision": n, "key": key, "text": old["text"][key]})
-    _store().rec_put(DOCS, pid, {"project": pid, "owner": p["owner"], "revision": n, "text": {**old["text"], key: text}})
-    if bool(old["text"][key]) != bool(text) or n % 10 == 0:
-        history.add(pid, user, "writeup", f"{OWN[key][0]} {'written' if text and not old['text'][key] else 'cleared' if not text else 'revised'}")
+    where, now, t = "text" if key in OWN else "edited", standing(p, spec.record(pid)["spec"], runs.for_report(p)), time.time()
+    if key in EDIT_KEYS:
+        now = {"record": _filled(user["uid"], pid, key)}
+    note = {}
+
+    def go(r):
+        r = r or {}
+        note.clear()
+        old = (r.get(where) or {}).get(key, "")
+        rev = (r.get("revs") or {}).get(key, 0)
+        if (base is not None and base != rev) or (base is None and revision != r.get("revision", 0)):
+            raise ProjectError("This section was changed in another tab or device.", 409)
+        if text == old:
+            return None
+        n = r.get("revision", 0) + 1
+        # an autosave every few seconds isn't a version worth keeping; ten minutes, a big cut, or a save by hand is
+        last = (r.get("kept") or {}).get(key, 0)
+        if old and (by_hand or t - last > SNAP_EVERY or len(text) < len(old) * .6):
+            note["old"] = old
+        first, cleared = bool(text and not old), bool(old and not text)
+        since = (r.get("noted") or {}).get(key) or {}
+        if first or cleared or t - since.get("at", 0) > 1800:
+            note["say"], note["words"] = ("written" if first else "cleared" if cleared else "revised"), (since.get("words") if since else prose.count(old), prose.count(text))
+        out = {"project": pid, "owner": p["owner"], "revision": n, where: {**(r.get(where) or {}), key: text}, "revs": {**(r.get("revs") or {}), key: rev + 1},
+               "based": {**(r.get("based") or {}), key: now}, "at": {**(r.get("at") or {}), key: t}}
+        if cleared:
+            out["finished"] = {**(r.get("finished") or {}), key: False}
+        if "old" in note:
+            out["kept"] = {**(r.get("kept") or {}), key: t}
+        if "say" in note:
+            out["noted"] = {**(r.get("noted") or {}), key: {"at": t, "words": prose.count(text)}}
+        note["n"] = n
+        return out
+    _store().rec_update(DOCS, pid, go)
+    if note.get("old"):
+        _store().rec_put(VERSIONS, f"{pid}__{note['n']}", {"project": pid, "revision": note["n"], "key": key, "text": note["old"]})
+        mine = sorted((v for v in _store().rec_find(VERSIONS, {"project": pid, "key": key}, limit=500)), key=lambda v: -v["revision"])
+        for v in mine[KEEP_EARLIER:]:
+            _store().rec_delete(VERSIONS, v["id"])
+    if note.get("say"):
+        a, b = note["words"]
+        history.add(pid, user, "writeup", f"{_title(key)} {note['say']}", change=[history.diff("Words", f"{a:,}", f"{b:,}")] if a != b else [])
+    return record(pid)
+
+
+def mark(user: dict, pid: str, key: str, finished=None, still_fits=False) -> dict:
+    p = owned(user["uid"], pid)
+    if key not in OWN and key not in EDIT_KEYS:
+        raise ProjectError("Not found.", 404)
+    now = {"record": _filled(user["uid"], pid, key)} if key in EDIT_KEYS else standing(p, spec.record(pid)["spec"], runs.for_report(p))
+
+    def go(r):
+        r, out = r or {}, {}
+        if not (r.get("text" if key in OWN else "edited") or {}).get(key):
+            raise ProjectError("Write something in this section first.")
+        if isinstance(finished, bool):
+            out["finished"] = {**(r.get("finished") or {}), key: finished}
+        if still_fits:
+            out["based"] = {**(r.get("based") or {}), key: now}
+        return out or None
+    _store().rec_update(DOCS, pid, go)
+    if isinstance(finished, bool):
+        history.add(pid, user, "writeup", f"{_title(key)} {'marked as finished' if finished else 'reopened'}")
     return record(pid)
 
 
 def earlier(uid: str, pid: str, key: str) -> list[dict]:
     owned(uid, pid)
-    vs = [v for v in _store().rec_find(VERSIONS, {"project": pid}, limit=1000) if v.get("key") == key]
-    return [{"at": v["created_at"], "text": v["text"]} for v in sorted(vs, key=lambda v: -v["revision"])[:20]]
+    vs = _store().rec_find(VERSIONS, {"project": pid, "key": key}, limit=500)
+    return [{"at": v["created_at"], "text": v["text"], "words": prose.count(v["text"])} for v in sorted(vs, key=lambda v: -v["revision"])[:KEEP_EARLIER]]
 
 
 def delete_all(pid: str) -> None:
@@ -82,6 +191,10 @@ def _low(t: str) -> str:
     """Lower-case a first letter to join a sentence, but leave names and abbreviations alone."""
     w = t.split(" ", 1)[0]
     return t[:1].lower() + t[1:] if t and w[1:].islower() and w.lower() in ("the", "a", "an", "all", "simple", "stratified", "systematic", "cluster", "purposive", "convenience", "random", "undergraduates", "undergraduate", "students", "patients", "women", "men", "children", "adults", "residents", "households", "farmers", "nurses", "teachers") else t
+
+
+def _place(t: str) -> str:
+    return "the " + t if re.match(r"(Federal |State )?(University|Polytechnic|College) of ", t) else t
 
 
 def _and(xs) -> str:
@@ -100,16 +213,49 @@ class Book:
     def __init__(self, uid: str, pid: str, style: str):
         self.p, self.role = get_for(uid, pid)
         self.s = spec.record(pid)["spec"]
-        self.own = record(pid)["text"]
+        self.rec = record(pid)
+        self.own = self.rec["text"]
         self.style = style if style in cite.STYLES else "apa"
         self.src = sources.rows(pid)
-        self.refs = {r["id"]: r for r in cite.reference_list(self.src, self.style)}
+        self.by_key = {s["id"].split("__")[-1]: s for s in self.src}
+        self.refs, self.left_out = {}, []
+        self.list_sources(self.src)
         self.real = [d for d in self.p.get("datasets") or [] if not datasets.is_simulated(d)]
         self.runs = runs.for_report(self.p)
         self.used = [d for d in self.real if any(r["dataset"] == d["id"] for r in self.runs)] or self.real
 
     def cite(self, s) -> str:
-        return self.refs[s["id"]]["in_text"]
+        """A marker, turned into words once the whole document is known: only then is the order, and the 2020a or 2020b, settled."""
+        return f"[@{s['id'].split('__')[-1]}]"
+
+    def list_sources(self, rows, order=None):
+        self.refs = {r["id"]: r for r in cite.reference_list(rows, self.style, order)}
+        self.in_text = {i.split("__")[-1]: r["in_text"] for i, r in self.refs.items()}
+
+    def settle(self, blocks: list, everything=False) -> None:
+        """References hold what the document cites. With no citations at all, or when asked, they hold every saved source."""
+        text = " ".join(t for t in _texts(blocks))
+        ids = list(dict.fromkeys(self.by_key[k]["id"] for k in prose.cited(text) if k in self.by_key))
+        typed = [s for s in self.src if s["id"] not in ids and _typed_in(text, s)]         # “(Okafor, 2020)” written by hand
+        used = [s for s in self.src if s["id"] in ids or s in typed]
+        self.left_out = [] if everything or not used else [s for s in self.src if s not in used]
+        self.list_sources(self.src if everything or not used else used, ids + [s["id"] for s in typed])
+
+    def words(self, t: str) -> str:
+        return prose.with_citations(t, self.in_text)
+
+
+def _texts(blocks):
+    for t, v in blocks:
+        if t in ("own", "record"):
+            yield v
+        elif t in ("list", "numbers"):
+            yield from v
+
+
+def _typed_in(text: str, s: dict) -> bool:
+    fam = s["authors"][0]["family"] if s["authors"] else ""
+    return bool(fam and s.get("year") and re.search(re.escape(fam) + r"[^.()]{0,60}?\(?\b" + str(s["year"]) + r"[a-z]?\b", text))
 
 
 # A block is (kind, value): h1, h2, own, record, gap, list, numbers, run, refs, table
@@ -120,12 +266,13 @@ def _own(b: Book, key: str, heading=True) -> list:
 
 
 def _aims(b: Book) -> list:
-    s, out = b.s, []
+    s = b.s
+    out = [("h2", "Aim of the study"), ("record", prose.esc(_end(s["aim"])))] if s["aim"] else []
     for k, t, lead in (("objectives", "Objectives of the study", "The objectives of this study are to:"), ("questions", "Research questions", ""), ("hypotheses", "Hypotheses", "")):
         if s[k]:
             items = [re.sub(r"^to\s+", "", x, flags=re.I) for x in s[k]] if k == "objectives" else s[k]
             items = [x[:1].lower() + x[1:] if k == "objectives" and x[1:2].islower() else x for x in items]
-            out += [("h2", t)] + ([("record", lead)] if lead else []) + [("numbers", [_end(x) for x in items])]
+            out += [("h2", t)] + ([("record", lead)] if lead else []) + [("numbers", [prose.esc(_end(x)) for x in items])]
         elif k != "hypotheses":
             out += [("h2", t), ("gap", f"Add your {'objectives' if k == 'objectives' else 'research questions'} in Study design.")]
     return out
@@ -133,8 +280,8 @@ def _aims(b: Book) -> list:
 
 def _scope(b: Book) -> list:
     s = b.s
-    bits = [f"The study covers {_low(s['population'])}" + (f" in {s['location']}" if s["location"] and s["location"].lower() not in s["population"].lower() else "") + "."] if s["population"] else []
-    out = [("h2", "Scope of the study")] + [("record", x) for x in bits] + ([("own", _end(s["scope"]))] if s["scope"] else [])
+    bits = [f"The study covers {_low(s['population'])}" + (f" in {_place(s['location'])}" if s["location"] and s["location"].lower() not in s["population"].lower() else "") + "."] if s["population"] else []
+    out = [("h2", "Scope of the study")] + [("record", prose.esc(x)) for x in bits] + ([("own", prose.esc(_end(s["scope"])))] if s["scope"] else [])
     return out if len(out) > 1 else out + [("gap", "Say what the study covers and what it leaves out.")]
 
 
@@ -146,7 +293,7 @@ def _literature(b: Book) -> list:
         got = []
         for s in rows:
             words = " ".join(_end(x) for x in (s.get("method"), s.get("findings")) if x)
-            got.append(("own", f"{s['title']} {b.cite(s)}: {words}"))
+            got.append(("own", f"{prose.esc(s['title'])} {b.cite(s)}: {prose.esc(words)}"))
         return got
     left = list(noted)
     for o in b.s["objectives"]:
@@ -187,8 +334,10 @@ def _methods(b: Book, planned: bool) -> list:
     kinds = {"survey": "a survey", "experiment": "an experimental design", "secondary": "existing data (secondary data analysis)", "qualitative": "a qualitative design with interviews or focus groups",
              "mixed": "a mixed design, with a survey and interviews", "review": "a review of published studies"}
     out.append(("record", f"The study {'will use' if planned else 'used'} {kinds[s['design']]}.") if s["design"] else ("gap", "Choose the type of study in Study design."))
+    if s["treatments"]:
+        out.append(("record", prose.esc(_end(s["treatments"]))))
     if s["location"]:
-        out += [("h2", "Study area"), ("record", f"The study {'will take' if planned else 'took'} place in {s['location']}."), ("gap", "Describe the place: where it is, its people, and why you chose it.")]
+        out += [("h2", "Study area"), ("record", f"The study {'will take' if planned else 'took'} place in {_place(s['location'])}."), ("gap", "Describe the place: where it is, its people, and why you chose it.")]
     if s["design"] != "review":
         out += [("h2", "Population and sample")]
         if s["population"]:
@@ -205,7 +354,13 @@ def _methods(b: Book, planned: bool) -> list:
             most = max((d["rows"] for d in b.used), default=0)
             if not planned and most and s["design"] != "secondary":
                 out.append(("record", f"The dataset analysed has {most:,} rows."))
-        out.append(("record", f"Participants {were} selected by {_low(s['sampling'])}.") if s["sampling"] else ("gap", "Say how you chose them."))
+        out.append(("record", f"{'Samples' if s['design'] == 'experiment' else 'Records' if s['design'] == 'secondary' else 'Participants'} {were} selected by {_low(s['sampling'])}.") if s["sampling"] else ("gap", "Say how you chose them."))
+        if s["criteria"]:
+            out.append(("record", prose.esc(_end(s["criteria"]))))
+    else:
+        out += [("h2", "Search and selection")]
+        out.append(("record", prose.esc(_end(s["searched"]))) if s["searched"] else ("gap", "Say which databases you searched, with which words, and when."))
+        out.append(("record", prose.esc(_end(s["criteria"]))) if s["criteria"] else ("gap", "Say which studies you included and which you left out, and why."))
     out += [("h2", "Data collection" if s["design"] != "secondary" else "Source of data")]
     said = False
     for d in b.used if not planned else []:
@@ -220,9 +375,14 @@ def _methods(b: Book, planned: bool) -> list:
         elif datasets.was(d, "questionnaire"):
             out.append(("record", "Data was collected with an online questionnaire built in Omixa."))
             said = True
-    if not said:
-        out.append(("gap", "Describe the questionnaire, instrument or records you used, and when you collected the data."))
-    out += _own(b, "methods_extra", heading=False)
+    if s["collection"]:
+        out.append(("record", prose.esc(_end(s["collection"]))))
+    elif not said:
+        out.append(("gap", "Say how you collected the data, and when."))
+    if s["instruments"]:
+        out += [("h2", "Instruments and procedure"), ("record", prose.esc(_end(s["instruments"])))] + ([x for x in _own(b, "methods_extra", heading=False) if x[0] == "own"])
+    else:
+        out += _own(b, "methods_extra")
     vs = [v for d in b.used for v in datasets.versions(d) if v.get("cleaning")] if not planned else []
     if vs:
         out += [("h2", "Data preparation"), ("record", "The data was checked and cleaned in Omixa before analysis. These changes were made:")]
@@ -271,13 +431,31 @@ def _trail(b: Book) -> list:
     rows = [[d["name"], str(datasets.versions(d)[-1]["n"]), f"{d['rows']:,}", {"collected": "Collected for this study", "existing": "Already existed"}.get(datasets.origin(d), "Not stated"), (datasets.versions(d)[-1].get("sha") or "")[:16]] for d in b.used]
     out = [("table", ("Data used", ["Dataset", "Version", "Rows", "Origin", "Fingerprint (SHA-256, first 16)"], rows))] if rows else []
     if b.runs:
-        import time
         out.append(("table", ("Analyses", ["Analysis", "Choices", "Data version", "Run on"], [[(r["result"].get("test") or {}).get("name") or "Frequencies", "; ".join(f"{k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in r["args"].items()), str(r["version"]),
                     time.strftime("%d %B %Y", time.gmtime(r["ran_at"]))] for r in b.runs])))
     return out
 
 
+def _edits(b: Book, blocks: list, kind: str) -> list:
+    """Puts the researcher's own wording in place of what was filled in, where they've rewritten it."""
+    out, i = [], 0
+    while i < len(blocks):
+        t, v = blocks[i]
+        out.append(blocks[i])
+        i += 1
+        mine = b.rec["edited"].get(edit_key(kind, v)) if t == "h2" else None
+        if mine:
+            while i < len(blocks) and blocks[i][0] not in ("h1", "h2", "refs"):
+                i += 1
+            out += [("own", x.strip()) for x in re.split(r"\n\s*\n", mine) if x.strip()]
+    return out
+
+
 def build(b: Book, kind: str) -> list:
+    return _edits(b, _raw(b, kind), kind)
+
+
+def _raw(b: Book, kind: str) -> list:
     intro = [("h1", "Introduction")] + _own(b, "background") + _own(b, "problem") + _aims(b) + _own(b, "significance") + _scope(b)
     lit = [("h1", "Literature Review")] + _literature(b)
     if kind == "proposal":
@@ -298,7 +476,7 @@ def build(b: Book, kind: str) -> list:
 
 # ---------------------------------------------------------------- looking it over before it's a Word file
 
-FROM = {"Objectives of the study": "details", "Research questions": "details", "Hypotheses": "details", "Scope of the study": "details", "Study design": "details", "Study area": "details",
+FROM = {"Objectives of the study": "details", "Research questions": "details", "Hypotheses": "details", "Scope of the study": "details", "Study design": "details", "Study area": "details", "Aim of the study": "details", "Search and selection": "details",
         "Population and sample": "details", "Ethical considerations": "details", "Data collection": "data", "Source of data": "data", "Data preparation": "data", "Data analysis": "analyse"}
 
 
@@ -335,13 +513,16 @@ def without(blocks: list, leave) -> list:
     return out
 
 
-def preview(uid: str, pid: str, kind: str, style: str) -> dict:
+def preview(uid: str, pid: str, kind: str, style: str, everything=False) -> dict:
     """What the Word file will say, and where each piece comes from. Nothing is saved."""
     if kind not in KINDS:
         raise ProjectError("Not found.", 404)
     b = Book(uid, pid, style)
+    made = build(b, kind)
+    b.settle(made, everything)
     out = []
-    for x in parts(build(b, kind)):
+    for x in parts(made):
+        mine = b.rec["edited"].get(edit_key(kind, x["title"]))
         blocks = []
         for t, v in x["blocks"]:
             src = "sources" if x["chapter"] == "Literature Review" else FROM.get(x["title"])
@@ -354,12 +535,132 @@ def preview(uid: str, pid: str, kind: str, style: str) -> dict:
             elif t == "refs":
                 blocks += [{"type": "text", "text": "".join(w for w, _ in r["parts"]), "from": "sources"} for r in b.refs.values()]
             elif t in ("list", "numbers"):
-                blocks.append({"type": t, "items": list(v), "from": src})
+                blocks.append({"type": t, "items": [b.words(i) for i in v], "from": src})
             else:
-                blocks.append({"type": {"record": "text", "own": "own", "gap": "gap"}[t], "text": v, "from": "writeup" if t == "own" and src != "sources" and not FROM.get(x["title"]) else src})
+                blocks.append({"type": {"record": "text", "own": "own", "gap": "gap"}[t], "text": v if t == "gap" else b.words(v), "from": "writeup" if t == "own" and (mine or (src != "sources" and not FROM.get(x["title"]))) else src})
         if blocks:
             out.append({"id": x["id"], "chapter": x["chapter"], "title": x["title"], "blocks": blocks})
-    return {"kind": kind, "title": KINDS[kind], "parts": out}
+    return {"kind": kind, "title": KINDS[kind], "parts": out, "left_out": len(b.left_out)}
+
+
+def _filled(uid: str, pid: str, key: str) -> str:
+    """Fingerprint of what the record itself would say for a part, whether or not it's been rewritten."""
+    b = Book(uid, pid, "apa")
+    kind = "proposal" if key[0] == "p" else "full"
+    part = next((x for x in parts(_raw(b, kind)) if edit_key(kind, x["title"]) == key), None)
+    return _sum(part["blocks"] if part else [])
+
+
+def desk(uid: str, pid: str, kind: str, style: str) -> dict:
+    """The writing area: the document as a list of parts in order, each saying whose words it holds and what state it's in."""
+    b = Book(uid, pid, style)
+    kind = kind if kind in ("proposal", "full") else "proposal"
+    rec, now, out = b.rec, standing(b.p, b.s, b.runs), []
+    chapters = {"Abstract": "abstract", "Literature Review": "literature", "Discussion": "discussion"}
+    titled = {t: k for k, (t, _) in OWN.items()}
+    raw = {x["id"]: x["blocks"] for x in parts(_raw(b, kind))}
+    everyone = {i.split("__")[-1]: r for i, r in b.refs.items()}
+    b.settle(build(b, kind))
+    b.in_text = {**{k: r["in_text"] for k, r in everyone.items()}, **b.in_text}
+    for x in parts(build(b, kind)):
+        key = chapters.get(x["chapter"]) if not x["title"] else titled.get(x["title"])
+        if x["title"] == "Instruments and procedure" and b.s["instruments"] and not b.own["methods_extra"]:
+            key = "methods_extra"
+        if not x["blocks"] and not key:
+            continue
+        row = {"id": x["id"], "chapter": x["chapter"], "title": x["title"] or x["chapter"]}
+        if key:
+            why = reasons(rec, key, now)
+            text = b.own[key]
+            row |= {"mode": "own", "key": key, "hint": OWN[key][1], "text": text, "rev": rec["revs"].get(key, 0), "words": prose.count(text), "why": why,
+                    "state": "empty" if not text else "review" if why else "finished" if rec["finished"].get(key) else "draft",
+                    "shown": [_show(b, y) for y in raw[x["id"]] if y[0] == "record"]}
+        elif (key := edit_key(kind, x["title"])):
+            mine, filled = rec["edited"].get(key, ""), raw.get(x["id"], [])
+            why = [WHY["record"]] if mine and (rec["based"].get(key) or {}).get("record") not in (None, _sum(filled)) else []
+            gaps = [v for t, v in filled if t == "gap"]
+            row |= {"mode": "filled", "key": key, "text": mine, "rev": rec["revs"].get(key, 0), "words": prose.count(mine), "why": why, "gaps": gaps, "from": FROM.get(x["title"]),
+                    "shown": [_show(b, y) for y in filled if y[0] != "gap"], "start": "\n\n".join(_start(y) for y in filled if y[0] != "gap"),
+                    "state": ("review" if why else "finished" if rec["finished"].get(key) else "draft") if mine else "gaps" if gaps else "filled"}
+        else:
+            src = "sources" if x["chapter"] in ("Literature Review", "References") else FROM.get(x["title"]) or "analyse"
+            gaps = [v for t, v in x["blocks"] if t == "gap"]
+            row |= {"mode": "fixed", "from": src, "gaps": gaps, "state": "gaps" if gaps else "filled", "words": 0,
+                    "shown": [{"type": "text", "text": prose.esc("".join(w for w, _ in r["parts"]))} for r in b.refs.values()] if x["chapter"] == "References" else [_show(b, y) for y in x["blocks"] if y[0] != "gap"]}
+        out.append(row)
+    return {"role": b.role, "kind": kind, "parts": out, "words": sum(prose.count(b.words(t)) for t in _texts(build(b, kind))), "left_out": [s["title"] for s in b.left_out][:20],
+            "sources": [{"key": k, "title": s["title"], "cite": b.in_text.get(k, ""), "about": s.get("findings") or "", "read": s.get("read"), "retracted": bool(s.get("retracted")),
+                         "objective": s.get("objective") or "", "theme": s.get("theme") or ""} for k, s in b.by_key.items()],
+            "styles": list(cite.STYLES.items()), "practice_only": bool(b.p.get("datasets")) and not b.real,
+            "kinds": [{"key": k, "title": t, "pro": k in PRO, "gaps": sum(1 for z, _ in build(b, k) if z == "gap")} for k, t in KINDS.items()]}
+
+
+def _show(b: Book, block) -> dict:
+    t, v = block
+    if t in ("list", "numbers"):
+        return {"type": t, "items": [b.words(i) for i in v]}
+    if t == "run":
+        return {"type": "text", "text": f"**{prose.esc(v['result']['title'])}**. {prose.esc(v['result']['reading'])}"}
+    if t == "table":
+        return {"type": "text", "text": f"Table: {prose.esc(v[0])}"}
+    return {"type": "text", "text": b.words(v)}
+
+
+def _start(block) -> str:
+    """What was filled in, as text the researcher can change."""
+    t, v = block
+    return "\n".join(f"- {i}" for i in v) if t == "list" else "\n".join(f"{n}. {i}" for n, i in enumerate(v, 1)) if t == "numbers" else v if t in ("own", "record") else ""
+
+
+def materials(uid: str, pid: str, key: str) -> list[dict]:
+    """What's already on record that this section can use. Nothing goes in unless the researcher puts it there."""
+    b = Book(uid, pid, "apa")
+    if key not in OWN:
+        raise ProjectError("Not found.", 404)
+    out, s, e = [], b.s, prose.esc
+
+    def add(label, text, frm, put=True):
+        out.append({"label": label, "text": text, "from": frm, "put": put})
+
+    def read(rows):
+        for x in rows:
+            say = " ".join(_end(t) for t in (x.get("method"), x.get("findings")) if t)
+            add(x["title"], f"{e(_end(x['findings']))[:-1]} {b.cite(x)}." if x.get("findings") else e(say) + " " + b.cite(x) if say else b.cite(x), "sources")
+    papers = [x for x in b.src if x.get("type") != "dataset"]
+    if key in ("background", "problem", "significance", "literature"):
+        for o in s["objectives"]:
+            add("Objective", e(o), "details", False)
+        read(sorted(papers, key=lambda x: not x.get("findings"))[:25])
+    if key == "methods_extra":
+        for k in ("instruments", "collection", "treatments", "criteria"):
+            if s[k]:
+                add(spec.LABELS[k][:1].upper() + spec.LABELS[k][1:], e(_end(s[k])), "details")
+    if key == "results_extra":
+        if s["sample_size"]:
+            add("Planned sample", f"The study planned for {s['sample_size']:,}.", "details")
+        for d in b.used:
+            add(d["name"], f"The dataset analysed has {d['rows']:,} rows.", "data")
+    if key in ("discussion", "conclusion", "recommendations", "abstract"):
+        aims = s["questions"] if key == "conclusion" and len(s["questions"]) == len(s["objectives"]) else s["objectives"]
+        for i, o in enumerate(s["objectives"]):
+            mine = [r for r in b.runs if r.get("objective") == o]
+            add("Research question" if aims is s["questions"] else "Objective", e(aims[i]) + ("" if mine else "  (no result is linked to this yet)"), "details", False)
+            for r in mine:
+                add(r["result"]["title"], e(r["result"]["reading"]), "analyse")
+            if key == "discussion":
+                read([x for x in papers if x.get("objective") == o and x.get("findings")])
+        for r in [r for r in b.runs if r.get("objective") not in s["objectives"]]:
+            add(r["result"]["title"], e(r["result"]["reading"]), "analyse")
+    if key == "limitations":
+        for c in spec.checks(s, b.p["title"]):
+            add("Worth mentioning", e(c), "details", False)
+        if s["constraints"]:
+            add("Limits you noted", e(_end(s["constraints"])), "details")
+        for r in b.runs:
+            for c in r["result"].get("checks") or []:
+                if c["ok"] is False:
+                    add(r["result"]["title"], e(c["text"]), "analyse")
+    return out[:60]
 
 
 def view(uid: str, pid: str) -> dict:
@@ -381,7 +682,7 @@ def cell(v, column="") -> str:
     return f"{v:,}" if isinstance(v, int) else f"{v:g}" if isinstance(v, float) else str(v)
 
 
-def to_docx(uid: str, pid: str, kind: str, style: str, leave=()) -> tuple[bytes, dict]:
+def to_docx(uid: str, pid: str, kind: str, style: str, leave=(), everything=False) -> tuple[bytes, dict]:
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX, WD_LINE_SPACING
     from docx.oxml import OxmlElement
@@ -391,11 +692,12 @@ def to_docx(uid: str, pid: str, kind: str, style: str, leave=()) -> tuple[bytes,
         raise ProjectError("Not found.", 404)
     b = Book(uid, pid, style)
     blocks = without(build(b, kind), leave)
+    b.settle(blocks, everything)
     doc = Document()
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(21), Cm(29.7)
     sec.left_margin = sec.right_margin = sec.top_margin = sec.bottom_margin = Cm(2.54)
-    for name, size in (("Normal", 12), ("Heading 1", 14), ("Heading 2", 12), ("Title", 16)):
+    for name, size in (("Normal", 12), ("Heading 1", 14), ("Heading 2", 12), ("Heading 3", 12), ("Title", 16)):
         st = doc.styles[name]
         st.font.name, st.font.size, st.font.color.rgb = "Times New Roman", Pt(size), RGBColor(0, 0, 0)
         rf = st.element.get_or_add_rPr().get_or_add_rFonts()
@@ -453,6 +755,19 @@ def to_docx(uid: str, pid: str, kind: str, style: str, leave=()) -> tuple[bytes,
         q = doc.add_paragraph()
         q.add_run(words).bold = True
         q.paragraph_format.keep_with_next, q.paragraph_format.space_after = keep, Pt(4 if keep else 10)
+    def write(q, t):
+        for words, bold, italic in prose.runs(b.words(t)):
+            r = q.add_run(words)
+            r.bold, r.italic = bold or None, italic or None
+        return q
+
+    def item(t, mark=None):
+        q = doc.add_paragraph(style=None if mark else "List Bullet")
+        if mark:                                # typed numbers: Word's own numbering would run on between lists
+            q.paragraph_format.left_indent, q.paragraph_format.first_line_indent = Cm(1.27), Cm(-0.75)
+            q.add_run(f"{mark}.  ")
+        write(q, t)
+        q.paragraph_format.space_after = Pt(3)
     # chapters are numbered by where they sit in a five-chapter project
     chapter = {"Introduction": 1, "Literature Review": 2, "Methodology": 3, "Results": 4, "Discussion": 5, "Conclusion and Recommendations": 6}
     tables = figures = 0
@@ -465,18 +780,18 @@ def to_docx(uid: str, pid: str, kind: str, style: str, leave=()) -> tuple[bytes,
         elif t == "h2":
             doc.add_heading(v, 2)
         elif t in ("own", "record"):
-            for line in v.split("\n"):
-                doc.add_paragraph(line)
+            for kind_, line, *mark in prose.lines(v):
+                if kind_ == "h3":
+                    doc.add_heading(prose.plain(b.words(line)), 3)
+                elif kind_ == "p":
+                    write(doc.add_paragraph(), line)
+                else:
+                    item(line, mark[0] if mark else None)
         elif t == "gap":
             doc.add_paragraph().add_run(f"[To write: {v}]").font.highlight_color = WD_COLOR_INDEX.YELLOW
         elif t in ("list", "numbers"):
             for i, x in enumerate(v, 1):
-                q = doc.add_paragraph(style=None if t == "numbers" else "List Bullet")
-                if t == "numbers":          # typed numbers: Word's own numbering would run on between lists
-                    q.paragraph_format.left_indent, q.paragraph_format.first_line_indent = Cm(1.27), Cm(-0.75)
-                    q.add_run(f"{i}.  ")
-                q.add_run(x)
-                q.paragraph_format.space_after = Pt(3)
+                item(x, i if t == "numbers" else None)
         elif t == "table":
             caption(v[0], True)
             grid(v[1], v[2], 9)

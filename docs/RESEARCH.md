@@ -115,3 +115,27 @@ Stored in Firestore: `research_projects`, `research_comments`, `research_shares`
 ## Tests
 
 `tests/test_research.py`
+
+
+## Literature search (`research/scholar.py`, `research/relevance.py`)
+
+Crossref, PubMed and DOAJ (OpenAlex too, with `OMIXA_OPENALEX_KEY`). The search is split into ideas, each with its usual other names, and results are placed by how many ideas the title and abstract mention. Each result says what it mentions and what it doesn't. This is word matching: the screen never says a paper supports anything. Words with several meanings ("emergence", "resistance", "stress") ask which one is meant. The lists of names and meanings are at the top of `relevance.py` and are meant to grow.
+
+Saving the same work twice is refused, also when it was typed by hand first; the registered record then fills in the typed one and the notes stay.
+
+## The writing area (`research/writeup.py`, `research/prose.py`, `static/js/research-editor.js`)
+
+- Text is stored as plain text with a few marks (`prose.py`), so older sections open unchanged.
+- Each section has its own revision. Autosave sends one section; a clash returns 409 and the person picks, with the other kept under Earlier text (30 kept per section).
+- What's typed is also kept on the device until the server has it.
+- A section remembers what the objectives, design and results were when it was last worked on, and says so if they change. Nothing is rewritten for the researcher.
+- Parts filled in from the record can be reworded. From then on they're the researcher's, with a proposal and a report version kept apart.
+- Citations are stored as `[@source]` and turned into words for the chosen style. References list what the document cites, or every saved source when nothing is cited.
+
+## Records added in this round
+
+- `research_specs.spec`: `aim`, `collection`, `instruments`, `criteria`, `treatments`, `searched`
+- `research_writeups`: `edited`, `revs`, `based`, `finished`, `kept`, `noted`, `at`
+- `research_sources.theme`; `research_events.meta.change` (before and after, cut at 300 characters)
+
+No migration. Older code ignores the new fields; it would show the formatting marks and `[@...]` in text written in the new editor.

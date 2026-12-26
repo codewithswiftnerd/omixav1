@@ -192,7 +192,7 @@ def search_published(pid):
         projects.owned(u["uid"], pid)
         _lookup_allowed(u)
         a = request.args
-        return scholar.search(a.get("q"), a.get("what") or "papers", a.get("from"), a.get("to"))
+        return scholar.search(a.get("q"), a.get("what") or "papers", a.get("from"), a.get("to"), a.get("author") or "", a.get("journal") or "", (a.get("sense") or "")[:40])
     return _sources(go)
 
 
@@ -207,7 +207,7 @@ def add_source(pid):
 
     def go(u):
         if b.get("typed") is not None:
-            return {"source": sources.add_typed(u, pid, b["typed"])}
+            return {"source": sources.add_typed(u, pid, b["typed"], b.get("anyway") is True)}
         projects.owned(u["uid"], pid)
         if b.get("doi") and not scholar.doi(b["doi"]):
             raise scholar.ScholarError("That doesn’t look like a DOI. It should start with 10. and have a slash in it.")
@@ -242,6 +242,7 @@ def download_references(pid, fmt):
     if fmt not in ("docx", "ris") or not rows:
         return jsonify({"error": "Save a source first." if fmt in ("docx", "ris") else "Not found."}), 400 if not rows else 404
     style = request.args.get("style")
+    history.add(pid, user, "export", "References downloaded" + (" for Zotero or Mendeley" if fmt == "ris" else " in Word"))
     data = cite.to_ris(rows).encode("utf-8") if fmt == "ris" else cite.to_docx(p["title"], rows, style if style in cite.STYLES else "apa")
     return send_file(io.BytesIO(data), as_attachment=True, download_name=f"references.{fmt}",
                      mimetype="application/x-research-info-systems" if fmt == "ris" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
@@ -332,6 +333,7 @@ def download_dataset(pid, did):
         data, d = projects.dataset_bytes_for_owner(user["uid"], pid, did[:40])
     except projects.ProjectError as exc:
         return _err(exc)
+    history.add(pid, user, "export", f"Data downloaded: {d['name']}, version {datasets.versions(d)[-1]['n']}", dataset=d["id"])
     return _send_dataset(data, d, d["ext"])
 
 
@@ -524,9 +526,31 @@ def get_writeup(pid):
 @research_api.post("/<pid>/writeup/<key>")
 def save_writeup(pid, key):
     def go(u):
-        writeup.save(u, pid, key[:30], _body().get("text"), _body().get("revision"))
+        b = _body()
+        if "base" in b:                      # the writing area: one section at a time, and a short answer because it saves often
+            r = writeup.save(u, pid, key[:30], b.get("text"), base=b.get("base") if isinstance(b.get("base"), int) else -1, by_hand=b.get("auto") is not True)
+            return {"rev": r["revs"].get(key, 0), "at": r["at"].get(key)}
+        writeup.save(u, pid, key[:30], b.get("text"), revision=b.get("revision"))
         return writeup.view(u["uid"], pid)
     return _sources(go)
+
+
+@research_api.get("/<pid>/writeup-desk")
+def writing_desk(pid):
+    return _sources(lambda u: writeup.desk(u["uid"], pid, request.args.get("kind") or "proposal", request.args.get("style") or "apa"))
+
+
+@research_api.post("/<pid>/writeup/<key>/mark")
+def mark_writeup(pid, key):
+    def go(u):
+        writeup.mark(u, pid, key[:30], _body().get("finished"), _body().get("still_fits") is True)
+        return {"ok": True}
+    return _sources(go)
+
+
+@research_api.get("/<pid>/writeup/<key>/materials")
+def writeup_materials(pid, key):
+    return _sources(lambda u: {"materials": writeup.materials(u["uid"], pid, key[:30])})
 
 
 @research_api.get("/<pid>/writeup/<key>/earlier")
@@ -545,7 +569,7 @@ def preview_writeup(pid):
     if err:
         return err
     kind = request.args.get("kind") or "proposal"
-    return _pro_document(user, kind) or _sources(lambda u: writeup.preview(u["uid"], pid, kind, request.args.get("style") or "apa"))
+    return _pro_document(user, kind) or _sources(lambda u: writeup.preview(u["uid"], pid, kind, request.args.get("style") or "apa", request.args.get("all") == "1"))
 
 
 @research_api.get("/<pid>/writeup.docx")
@@ -558,9 +582,10 @@ def download_writeup(pid):
     if gate:
         return gate
     try:
-        data, p = writeup.to_docx(user["uid"], pid, kind, request.args.get("style") or "apa", request.args.getlist("leave")[:80])
+        data, p = writeup.to_docx(user["uid"], pid, kind, request.args.get("style") or "apa", request.args.getlist("leave")[:80], request.args.get("all") == "1")
     except projects.ProjectError as exc:
         return _err(exc)
+    history.add(pid, user, "export", f"{writeup.KINDS[kind]} downloaded in Word")
     name = re.sub(r"[^A-Za-z0-9 _-]+", "", p["title"])[:60].strip() or "project"
     return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{writeup.KINDS[kind]} - {name}.docx",
                      mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")

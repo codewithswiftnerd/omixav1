@@ -16,6 +16,7 @@ from research.projects import ProjectError, get_for, owned
 
 SOURCES = "research_sources"
 MAX_SOURCES = 300
+SAME_WORK = "looks the same"
 READ = {"no": "Not read yet", "abstract": "Read the abstract", "full": "Read the full text"}
 FIELDS = ("title", "authors", "year", "container", "volume", "issue", "pages", "publisher", "type", "doi", "pmid", "url", "free_url", "abstract", "retracted", "found_in")
 
@@ -30,7 +31,9 @@ def rows(pid: str) -> list[dict]:
 
 
 def public(s: dict) -> dict:
-    out = {k: s.get(k) for k in ("id", "created_at", "retrieved_at", "checked", "read", "method", "findings", "notes", "objective", "licence") + FIELDS}
+    out = {k: s.get(k) for k in ("id", "created_at", "retrieved_at", "checked", "read", "method", "findings", "notes", "objective", "theme", "licence") + FIELDS}
+    out["key"] = s["id"].split("__")[-1]
+    out["theme"] = out["theme"] or ""
     out["kind"] = scholar.KINDS.get(s.get("type"), "Other")
     return out
 
@@ -44,7 +47,7 @@ def view(uid: str, pid: str, style: str = "apa") -> dict:
     return {"role": role, "sources": [public(s) for s in found], "references": cite.reference_list(found, style), "styles": list(cite.STYLES.items()),
             "read_options": list(READ.items()), "kinds": list(scholar.KINDS.items()), "objectives": objectives,
             "uncovered": [o for o in objectives if papers and not any(s.get("objective") == o for s in papers)],
-            "wide": bool(scholar.Config.OPENALEX_KEY)}
+            "wide": bool(scholar.Config.OPENALEX_KEY), "title": p["title"], "questions": spec.record(pid)["spec"]["questions"]}
 
 
 def _key(rec: dict) -> str:
@@ -54,14 +57,35 @@ def _key(rec: dict) -> str:
     return hashlib.sha256(basis.encode()).hexdigest()[:16]
 
 
-def _save(user: dict, p: dict, rec: dict, checked) -> dict:
+def _twin(have: list[dict], rec: dict):
+    """The same work saved another way: typed by hand first, then found by search, or registered twice."""
+    t = re.sub(r"\W+", "", rec["title"].lower())
+    for s in have:
+        if re.sub(r"\W+", "", s["title"].lower()) != t or (s.get("doi") and rec["doi"] and s["doi"] != rec["doi"]):
+            continue
+        if s.get("year") and rec["year"] and abs(s["year"] - rec["year"]) > 1:
+            continue
+        a, b = s["authors"], rec["authors"]
+        if not a or not b or a[0]["family"].lower() == b[0]["family"].lower():
+            return s
+    return None
+
+
+def _save(user: dict, p: dict, rec: dict, checked, anyway=False) -> dict:
     store, sid = _store(), f"{p['id']}__{_key(rec)}"
     if store.rec_get(SOURCES, sid):
         raise ProjectError("That one is already in your sources.", 409)
-    if len(rows(p["id"])) >= MAX_SOURCES:
+    have = rows(p["id"])
+    if not anyway and len(re.sub(r"\W+", "", rec["title"])) > 12 and (twin := _twin(have, rec)):
+        if checked and not twin.get("checked"):       # the researcher typed it in, and now the registered record is here: keep their notes, use its details
+            s = store.rec_put(SOURCES, twin["id"], {**{k: rec.get(k) for k in FIELDS}, "licence": rec.get("licence") or "", "retrieved_at": time.time(), "checked": checked}, merge=True)
+            history.add(p["id"], user, "source", f"Source details confirmed by {checked}: {rec['title'][:200]}", source=twin["id"])
+            return public(s)
+        raise ProjectError(f"This {SAME_WORK} as one you already saved: “{twin['title'][:120]}”.", 409)
+    if len(have) >= MAX_SOURCES:
         raise ProjectError(f"A project can hold up to {MAX_SOURCES} sources. Remove some first.")
     s = store.rec_put(SOURCES, sid, {"project": p["id"], **{k: rec.get(k) for k in FIELDS}, "licence": rec.get("licence") or "", "retrieved_at": time.time(),
-                                     "checked": checked, "read": "no", "method": "", "findings": "", "notes": "", "objective": ""})
+                                     "checked": checked, "read": "no", "method": "", "findings": "", "notes": "", "objective": "", "theme": ""})
     history.add(p["id"], user, "source", f"Source added: {rec['title'][:200]}" + (f" ({rec['year']})" if rec.get("year") else ""), source=sid)
     return public(s)
 
@@ -119,8 +143,8 @@ def _typed(raw: dict) -> dict:
     return rec
 
 
-def add_typed(user: dict, pid: str, raw: dict) -> dict:
-    return _save(user, owned(user["uid"], pid), _typed(raw), None)
+def add_typed(user: dict, pid: str, raw: dict, anyway=False) -> dict:
+    return _save(user, owned(user["uid"], pid), _typed(raw), None, anyway)
 
 
 def _mine(uid: str, pid: str, sid: str) -> dict:
@@ -131,6 +155,10 @@ def _mine(uid: str, pid: str, sid: str) -> dict:
     return s
 
 
+def _say(v) -> str:
+    return "; ".join(", ".join(x for x in (a["family"], a.get("given")) if x) for a in v) if isinstance(v, list) else str(v or "")
+
+
 def update(user: dict, pid: str, sid: str, raw: dict) -> dict:
     s, patch = _mine(user["uid"], pid, sid), {}
     if raw.get("typed") is not None:        # correcting the details: from here on they are the researcher's, not the index's
@@ -139,12 +167,13 @@ def update(user: dict, pid: str, sid: str, raw: dict) -> dict:
         patch["url"] = new["url"] or (s["url"] if s.get("doi") else "")
         if any(patch[k] != s.get(k) for k in patch):
             patch["checked"] = None
-            history.add(pid, user, "source", f"Source details edited: {new['title'][:200]}", source=sid)
+            history.add(pid, user, "source", f"Source details edited: {new['title'][:200]}", source=sid,
+                        change=[history.diff(k, _say(s.get(k)), _say(patch[k])) for k in patch if k != "checked" and _say(patch[k]) != _say(s.get(k))])
     if "read" in raw:
         if raw["read"] not in READ:
             raise ProjectError("Choose how much of it you’ve read.")
         patch["read"] = raw["read"]
-    for k, n in (("method", 1500), ("findings", 3000), ("notes", 3000), ("objective", 300)):
+    for k, n in (("method", 1500), ("findings", 3000), ("notes", 3000), ("objective", 300), ("theme", 60)):
         if k in raw:
             patch[k] = str(raw[k] or "").strip()[:n]
     if patch.get("read", s["read"]) != s["read"]:

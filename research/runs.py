@@ -97,9 +97,9 @@ def remove(user: dict, pid: str, rid: str) -> None:
     history.add(pid, user, "analysis", f"Saved result removed: {json.loads(r['result'])['title']}")
 
 
-def for_report(p: dict) -> list[dict]:
+def for_report(p: dict, ran: list[dict] | None = None) -> list[dict]:
     """Only what the owner chose, only real data, only the data as it stands now."""
-    out = [public(p, r) for r in rows(p["id"]) if r.get("in_report") and current(p, r) == "now"]
+    out = [public(p, r) for r in (rows(p["id"]) if ran is None else ran) if r.get("in_report") and current(p, r) == "now"]
     real = {d["id"] for d in p.get("datasets") or [] if not datasets.is_simulated(d)}
     return [r for r in out if r["dataset"] in real and not r["result"].get("simulated")]
 

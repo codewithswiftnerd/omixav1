@@ -3,6 +3,7 @@
   Crossref   articles, books, chapters, conference papers. No key. The record publishers themselves deposit.
   PubMed     health and life sciences, with abstracts. No key (3 requests a second for the whole server).
   OpenAlex   very wide, finds free copies. Needs a free key in OMIXA_OPENALEX_KEY; skipped without one.
+  DOAJ       open-access journals in every subject, with abstracts. No key. Everything in it is free to read.
   DataCite   datasets in repositories such as Zenodo, Dryad and Figshare. No key.
 
 Rules:
@@ -26,10 +27,11 @@ from urllib.parse import quote, urlsplit
 import requests
 
 from config import Config
+from research import relevance
 from utils import redis_client
 
 logger = logging.getLogger(__name__)
-NAMES = {"crossref": "Crossref", "pubmed": "PubMed", "openalex": "OpenAlex", "datacite": "DataCite"}
+NAMES = {"crossref": "Crossref", "pubmed": "PubMed", "openalex": "OpenAlex", "datacite": "DataCite", "doaj": "DOAJ"}
 TIMEOUT = 9
 PER_INDEX = 20
 CACHE_SECONDS = 24 * 3600
@@ -148,7 +150,11 @@ def _crossref_item(m: dict) -> dict:
 
 def _crossref(q, f):
     flt = [x for x in (f["from"] and f"from-pub-date:{f['from']}", f["to"] and f"until-pub-date:{f['to']}") if x]
-    p = {"query.bibliographic": q, "rows": PER_INDEX, "mailto": Config.SUPPORT_EMAIL}
+    p = {"rows": 30, "mailto": Config.SUPPORT_EMAIL}
+    plain = " ".join([c["label"] for c in f["ideas"]] + (f["sense"][0][:1] if f["sense"] else [])) or q
+    for k, v in (("query.bibliographic", plain), ("query.author", f["author"]), ("query.container-title", f["journal"])):
+        if v:
+            p[k] = v
     if flt:
         p["filter"] = ",".join(flt)
     r = _get("https://api.crossref.org/works", p)
@@ -172,13 +178,34 @@ def _ncbi(path, params):
     return _get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/" + path, {**params, "db": "pubmed", "tool": "omixa", "email": Config.SUPPORT_EMAIL})
 
 
+def _all_of(f, one) -> list[str]:
+    """Every idea has to be there, under any of its names. Plain words only: each database has its own syntax."""
+    groups = [c["terms"][:6] for c in f["ideas"][:4]] + ([f["sense"][0][:6]] if f["sense"] else [])
+    out = []
+    for g in groups:
+        g = [" ".join(re.findall(r"[^\W_]+", t)) for t in g]
+        out.append("(" + " OR ".join(one(t) for t in g if t) + ")")
+    return out
+
+
+def _words_only(v) -> str:
+    return " ".join(re.findall(r"[^\W_]+", v))
+
+
 def _pubmed(q, f):
-    p = {"term": q, "retmode": "json", "retmax": PER_INDEX, "sort": "relevance"}
+    term = _all_of(f, lambda t: f'"{t}"[tiab]') + ([f"{_words_only(f['author'])}[au]"] if f["author"] else []) + ([f"{_words_only(f['journal'])}[Journal]"] if f["journal"] else [])
+    ids = _pubmed_ids(" AND ".join(term), f)
+    if len(ids) < 5 and f["ideas"] and not (f["author"] or f["journal"]):          # PubMed's own reading of the words finds what ours missed
+        ids += [i for i in _pubmed_ids(_words_only(q), f) if i not in ids]
+    return _pubmed_records(ids[:PER_INDEX]) if ids else []
+
+
+def _pubmed_ids(term, f):
+    p = {"term": term, "retmode": "json", "retmax": PER_INDEX, "sort": "relevance"}
     if f["from"] or f["to"]:
         p.update(datetype="pdat", mindate=f["from"] or 1800, maxdate=f["to"] or 3000)
     ids = _ncbi("esearch.fcgi", p).json().get("esearchresult", {}).get("idlist") or []
-    ids = [i for i in ids if str(i).isdigit()]
-    return _pubmed_records(ids) if ids else []
+    return [i for i in ids if str(i).isdigit()]
 
 
 def _pubmed_records(ids):
@@ -218,8 +245,30 @@ def _pubmed_records(ids):
     return [r for r in out if r["title"]]
 
 
+def _doaj(q, f):
+    ask = _all_of(f, lambda t: f'bibjson.title:"{t}" OR bibjson.abstract:"{t}" OR bibjson.keywords:"{t}"')
+    ask += [f'bibjson.author.name:"{_words_only(f["author"])}"'] if f["author"] else []
+    ask += [f"bibjson.journal.title:({' AND '.join(_words_only(f['journal']).split())})"] if f["journal"] else []
+    ask += [f"bibjson.year:[{f['from'] or 1400} TO {f['to'] or 2100}]"] if f["from"] or f["to"] else []
+    def go(parts):
+        r = _get("https://doaj.org/api/search/articles/" + quote(" AND ".join(parts), safe=""), {"pageSize": PER_INDEX})
+        return [x for x in map(_doaj_item, (r.json().get("results") or []) if r is not None else []) if x["title"]]
+    got = go(ask) if ask else []
+    return got or (go(ask[:2]) if len(f["ideas"]) > 2 and not (f["author"] or f["journal"]) else [])
+
+
+def _doaj_item(w: dict) -> dict:
+    b = w.get("bibjson") or {}
+    j, a, z = b.get("journal") or {}, text(b.get("start_page"), 20), text(b.get("end_page"), 20)
+    free = next((link(x.get("url")) for x in b.get("link") or [] if x.get("type") == "fulltext"), "")
+    return _rec("doaj", title=text(b.get("title")), authors=[_name(x.get("name") or "") for x in (b.get("author") or [])[:60] if x.get("name")], year=_year(b.get("year")),
+                container=text(j.get("title"), 300), volume=text(j.get("volume"), 30), issue=text(j.get("number"), 30), pages=f"{a}-{z}" if a and z and a != z else a,
+                publisher=text(j.get("publisher"), 200), type="article", doi=next((doi(x.get("id")) for x in b.get("identifier") or [] if x.get("type") == "doi"), ""),
+                abstract=text(b.get("abstract"), 5000), free_url=free, url="" if any(x.get("type") == "doi" for x in b.get("identifier") or []) else free)
+
+
 def _openalex(q, f):
-    p = {"search": q, "per-page": PER_INDEX, "api_key": Config.OPENALEX_KEY}
+    p = {"search": " ".join(c["label"] for c in f["ideas"]) or q, "per-page": PER_INDEX, "api_key": Config.OPENALEX_KEY}
     flt = [x for x in (f["from"] and f"from_publication_date:{f['from']}-01-01", f["to"] and f"to_publication_date:{f['to']}-12-31",
                        "type:dataset" if f["what"] == "data" else "type:!dataset") if x]
     p["filter"] = ",".join(flt)
@@ -241,7 +290,10 @@ def _openalex_item(w: dict) -> dict:
 def extras(d: str, pmid: str) -> list[dict]:
     """More about a record we already have: the abstract, a free copy, a retraction. Best effort, never an error."""
     out = []
-    for go in ([lambda: _pubmed_records([pmid])] if pmid else []) + \
+    def doaj():
+        r = _get("https://doaj.org/api/search/articles/" + quote(f'doi:"{d}"', safe=""), {"pageSize": 1})
+        return [x for x in map(_doaj_item, r.json().get("results") or []) if x["doi"] == d]
+    for go in ([lambda: _pubmed_records([pmid])] if pmid else []) + ([doaj] if d and '"' not in d else []) + \
               ([lambda: [_openalex_item(_get(f"https://api.openalex.org/works/doi:{quote(d, safe='/')}", {"api_key": Config.OPENALEX_KEY}).json())]] if d and Config.OPENALEX_KEY else []):
         try:
             out += go()
@@ -272,7 +324,7 @@ def _datacite(q, f):
     return [x for x in (_datacite_item(d) for d in r.json().get("data") or []) if x["title"]]
 
 
-INDEXES = {"crossref": _crossref, "pubmed": _pubmed, "openalex": _openalex, "datacite": _datacite}
+INDEXES = {"crossref": _crossref, "pubmed": _pubmed, "openalex": _openalex, "datacite": _datacite, "doaj": _doaj}
 
 
 # ---------------------------------------------------------------- one answer from several indexes
@@ -343,16 +395,20 @@ def _cached(key: str, make):
     return value
 
 
-def search(q: str, what: str = "papers", year_from=None, year_to=None) -> dict:
-    """{'results': [...], 'used': ['Crossref', ...], 'failed': [...]}"""
-    q = text(q, 300)
-    if len(q) < 3:
-        raise ScholarError("Type a few words to search for.")
-    f = {"from": _year(year_from), "to": _year(year_to), "what": "data" if what == "data" else "papers"}
+def search(q: str, what: str = "papers", year_from=None, year_to=None, author: str = "", journal: str = "", sense: str = "") -> dict:
+    """{'results': [... each with 'match'], 'used': ['Crossref', ...], 'failed': [...], 'ideas': [...], 'ask': a word with several meanings}"""
+    q, author, journal = text(q, 300), text(author, 80), text(journal, 120)
+    what = "data" if what == "data" else "papers"
+    if what == "data":
+        author = journal = ""
+    if len(q) < 3 and not (len(author) > 1 or len(journal) > 2):
+        raise ScholarError("Type a few words to search for, or an author or journal.")
+    ideas, picked = relevance.concepts(q), relevance.pick(sense)
+    f = {"from": _year(year_from), "to": _year(year_to), "what": what, "author": author, "journal": journal, "ideas": ideas, "sense": picked}
     if f["from"] and f["to"] and f["from"] > f["to"]:
         raise ScholarError("The first year has to come before the last one.")
-    names = (["datacite"] if f["what"] == "data" else ["crossref", "pubmed"]) + (["openalex"] if Config.OPENALEX_KEY else [])
-    key = hashlib.sha256(json.dumps([q.lower(), f, names]).encode()).hexdigest()[:32]
+    names = (["datacite"] if f["what"] == "data" else ["crossref", "pubmed", "doaj"]) + (["openalex"] if Config.OPENALEX_KEY else [])
+    key = hashlib.sha256(json.dumps(["2", q.lower(), f, names]).encode()).hexdigest()[:32]
 
     def make():
         got, failed = {}, []
@@ -367,15 +423,21 @@ def search(q: str, what: str = "papers", year_from=None, year_to=None) -> dict:
                     failed.append(NAMES[n])
         if not got:
             raise ScholarError("The research databases aren’t answering right now. Try again in a few minutes.")
-        order = [n for n in ("openalex", "pubmed", "crossref", "datacite") if n in got]
+        order = [n for n in ("openalex", "pubmed", "doaj", "crossref", "datacite") if n in got]
         rows = _merge([got[n] for n in order])
+        if author:
+            rows = [r for r in rows if relevance.author_is(r, author)]
+        if journal:
+            rows = [r for r in rows if relevance.journal_is(r, journal)]
+        rows = relevance.order(rows, ideas, picked)
         if f["what"] == "data":                 # the ones Omixa can open come first, each group still in order of match
             from research.library import can_open
             for r in rows:
                 r["can_open"] = can_open(r["doi"])
-            rows.sort(key=lambda r: not r["can_open"])
+            rows.sort(key=lambda r: (not r["match"]["close"], not r["can_open"]))
         rows = rows[:40]
-        return {"results": rows, "used": [NAMES[n] for n in names if n in got], "failed": failed}, not failed
+        return {"results": rows, "used": [NAMES[n] for n in names if n in got], "failed": failed, "ideas": [{"label": c["label"], "also": [t for t in c["terms"][1:] if relevance.words(t) != c["stems"][0]][:5]} for c in ideas],
+                "ask": None if picked or what == "data" else relevance.senses(q, ideas)}, not failed
     return _cached(key, make)
 
 

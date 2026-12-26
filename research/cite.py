@@ -182,14 +182,15 @@ def missing(s) -> list[str]:
     return out
 
 
-def reference_list(sources: list[dict], style: str) -> list[dict]:
-    """[{'id', 'number', 'parts': [(text, italic)], 'in_text', 'missing'}] in the order the style wants."""
+def reference_list(sources: list[dict], style: str, order: list | None = None) -> list[dict]:
+    """[{'id', 'number', 'parts': [(text, italic)], 'in_text', 'missing'}] in the order the style wants.
+    order: source ids as they first appear in a document, which is how Vancouver numbers them."""
     style = style if style in STYLES else "apa"
 
     def alpha(s):
         names = [re.sub(r"^(the|a|an)\s+", "", (a["family"] + " " + (a.get("given") or "")).lower()) for a in s["authors"]] or [re.sub(r"^(the|a|an)\s+", "", s["title"].lower())]
         return names, s.get("year") or 0, s["title"].lower()
-    rows = sorted(sources, key=(lambda s: s.get("created_at") or 0) if style == "vancouver" else alpha)
+    rows = sorted(sources, key=(lambda s: (order.index(s["id"]) if order and s["id"] in order else len(order or []), s.get("created_at") or 0)) if style == "vancouver" else alpha)
     suffix = {}
     if style in ("apa", "harvard"):
         groups = {}

@@ -118,7 +118,7 @@ STAGES = (("setup", "Study setup", ("define", "approve", "ethics")), ("collect",
           ("prepare", "Data preparation", ("clean",)), ("analyse", "Data analysis", ("analyse",)), ("write", "Research writing", ("literature", "write", "review")))
 
 
-def _stages(steps: list[dict]) -> list[dict]:
+def _stages(steps: list[dict], begun=()) -> list[dict]:
     """The same steps, grouped. Counts are of finished steps; there's no percentage because steps aren't equal in size."""
     by, out = {x["key"]: x for x in steps}, []
     for key, title, keys in STAGES:
@@ -127,7 +127,7 @@ def _stages(steps: list[dict]) -> list[dict]:
             continue
         done = sum(1 for x in mine if x["status"] == "done")
         # reading can start on day one, so on its own it doesn't mean the writing has begun
-        going = done or any(x["status"] in ("ready", "approve") for x in mine if x["key"] != "literature")
+        going = done or key in begun or any(x["status"] in ("ready", "approve") for x in mine if x["key"] != "literature")
         out.append({"key": key, "title": title, "done": done, "of": len(mine), "state": "done" if done == len(mine) else "now" if going else "later"})
     return out
 
@@ -147,7 +147,8 @@ def _attention(p: dict, r: dict, owner: bool, comments: list[dict]) -> list[dict
     out, names = [], {d["id"]: d["name"] for d in p.get("datasets") or []}
     for did, n in intake.fresh(p).items():
         out.append({"kind": "responses", "short": f"{n:,} new response{'s' if n != 1 else ''} in the form.", "text": f"{n:,} new response{'s' if n != 1 else ''} for “{names[did]}”.", "action": "Review and bring in", "tab": "data", "dataset": did})
-    for did, ids in intake.outdated(p, runs.rows(p["id"])).items():
+    ran = runs.rows(p["id"])
+    for did, ids in intake.outdated(p, ran).items():
         out.append({"kind": "results", "short": f"{len(ids)} saved result{'s use' if len(ids) != 1 else ' uses'} an earlier version.", "text": f"{len(ids)} result{'s were' if len(ids) != 1 else ' was'} made before “{names[did]}” changed. {'They’re' if len(ids) != 1 else 'It’s'} kept, but left out of your write-up.", "action": "Open results", "tab": "analyse", "dataset": did})
     wanted = mapping.planned(r["spec"])
     for d in p.get("datasets") or []:
@@ -157,12 +158,35 @@ def _attention(p: dict, r: dict, owner: bool, comments: list[dict]) -> list[dict
             if left:
                 out.append({"kind": "variables", "short": f"{len(left)} of your {len(wanted)} variable{'s need' if len(wanted) != 1 else ' needs'} matching to a column.",
                             "text": f"Say which columns in “{d['name']}” are your variables ({len(left)} of {len(wanted)} to check).", "action": "Match them", "tab": "data", "dataset": d["id"]})
+    lost = {x["objective"] for x in ran if x.get("objective")} - set(r["spec"]["objectives"])
+    if lost:
+        n = sum(1 for x in ran if x.get("objective") in lost)
+        out.append({"kind": "objective", "text": f"{n} result{'s answer' if n != 1 else ' answers'} an objective that’s no longer in your study design.", "action": "Link again", "tab": "analyse"})
+    look = writeup.to_review(p, r["spec"], runs.for_report(p, ran))
+    if look:
+        out.append({"kind": "writing", "text": f"{look[0]}{f' and {len(look) - 1} more section' + ('s' if len(look) > 2 else '') if len(look) > 1 else ''} may need another look, because something they’re based on changed.", "action": "Open Writing", "tab": "writeup"})
     if comments and comments[0].get("author") != p["owner"]:
         out.append({"kind": "comment", "text": f"{comments[0].get('author_name') or 'Your supervisor'} left a comment.", "action": "Read it", "tab": "feedback"})
     for q in services.for_project(p["id"]):
         if q["status"] in ("quoted", "delivered"):
             out.append({"kind": "help", "text": "Your specialist sent a price." if q["status"] == "quoted" else "Your specialist delivered the work.", "action": "Look at it", "tab": "help"})
     return out
+
+
+def _facts(p: dict, r: dict, papers: list[dict], text: dict, steps: list[dict]) -> list[dict]:
+    """One line for each area: what's really there, and whether it's finished."""
+    from research import datasets as D
+    done = {x["key"] for x in steps if x["status"] == "done"}
+    many = lambda n, w: f"{n:,} {w}{'' if n == 1 else 's'}"        # noqa: E731
+    sets, read = p.get("datasets") or [], sum(1 for x in papers if x.get("read") in ("abstract", "full"))
+    real = [d for d in sets if not D.is_simulated(d)]
+    n_runs, written = len(runs.for_report(p)), sum(1 for t in text.values() if t)
+    s = r["spec"]
+    return [{"tab": "details", "title": "Study design", "done": "approve" in done, "text": ("Approved" if "approve" in done else "Not approved yet") + (f", {many(len(s['objectives']), 'objective')}" if s["objectives"] else "") if r["version"] else "Nothing written yet"},
+            {"tab": "sources", "title": "Literature", "done": "literature" in done, "text": f"{many(len(papers), 'source')} saved, {read} read" if papers else "Nothing saved yet"},
+            {"tab": "data", "title": "Data", "done": "data" in done and "clean" in done, "text": ", ".join(f"{d['name']} ({many(d.get('rows') or 0, 'row')})" for d in real[:2]) + (f" and {len(real) - 2} more" if len(real) > 2 else "") if real else "Only practice data so far" if sets else "No data yet"},
+            {"tab": "analyse", "title": "Analysis", "done": "analyse" in done, "text": f"{many(n_runs, 'result')} ready for your write-up" if n_runs else "No results yet"},
+            {"tab": "writeup", "title": "Writing", "done": "write" in done, "text": f"{written} of {len(text)} sections written" if written else "Not started"}]
 
 
 def _glance(ws: dict, events: list[dict]) -> dict:
@@ -199,13 +223,14 @@ def workspace(uid: str, pid: str) -> dict:
     r = spec.record(pid)
     events, commented, papers = _evidence(p)
     s = r["spec"]
-    steps = _resolve(_steps(p, r, events, commented, papers, writeup.record(pid)["text"]))
+    text = writeup.record(pid)["text"]
+    steps = _resolve(_steps(p, r, events, commented, papers, text))
     out = {"role": role, "version": r["version"], "spec": s, "saved_at": r["updated_at"], "approved": r["approved"],
             "gaps": spec.gaps(s), "checks": spec.checks(s, p["title"]), "tests": spec.tests(s),
             "suggestions": spec.suggestions(s, p["title"]) if role == "owner" else {},
-            "steps": steps, "stages": _stages(steps), "next": _next(steps), "attention": _attention(p, r, role == "owner", _comments(p) if commented else []), "history": history.public(events),
+            "steps": steps, "stages": _stages(steps, {"write"} if any(text.values()) else ()), "next": _next(steps), "facts": _facts(p, r, papers, text, steps), "attention": _attention(p, r, role == "owner", _comments(p) if commented else []), "history": history.public(events),
             "options": {"design": list(spec.DESIGNS.items()), "source": list(spec.SOURCES.items()),
-                        "ethics": list(spec.ETHICS.items()), "kinds": list(spec.KINDS.items())}}
+                        "ethics": list(spec.ETHICS.items()), "kinds": list(spec.KINDS.items()), "parts": {k: list(v) for k, v in spec.PARTS.items()}}}
     if role == "owner":
         glance = _glance(out, events)
         if glance != r["glance"]:

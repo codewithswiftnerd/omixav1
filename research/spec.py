@@ -23,7 +23,11 @@ ETHICS = {"": "Not sure yet", "not_needed": "Not needed for this study", "needed
           "applied": "Applied, waiting", "approved": "Approved"}
 KINDS = {"": "Not sure", "numbers": "Numbers", "groups": "Groups or categories", "scale": "Rating scale"}
 LISTS = {"objectives": 300, "questions": 300, "hypotheses": 300}
-TEXTS = {"population": 300, "location": 200, "sampling": 300, "scope": 1500, "methods": 600, "constraints": 1500}
+TEXTS = {"population": 300, "location": 200, "sampling": 300, "scope": 1500, "methods": 600, "constraints": 1500,
+         "aim": 500, "collection": 1000, "instruments": 1000, "criteria": 1000, "treatments": 1000, "searched": 1000}
+# Which extra parts each kind of study usually needs. The others stay out of the way, and anything already typed is kept.
+PARTS = {"": ("collection", "instruments"), "survey": ("collection", "instruments", "criteria"), "experiment": ("treatments", "instruments", "collection"), "secondary": ("collection", "criteria"),
+         "qualitative": ("collection", "instruments", "criteria"), "mixed": ("collection", "instruments", "criteria"), "review": ("searched", "criteria")}
 CHOICES = {"design": DESIGNS, "source": SOURCES, "ethics": ETHICS}
 VARS = ("iv", "dv", "other")
 NUMBERS = {"population_size": 1_000_000_000, "sample_size": 10_000_000}
@@ -106,11 +110,41 @@ def save(user: dict, pid: str, raw: dict, base_version) -> dict:
     store.rec_put(SPECS, pid, {"project": pid, "owner": p["owner"], "version": n, "spec": new, "saved_at": time.time()}, merge=True)
     changed = [LABELS[k] for k in LABELS if new[k] != old["spec"][k]]
     history.add(pid, user, "details", ("Study design written" if n == 1 else "Study design changed")
-                + (f": {', '.join(changed)}" if changed else ""), version=n)
+                + (f": {', '.join(changed)}" if changed else ""), version=n,
+                change=[history.diff(LABELS[k][:1].upper() + LABELS[k][1:], _say(k, old["spec"][k]), _say(k, new[k])) for k in LABELS if new[k] != old["spec"][k]] if n > 1 else [])
+    for a, b in _reworded(old["spec"]["objectives"], new["objectives"]):
+        _carry(pid, a, b)
     return record(pid)
 
 
-LABELS = {"objectives": "objectives", "questions": "research questions", "hypotheses": "hypotheses", "iv": "independent variables",
+def _say(k: str, v) -> str:
+    if isinstance(v, list):
+        return "; ".join(x["name"] + (f" ({KINDS[x['kind']].lower()})" if x.get("kind") else "") if isinstance(x, dict) else x for x in v)
+    return CHOICES[k].get(v, v) if k in CHOICES and v else f"{v:,}" if isinstance(v, int) else v or ""
+
+
+def _reworded(old: list[str], new: list[str]) -> list[tuple]:
+    """Objectives that were edited in place, not swapped for different ones: same position, neither elsewhere, mostly the same words."""
+    from difflib import SequenceMatcher
+    if len(old) != len(new):
+        return []
+    return [(a, b) for a, b in zip(old, new) if a != b and a not in new and b not in old and SequenceMatcher(None, a.lower(), b.lower()).ratio() > .6]
+
+
+def _carry(pid: str, a: str, b: str) -> None:
+    """Results, sources and variables stay linked to an objective when only its wording changes."""
+    from research import runs, sources
+    store = _store()
+    for coll, rows in ((runs.RUNS, runs.rows(pid)), (sources.SOURCES, sources.rows(pid))):
+        for r in rows:
+            if r.get("objective") == a:
+                store.rec_put(coll, r["id"], {"objective": b}, merge=True)
+    aims = (store.rec_get(SPECS, pid) or {}).get("aims") or []
+    if any(x["objective"] == a for x in aims):
+        touch(pid, {"aims": [{**x, "objective": b} if x["objective"] == a else x for x in aims]})
+
+
+LABELS = {"aim": "aim", "collection": "how data is collected", "instruments": "instruments", "criteria": "who or what is included", "treatments": "groups and treatments", "searched": "where you searched", "objectives": "objectives", "questions": "research questions", "hypotheses": "hypotheses", "iv": "independent variables",
           "dv": "dependent variables", "other": "other variables", "population": "population", "population_size": "population size",
           "location": "location", "design": "study type", "source": "where data comes from", "sample_size": "sample size",
           "sampling": "sampling", "ethics": "ethics approval", "scope": "scope", "methods": "planned analysis", "constraints": "limits"}

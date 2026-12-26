@@ -28,6 +28,9 @@ OA_JUNG = {"id": "https://openalex.org/W2117374280", "doi": "https://doi.org/10.
 DC = {"id": "10.34857/wyqes420", "attributes": {"doi": "10.34857/wyqes420", "titles": [{"title": "Agriculture, nutrition and health mobile phone messages"}],
       "creators": [{"nameType": "Personal", "familyName": "CABI", "name": "CABI"}], "publisher": "CABI", "publicationYear": 2026, "types": {"resourceTypeGeneral": "Dataset"},
       "url": "https://datarepository.cabi.org/x", "descriptions": [{"descriptionType": "Other", "description": "This dataset contains 22,367 messages"}], "rightsList": [{"rightsIdentifier": "cc-by"}]}}
+DOAJ = {"bibjson": {"title": "Study habits and sleep among undergraduates", "identifier": [{"id": "10.7860/JCDR/2023/64446.18730", "type": "doi"}, {"id": "2249-782X", "type": "pissn"}], "year": "2023", "start_page": "14", "end_page": "17",
+        "journal": {"title": "Journal of Clinical and Diagnostic Research", "volume": "17", "number": "11", "publisher": "JCDR"}, "author": [{"name": "Navneet Kumar Kaushik"}, {"name": "Swati Mishra"}],
+        "link": [{"type": "fulltext", "url": "https://www.jcdr.net/articles/PDF/18730/64446.pdf"}], "abstract": "Introduction: Students sleep."}}
 PM = """<?xml version="1.0"?><!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD PubMedArticle, 1st January 2025//EN" "https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd">
 <PubmedArticleSet><PubmedArticle><MedlineCitation><PMID Version="1">21059762</PMID><Article><Journal><JournalIssue><Volume>589</Volume><Issue>Pt 1</Issue><PubDate><MedlineDate>2010 Dec-2011 Jan</MedlineDate></PubDate></JournalIssue>
 <Title>The Journal of physiology</Title></Journal><ArticleTitle>Energy expenditure during <i>sleep</i>.</ArticleTitle><Pagination><MedlinePgn>235-44</MedlinePgn></Pagination>
@@ -56,7 +59,7 @@ def net(monkeypatch):
         calls.append((url, params))
         from urllib.parse import unquote, urlsplit
         host, path = urlsplit(url).netloc, unquote(urlsplit(url).path)
-        assert host in ("api.crossref.org", "eutils.ncbi.nlm.nih.gov", "api.openalex.org", "api.datacite.org")
+        assert host in ("api.crossref.org", "eutils.ncbi.nlm.nih.gov", "api.openalex.org", "api.datacite.org", "doaj.org")
         if host in down:
             return Reply("busy", 503)
         if host == "api.crossref.org":
@@ -68,6 +71,8 @@ def net(monkeypatch):
             if path == "/dois":
                 return Reply({"data": [DC]})
             return Reply({"data": DC}) if path.endswith("wyqes420") else Reply("no", 404)
+        if host == "doaj.org":
+            return Reply({"total": 1, "results": [DOAJ]})
         if "esearch" in path:
             return Reply({"esearchresult": {"idlist": ["21059762"]}})
         if "efetch" in path:
@@ -87,7 +92,7 @@ def test_search_joins_the_same_paper_and_survives_an_outage(net, monkeypatch):
     assert len(jung) == 1 and jung[0]["found_in"] == ["pubmed", "crossref"] and jung[0]["pmid"] == "21059762"
     assert jung[0]["free_url"].endswith("/PMC3039272/") and jung[0]["abstract"] == "Methods: Seven adults. Results: Energy fell."
     assert jung[0]["authors"][1] == {"family": "Sleep Group", "given": "", "group": True} and jung[0]["year"] == 2010
-    assert r["results"][0] is not None and r["used"] == ["Crossref", "PubMed"] and not any("openalex" in u for u, _ in calls)
+    assert r["results"][0] is not None and r["used"] == ["Crossref", "PubMed", "DOAJ"] and not any("openalex" in u for u, _ in calls)
     bad = next(x for x in r["results"] if "Ileal" in x["title"])
     assert bad["retracted"] and not bad["title"].startswith("RETRACTED")
     n = len(calls)
@@ -95,8 +100,8 @@ def test_search_joins_the_same_paper_and_survives_an_outage(net, monkeypatch):
     assert len(calls) == n                                                     # answered from memory
     down.add("eutils.ncbi.nlm.nih.gov")
     r = scholar.search("another question")
-    assert r["used"] == ["Crossref"] and r["failed"] == ["PubMed"] and r["results"]
-    down.add("api.crossref.org")
+    assert r["used"] == ["Crossref", "DOAJ"] and r["failed"] == ["PubMed"] and r["results"]
+    down.update(("api.crossref.org", "doaj.org"))
     with pytest.raises(scholar.ScholarError, match="aren’t answering"):
         scholar.search("a third question")
     monkeypatch.setattr(Config, "OPENALEX_KEY", "k")

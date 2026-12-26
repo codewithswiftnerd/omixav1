@@ -145,7 +145,7 @@ def update(uid: str, pid: str, raw: dict) -> dict:
             patch[k] = _clean(raw[k], n)
     out = _store().rec_put(PROJECTS, p["id"], patch, merge=True)
     if patch.get("title", p["title"]) != p["title"]:
-        history.add(p["id"], _store().get_user(uid), "title", f"Title changed to: {patch['title']}")
+        history.add(p["id"], _store().get_user(uid), "title", f"Title changed to: {patch['title']}", change=[history.diff("Title", p["title"], patch["title"])])
     if patch.get("stage", p["stage"]) != p["stage"]:
         history.add(p["id"], _store().get_user(uid), "stage", f"Stage set to {STAGES[patch['stage']]}")
     return out
